@@ -1,13 +1,562 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
-// Get a free hosted Postgres database in seconds: `npx create-db`
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "sqlite"
+}
+
+// ─── ENUMS ───────────────────────────────────────────────────────────────────
+
+enum UserRole {
+  UNIVERSITY_ADMIN
+  PROFESSOR
+  TEACHING_ASSISTANT
+  STUDENT
+}
+
+enum AssessmentType {
+  QUIZ
+  EXAM
+  BENCHMARK
+}
+
+enum AssessmentStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+  ARCHIVED
+}
+
+enum QuestionType {
+  MULTIPLE_CHOICE
+  MULTIPLE_SELECT
+  TRUE_FALSE
+  SHORT_ANSWER
+  LONG_ANSWER
+}
+
+enum DifficultyLevel {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+  GRADED
+  REVIEWED
+}
+
+enum AttemptType {
+  ORIGINAL
+  RETAKE
+}
+
+enum RetakeApprovalStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  AUTO_APPROVED
+}
+
+enum RemediationStatus {
+  NOT_STARTED
+  IN_PROGRESS
+  COMPLETED
+}
+
+enum RecoveryModel {
+  FULL_REPLACE
+  WEIGHTED_AVERAGE
+  PARTIAL_CREDIT
+  BEST_SCORE
+  CAPPED_IMPROVEMENT
+}
+
+enum QuestionSourceMode {
+  BANK_ONLY
+  AI_ONLY
+  HYBRID
+}
+
+enum MaterialType {
+  TEXTBOOK
+  SLIDES
+  VIDEO
+  ARTICLE
+  NOTES
+  PRACTICE_SET
+  OTHER
+}
+
+enum ConfidenceLevel {
+  LOW
+  MEDIUM
+  HIGH
+  VERY_HIGH
+}
+
+// ─── UNIVERSITY ──────────────────────────────────────────────────────────────
+
+model University {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  domain    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users   User[]
+  courses Course[]
+
+  @@map("universities")
+}
+
+// ─── USER ────────────────────────────────────────────────────────────────────
+
+model User {
+  id             String     @id @default(cuid())
+  name           String
+  email          String     @unique
+  passwordHash   String
+  role           UserRole
+  universityId   String?
+  avatarUrl      String?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  university     University? @relation(fields: [universityId], references: [id])
+
+  taughtCourses  Course[]          @relation("CourseProfessor")
+  enrollments    Enrollment[]
+  attempts       AssessmentAttempt[]
+  diagnostics    DiagnosticProfile[]
+  remediations   RemediationPlan[]
+  approvedRetakes RetakeVersion[]  @relation("RetakeApprover")
+  gradeRecoveries GradeRecoveryRecord[]
+
+  @@index([universityId])
+  @@index([role])
+  @@map("users")
+}
+
+// ─── COURSE ──────────────────────────────────────────────────────────────────
+
+model Course {
+  id           String   @id @default(cuid())
+  universityId String
+  professorId  String
+  title        String
+  code         String
+  term         String
+  description  String?
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  university   University @relation(fields: [universityId], references: [id])
+  professor    User       @relation("CourseProfessor", fields: [professorId], references: [id])
+
+  enrollments        Enrollment[]
+  topics             Topic[]
+  concepts           Concept[]
+  chapters           Chapter[]
+  learningObjectives LearningObjective[]
+  assessments        Assessment[]
+  questionBanks      QuestionBank[]
+  materials          CourseMaterial[]
+
+  @@unique([code, term, universityId])
+  @@index([professorId])
+  @@index([universityId])
+  @@map("courses")
+}
+
+model Enrollment {
+  id        String   @id @default(cuid())
+  courseId   String
+  studentId  String
+  enrolledAt DateTime @default(now())
+
+  course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, studentId])
+  @@map("enrollments")
+}
+
+// ─── COURSE TAXONOMY ─────────────────────────────────────────────────────────
+
+model Topic {
+  id        String @id @default(cuid())
+  courseId   String
+  name      String
+  sortOrder Int    @default(0)
+
+  course    Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  questions QuestionTopic[]
+
+  @@unique([courseId, name])
+  @@map("topics")
+}
+
+model Concept {
+  id        String @id @default(cuid())
+  courseId   String
+  name      String
+  sortOrder Int    @default(0)
+
+  course    Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  questions QuestionConcept[]
+
+  @@unique([courseId, name])
+  @@map("concepts")
+}
+
+model Chapter {
+  id        String @id @default(cuid())
+  courseId   String
+  name      String
+  number    Int?
+  sortOrder Int    @default(0)
+
+  course    Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  questions QuestionChapter[]
+
+  @@unique([courseId, name])
+  @@map("chapters")
+}
+
+model LearningObjective {
+  id          String @id @default(cuid())
+  courseId     String
+  code        String
+  description String
+  sortOrder   Int    @default(0)
+
+  course    Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  questions QuestionObjective[]
+
+  @@unique([courseId, code])
+  @@map("learning_objectives")
+}
+
+// ─── ASSESSMENT + POLICY ─────────────────────────────────────────────────────
+
+model Assessment {
+  id           String           @id @default(cuid())
+  courseId      String
+  title        String
+  type         AssessmentType
+  instructions String?
+  timeLimit    Int?
+  status       AssessmentStatus @default(DRAFT)
+  totalPoints  Float            @default(0)
+  publishedAt  DateTime?
+  closesAt     DateTime?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+
+  course   Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  policy   AssessmentPolicy?
+  questions Question[]
+  attempts  AssessmentAttempt[]
+  retakes   RetakeVersion[]
+
+  @@index([courseId])
+  @@index([status])
+  @@map("assessments")
+}
+
+model AssessmentPolicy {
+  id                      String          @id @default(cuid())
+  assessmentId             String          @unique
+  retakesEnabled          Boolean         @default(false)
+  retakeLimit             Int             @default(1)
+  retakeWindowDays        Int?
+  remediationRequired     Boolean         @default(false)
+  pointsRecoveryEnabled   Boolean         @default(false)
+  recoveryModel           RecoveryModel   @default(WEIGHTED_AVERAGE)
+  recoveryCap             Float?
+  retakeEligibilityThreshold Float?
+  aiQuestionGenEnabled    Boolean         @default(false)
+  professorApprovalRequired Boolean       @default(true)
+  questionSourceMode      QuestionSourceMode @default(BANK_ONLY)
+  sameObjectiveRequired   Boolean         @default(true)
+  sameDifficultyRequired  Boolean         @default(true)
+  reviewOnly              Boolean         @default(false)
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  @@map("assessment_policies")
+}
+
+// ─── QUESTION BANK ───────────────────────────────────────────────────────────
+
+model QuestionBank {
+  id        String @id @default(cuid())
+  courseId   String
+  name      String
+  createdAt DateTime @default(now())
+
+  course    Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  entries   QuestionBankEntry[]
+
+  @@map("question_banks")
+}
+
+model QuestionBankEntry {
+  id             String @id @default(cuid())
+  questionBankId String
+  questionId     String
+
+  questionBank QuestionBank @relation(fields: [questionBankId], references: [id], onDelete: Cascade)
+  question     Question     @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([questionBankId, questionId])
+  @@map("question_bank_entries")
+}
+
+// ─── QUESTIONS ───────────────────────────────────────────────────────────────
+
+model Question {
+  id              String         @id @default(cuid())
+  assessmentId    String?
+  type            QuestionType
+  prompt          String
+  points          Float          @default(1)
+  difficulty      DifficultyLevel @default(MEDIUM)
+  explanation     String?
+  answerKey       Json?
+  rubric          String?
+  baselineAnswer  String?
+  options         Json?
+  sortOrder       Int            @default(0)
+  retakeEligible  Boolean        @default(true)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  assessment  Assessment?  @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  topics     QuestionTopic[]
+  concepts   QuestionConcept[]
+  chapters   QuestionChapter[]
+  objectives QuestionObjective[]
+  bankEntries QuestionBankEntry[]
+  responses   AttemptResponse[]
+
+  @@index([assessmentId])
+  @@index([type])
+  @@map("questions")
+}
+
+model QuestionTopic {
+  questionId String
+  topicId    String
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  topic    Topic    @relation(fields: [topicId], references: [id], onDelete: Cascade)
+
+  @@id([questionId, topicId])
+  @@map("question_topics")
+}
+
+model QuestionConcept {
+  questionId String
+  conceptId  String
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  concept  Concept  @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+
+  @@id([questionId, conceptId])
+  @@map("question_concepts")
+}
+
+model QuestionChapter {
+  questionId String
+  chapterId  String
+
+  question Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  chapter  Chapter  @relation(fields: [chapterId], references: [id], onDelete: Cascade)
+
+  @@id([questionId, chapterId])
+  @@map("question_chapters")
+}
+
+model QuestionObjective {
+  questionId          String
+  learningObjectiveId String
+
+  question          Question          @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  learningObjective LearningObjective @relation(fields: [learningObjectiveId], references: [id], onDelete: Cascade)
+
+  @@id([questionId, learningObjectiveId])
+  @@map("question_objectives")
+}
+
+// ─── ASSESSMENT ATTEMPTS ─────────────────────────────────────────────────────
+
+model AssessmentAttempt {
+  id              String       @id @default(cuid())
+  assessmentId    String
+  studentId       String
+  attemptType     AttemptType  @default(ORIGINAL)
+  parentAttemptId String?
+  status          AttemptStatus @default(IN_PROGRESS)
+  startedAt       DateTime     @default(now())
+  submittedAt     DateTime?
+  totalScore      Float?
+  maxPossible     Float?
+  percentage      Float?
+  duration        Int?
+  createdAt       DateTime     @default(now())
+
+  assessment    Assessment         @relation(fields: [assessmentId], references: [id])
+  student       User               @relation(fields: [studentId], references: [id])
+  parentAttempt AssessmentAttempt?  @relation("RetakeChain", fields: [parentAttemptId], references: [id])
+  childAttempts AssessmentAttempt[] @relation("RetakeChain")
+
+  responses   AttemptResponse[]
+  diagnostic  DiagnosticProfile?
+  remediation RemediationPlan?
+  retakeVersion RetakeVersion?    @relation("RetakeAttemptSource")
+  gradeRecovery GradeRecoveryRecord?
+
+  @@index([assessmentId])
+  @@index([studentId])
+  @@index([status])
+  @@map("assessment_attempts")
+}
+
+model AttemptResponse {
+  id              String          @id @default(cuid())
+  attemptId       String
+  questionId      String
+  answer          Json?
+  confidence      ConfidenceLevel?
+  timeSpent       Int?
+  isCorrect       Boolean?
+  awardedPoints   Float?
+  aiScore         Float?
+  aiScoreConfidence Float?
+  aiExplanation   String?
+  manualOverride  Boolean         @default(false)
+  overridePoints  Float?
+  overrideBy      String?
+
+  attempt  AssessmentAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  question Question          @relation(fields: [questionId], references: [id])
+
+  @@unique([attemptId, questionId])
+  @@map("attempt_responses")
+}
+
+// ─── DIAGNOSTICS ─────────────────────────────────────────────────────────────
+
+model DiagnosticProfile {
+  id          String   @id @default(cuid())
+  attemptId   String   @unique
+  studentId   String
+  weakTopics  Json
+  weakConcepts Json
+  weakObjectives Json
+  strongAreas Json
+  signals     Json
+  summary     String?
+  studyPriorityOrder Json?
+  createdAt   DateTime @default(now())
+
+  attempt AssessmentAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  student User              @relation(fields: [studentId], references: [id])
+
+  @@index([studentId])
+  @@map("diagnostic_profiles")
+}
+
+// ─── REMEDIATION ─────────────────────────────────────────────────────────────
+
+model RemediationPlan {
+  id                    String            @id @default(cuid())
+  attemptId             String            @unique
+  studentId             String
+  recommendedMaterials  Json
+  aiExplanations        Json?
+  practiceQuestions     Json?
+  status                RemediationStatus @default(NOT_STARTED)
+  completedAt           DateTime?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  attempt AssessmentAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  student User              @relation(fields: [studentId], references: [id])
+
+  @@index([studentId])
+  @@map("remediation_plans")
+}
+
+// ─── RETAKES ─────────────────────────────────────────────────────────────────
+
+model RetakeVersion {
+  id                   String               @id @default(cuid())
+  assessmentId         String
+  sourceAttemptId      String               @unique
+  approvalStatus       RetakeApprovalStatus @default(PENDING_REVIEW)
+  generatedQuestions   Json
+  approvedById         String?
+  approvedAt           DateTime?
+  releasedAt           DateTime?
+  createdAt            DateTime             @default(now())
+
+  assessment   Assessment        @relation(fields: [assessmentId], references: [id])
+  sourceAttempt AssessmentAttempt @relation("RetakeAttemptSource", fields: [sourceAttemptId], references: [id])
+  approvedBy   User?             @relation("RetakeApprover", fields: [approvedById], references: [id])
+
+  @@index([assessmentId])
+  @@map("retake_versions")
+}
+
+// ─── GRADE RECOVERY ──────────────────────────────────────────────────────────
+
+model GradeRecoveryRecord {
+  id                String        @id @default(cuid())
+  attemptId         String        @unique
+  studentId         String
+  assessmentId      String
+  originalScore     Float
+  retakeScore       Float
+  recoveredPoints   Float
+  finalScore        Float
+  recoveryModel     RecoveryModel
+  ruleDetails       Json?
+  createdAt         DateTime      @default(now())
+
+  attempt    AssessmentAttempt @relation(fields: [attemptId], references: [id])
+  student    User              @relation(fields: [studentId], references: [id])
+
+  @@index([studentId])
+  @@map("grade_recovery_records")
+}
+
+// ─── COURSE MATERIALS ────────────────────────────────────────────────────────
+
+model CourseMaterial {
+  id           String       @id @default(cuid())
+  courseId      String
+  type         MaterialType
+  title        String
+  description  String?
+  source       String?
+  fileUrl      String?
+  approvedForAi Boolean     @default(false)
+  tags         Json?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([courseId])
+  @@map("course_materials")
 }
