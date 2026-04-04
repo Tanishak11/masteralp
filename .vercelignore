@@ -1,0 +1,5 @@
+.env
+.env.*
+!.env.example
+dev.db
+src/generated/prisma
