@@ -17,6 +17,21 @@ function createPrismaClient() {
   });
 }
 
-export const db = globalForPrisma.prisma ?? createPrismaClient();
+function getPrismaClient(): PrismaClient {
+  if (globalForPrisma.prisma && !("material" in globalForPrisma.prisma)) {
+    globalForPrisma.prisma = undefined as unknown as PrismaClient;
+  }
+  if (!globalForPrisma.prisma) {
+    globalForPrisma.prisma = createPrismaClient();
+  }
+  return globalForPrisma.prisma;
+}
 
-if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = db;
+// Lazy proxy: defer connection until first property access at runtime,
+// so importing this module during build-time page data collection is safe.
+export const db = new Proxy({} as PrismaClient, {
+  get(_target, prop) {
+    const client = getPrismaClient();
+    return (client as unknown as Record<string | symbol, unknown>)[prop];
+  },
+});

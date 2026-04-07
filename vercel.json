@@ -1,4 +1,12 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "framework": "nextjs"
+  "crons": [
+    {
+      "path": "/api/cron/streak-reset",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/assessment-close",
+      "schedule": "0 0 * * *"
+    }
+  ]
 }
