@@ -125,7 +125,7 @@ export default async function StudentStudyPlanDetailPage({
       </div>
 
       <Card>
-        <CardHeader className="pb-3">
+        <CardHeader>
           <div className="flex items-center gap-2">
             <Target className="h-5 w-5 text-primary" />
             <CardTitle className="text-lg">Areas to focus on</CardTitle>
@@ -165,7 +165,7 @@ export default async function StudentStudyPlanDetailPage({
       </Card>
 
       <Card>
-        <CardHeader className="pb-3">
+        <CardHeader>
           <div className="flex items-center gap-2">
             <Lightbulb className="h-5 w-5 text-primary" />
             <CardTitle className="text-lg">Recommended study steps</CardTitle>
@@ -204,7 +204,7 @@ export default async function StudentStudyPlanDetailPage({
 
       {practiceQuestions.length > 0 && (
         <Card>
-          <CardHeader className="pb-3">
+          <CardHeader>
             <CardTitle className="text-lg">Practice questions</CardTitle>
             <p className="text-sm text-muted-foreground">
               Try these on paper or with a study partner—working the ideas actively helps them stick.
@@ -227,7 +227,7 @@ export default async function StudentStudyPlanDetailPage({
       )}
 
       <Card>
-        <CardHeader className="pb-3">
+        <CardHeader>
           <div className="flex items-center gap-2">
             <BookOpen className="h-5 w-5 text-primary" />
             <CardTitle className="text-lg">Recommended materials</CardTitle>
@@ -289,7 +289,7 @@ export default async function StudentStudyPlanDetailPage({
       <Separator />
 
       <Card className="border-primary/20 bg-primary/5">
-        <CardContent className="flex flex-col gap-4 pt-6 sm:flex-row sm:items-center sm:justify-between">
+        <CardContent className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-1">
             <p className="font-medium">When you&apos;re ready</p>
             <p className="text-sm text-muted-foreground">
@@ -305,7 +305,7 @@ export default async function StudentStudyPlanDetailPage({
               <CompleteRemediationButton planId={attempt.remediation.id} />
             )}
             {remediationRequired && attempt.remediation && remediationComplete && (
-              <div className="flex items-center gap-2 text-sm font-medium text-emerald-700 dark:text-emerald-400">
+              <div className="flex items-center gap-2 text-sm font-medium text-success dark:text-emerald-400">
                 <CheckCircle2 className="h-4 w-4" />
                 Study plan completed
               </div>

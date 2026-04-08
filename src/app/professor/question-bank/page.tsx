@@ -131,7 +131,7 @@ export default async function QuestionBankPage({
               <CardHeader className="border-b border-border/60 bg-muted/30">
                 <div className="flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <CardTitle className="text-base font-semibold">
+                    <CardTitle className="font-semibold">
                       {course.code}
                     </CardTitle>
                     <p className="text-sm text-muted-foreground">{course.title}</p>

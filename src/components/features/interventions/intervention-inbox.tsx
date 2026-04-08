@@ -73,7 +73,7 @@ export function InterventionInbox({ interventions, onAcknowledge }: Props) {
             key={intervention.id}
             className={isActive ? "border-primary/30 bg-primary/[0.02]" : ""}
           >
-            <CardContent className="py-4">
+            <CardContent>
               <div className="flex items-start gap-3">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-muted">
                   <Icon className="h-4 w-4" />
@@ -104,9 +104,9 @@ export function InterventionInbox({ interventions, onAcknowledge }: Props) {
                       onClick={() => handleAcknowledge(intervention.id)}
                     >
                       {loadingId === intervention.id ? (
-                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                        <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
                       ) : (
-                        <Check className="mr-1.5 h-3.5 w-3.5" />
+                        <Check className="mr-1.5 h-4 w-4" />
                       )}
                       Got it
                     </Button>

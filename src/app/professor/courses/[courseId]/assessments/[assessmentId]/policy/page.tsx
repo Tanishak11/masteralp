@@ -128,7 +128,7 @@ export default function PolicyPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Retake Settings</CardTitle>
+          <CardTitle>Retake Settings</CardTitle>
           <CardDescription>
             Control whether students can retake this assessment and under what conditions.
           </CardDescription>
@@ -198,7 +198,7 @@ export default function PolicyPage() {
       {policy.retakesEnabled && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Remediation Requirements</CardTitle>
+            <CardTitle>Remediation Requirements</CardTitle>
             <CardDescription>
               Require students to complete a study plan before retaking.
             </CardDescription>
@@ -224,7 +224,7 @@ export default function PolicyPage() {
       {policy.retakesEnabled && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Score Recovery</CardTitle>
+            <CardTitle>Score Recovery</CardTitle>
             <CardDescription>
               How the retake score is combined with the original score.
             </CardDescription>
@@ -299,7 +299,7 @@ export default function PolicyPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base">Question Generation</CardTitle>
+          <CardTitle>Question Generation</CardTitle>
           <CardDescription>
             Control how retake questions are sourced and whether AI generation is used.
           </CardDescription>

@@ -7,6 +7,7 @@ import { MasteryCard } from "@/components/features/mastery/mastery-card";
 import { StreakBadge } from "@/components/features/study-plan/streak-badge";
 import { WelcomeTour } from "@/components/features/onboarding/welcome-tour";
 import { StatCard } from "@/components/layout/stat-card";
+import { PageHeader } from "@/components/layout/page-header";
 import {
   BookOpen,
   ClipboardCheck,
@@ -178,31 +179,27 @@ export default async function StudentDashboard() {
     <div className="space-y-6">
       <WelcomeTour />
 
-      {/* Hero greeting with streak */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-semibold tracking-tight">
-            Welcome back, {session.user.name?.split(" ")[0] ?? "Student"}
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            {hasActivePlan
-              ? `You have ${todaysMissions.length} mission${todaysMissions.length !== 1 ? "s" : ""} to work on today.`
-              : "Here\u2019s your learning overview."}
-          </p>
-        </div>
+      <PageHeader
+        title={`Welcome back, ${session.user.name?.split(" ")[0] ?? "Student"}`}
+        description={
+          hasActivePlan
+            ? `You have ${todaysMissions.length} mission${todaysMissions.length !== 1 ? "s" : ""} to work on today.`
+            : "Here\u2019s your learning overview."
+        }
+      >
         <StreakBadge streak={topStreak} />
-      </div>
+      </PageHeader>
 
       {/* Today's Plan - primary action center */}
       {hasActivePlan && todaysMissions.length > 0 && (
         <Card className="overflow-hidden">
           <div className="h-1 bg-gradient-to-r from-primary via-primary/60 to-transparent" />
-          <CardHeader className="pb-2">
+          <CardHeader>
             <div className="flex items-center gap-2">
               <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
-                <Zap className="h-3.5 w-3.5 text-primary" />
+                <Zap className="h-4 w-4 text-primary" />
               </div>
-              <CardTitle className="text-sm font-semibold">Today&apos;s Plan</CardTitle>
+              <CardTitle className="font-semibold">Today&apos;s Plan</CardTitle>
             </div>
           </CardHeader>
           <CardContent className="space-y-2">
@@ -242,7 +239,7 @@ export default async function StudentDashboard() {
                 className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
               >
                 View full study plan
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ArrowRight className="h-4 w-4" />
               </Link>
               <Link
                 href="/student/study-plan/focus"
@@ -264,10 +261,10 @@ export default async function StudentDashboard() {
       {/* Teacher messages */}
       {activeInterventions.length > 0 && (
         <Card>
-          <CardContent className="py-4">
+          <CardContent>
             <div className="flex items-center gap-2 mb-3">
               <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-purple-100 dark:bg-purple-900/30">
-                <MessageSquare className="h-3.5 w-3.5 text-purple-600" />
+                <MessageSquare className="h-4 w-4 text-purple-600" />
               </div>
               <p className="text-sm font-semibold flex-1">Messages from your professors</p>
               <Badge variant="secondary" className="text-xs">
@@ -304,10 +301,10 @@ export default async function StudentDashboard() {
       {/* Misconception alerts */}
       {misconceptions.length > 0 && (
         <Card>
-          <CardContent className="py-4">
+          <CardContent>
             <div className="flex items-center gap-2 mb-3">
               <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-destructive/10">
-                <Target className="h-3.5 w-3.5 text-destructive" />
+                <Target className="h-4 w-4 text-destructive" />
               </div>
               <p className="text-sm font-semibold">Needs your attention</p>
             </div>
@@ -346,7 +343,7 @@ export default async function StudentDashboard() {
       <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
         {weeklyAttempts.length > 0 && (
           <Card>
-            <CardContent className="py-4">
+            <CardContent>
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-success/10 shrink-0">
                   <TrendingUp className="h-5 w-5 text-success" />
@@ -363,7 +360,7 @@ export default async function StudentDashboard() {
           </Card>
         )}
         <Card>
-          <CardContent className="py-4">
+          <CardContent>
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-info/10 shrink-0">
                 <FileText className="h-5 w-5 text-info" />
@@ -381,7 +378,7 @@ export default async function StudentDashboard() {
                 className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline shrink-0"
               >
                 {materialCount === 0 ? "Upload" : "View"}
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
           </CardContent>
@@ -391,8 +388,8 @@ export default async function StudentDashboard() {
       {/* Recent results & upcoming */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-semibold">
+          <CardHeader>
+            <CardTitle className="font-semibold">
               Recent Results
             </CardTitle>
           </CardHeader>
@@ -456,8 +453,8 @@ export default async function StudentDashboard() {
         </Card>
 
         <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-semibold">
+          <CardHeader>
+            <CardTitle className="font-semibold">
               Upcoming Assessments
             </CardTitle>
           </CardHeader>

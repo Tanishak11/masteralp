@@ -72,7 +72,7 @@ export default async function IntegrationsPage() {
 
             return (
               <Card key={integration.id}>
-                <CardContent className="py-4">
+                <CardContent>
                   <div className="flex items-start gap-4">
                     <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-zinc-100 dark:bg-zinc-800">
                       <TypeIcon className="h-5 w-5 text-zinc-600" />

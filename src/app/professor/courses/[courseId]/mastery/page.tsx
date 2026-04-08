@@ -51,23 +51,23 @@ export default async function CourseMasteryPage({
 
       <div className="mb-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <p className="text-sm text-muted-foreground">Students</p>
             <p className="mt-1 text-2xl font-semibold">{students.length}</p>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <p className="text-sm text-muted-foreground">Avg. Mastery</p>
             <p className="mt-1 text-2xl font-semibold">{avgMastery}%</p>
           </CardContent>
         </Card>
-        <Card className={misconceptionStudents.length > 0 ? "border-red-200/60" : ""}>
-          <CardContent className="pt-6">
+        <Card className={misconceptionStudents.length > 0 ? "border-destructive/60" : ""}>
+          <CardContent>
             <p className="text-sm text-muted-foreground">With Misconceptions</p>
             <p
               className={`mt-1 text-2xl font-semibold ${
-                misconceptionStudents.length > 0 ? "text-red-600" : ""
+                misconceptionStudents.length > 0 ? "text-destructive" : ""
               }`}
             >
               {misconceptionStudents.length}
@@ -78,7 +78,7 @@ export default async function CourseMasteryPage({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base font-medium">
+          <CardTitle className="font-medium">
             Student &times; Concept Mastery
           </CardTitle>
           <p className="text-sm text-muted-foreground">

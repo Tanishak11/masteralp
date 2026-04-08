@@ -30,9 +30,9 @@ interface TagPerf {
 }
 
 const SIGNAL_CONFIG = {
-  MASTERY: { label: "Mastery", icon: Shield, color: "text-green-600", bg: "bg-green-50" },
-  UNSTABLE: { label: "Unstable", icon: HelpCircle, color: "text-yellow-600", bg: "bg-yellow-50" },
-  MISCONCEPTION: { label: "Misconception", icon: AlertTriangle, color: "text-red-600", bg: "bg-red-50" },
+  MASTERY: { label: "Mastery", icon: Shield, color: "text-success", bg: "bg-success/10" },
+  UNSTABLE: { label: "Unstable", icon: HelpCircle, color: "text-warning", bg: "bg-warning/10" },
+  MISCONCEPTION: { label: "Misconception", icon: AlertTriangle, color: "text-destructive", bg: "bg-destructive/10" },
   KNOWLEDGE_GAP: { label: "Knowledge Gap", icon: Brain, color: "text-zinc-500", bg: "bg-zinc-50 dark:bg-zinc-900" },
 };
 
@@ -74,10 +74,10 @@ export default async function ResultsPage({
 
   const scoreColor =
     (attempt.percentage || 0) >= 80
-      ? "text-green-600"
+      ? "text-success"
       : (attempt.percentage || 0) >= 60
-      ? "text-amber-600"
-      : "text-red-600";
+      ? "text-warning"
+      : "text-destructive";
 
   const weakTopics = (attempt.diagnostic?.weakTopics as unknown as TagPerf[]) || [];
   const weakConcepts = (attempt.diagnostic?.weakConcepts as unknown as TagPerf[]) || [];
@@ -159,7 +159,7 @@ export default async function ResultsPage({
               : 0;
             return (
               <Card key={key} className="overflow-hidden">
-                <CardContent className="py-4">
+                <CardContent>
                   <div className="flex items-center gap-2 mb-1">
                     <div className={`flex h-6 w-6 items-center justify-center rounded ${config.bg}`}>
                       <Icon className={`h-3.5 w-3.5 ${config.color}`} />
@@ -176,15 +176,15 @@ export default async function ResultsPage({
       </div>
 
       {misconceptionResponses.length > 0 && (
-        <Card className="mb-4 border-red-200 bg-red-50/30">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-medium flex items-center gap-2 text-red-700">
+        <Card className="mb-4 border-destructive/30 bg-destructive/30">
+          <CardHeader>
+            <CardTitle className="font-medium flex items-center gap-2 text-destructive">
               <AlertTriangle className="h-4 w-4" />
               Misconceptions detected ({misconceptionResponses.length})
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            <p className="text-sm text-red-700/80 mb-3">
+            <p className="text-sm text-destructive/80 mb-3">
               You answered these confidently but got them wrong. This usually indicates a misunderstanding
               of the underlying concept — not just a careless mistake.
             </p>
@@ -202,15 +202,15 @@ export default async function ResultsPage({
       )}
 
       {unstableResponses.length > 0 && (
-        <Card className="mb-6 border-yellow-200 bg-yellow-50/30">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-medium flex items-center gap-2 text-yellow-700">
+        <Card className="mb-6 border-warning/30 bg-warning/30">
+          <CardHeader>
+            <CardTitle className="font-medium flex items-center gap-2 text-warning">
               <HelpCircle className="h-4 w-4" />
               Lucky guesses? ({unstableResponses.length})
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            <p className="text-sm text-yellow-700/80 mb-3">
+            <p className="text-sm text-warning/80 mb-3">
               You got these right but weren&apos;t confident. Worth reviewing to solidify your understanding.
             </p>
             {unstableResponses.slice(0, 5).map((r) => (
@@ -229,7 +229,7 @@ export default async function ResultsPage({
 
           {attempt.diagnostic.summary && (
             <Card className="mb-4">
-              <CardContent className="py-4">
+              <CardContent>
                 <p className="text-sm leading-relaxed">
                   {attempt.diagnostic.summary}
                 </p>
@@ -240,9 +240,9 @@ export default async function ResultsPage({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
             {weakTopics.length > 0 && (
               <Card>
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-base font-medium flex items-center gap-2">
-                    <TrendingDown className="h-4 w-4 text-red-500" />
+                <CardHeader>
+                  <CardTitle className="font-medium flex items-center gap-2">
+                    <TrendingDown className="h-4 w-4 text-destructive" />
                     Areas to Improve
                   </CardTitle>
                 </CardHeader>
@@ -275,9 +275,9 @@ export default async function ResultsPage({
 
             {strongAreas.length > 0 && (
               <Card>
-                <CardHeader className="pb-3">
-                  <CardTitle className="text-base font-medium flex items-center gap-2">
-                    <TrendingUp className="h-4 w-4 text-green-500" />
+                <CardHeader>
+                  <CardTitle className="font-medium flex items-center gap-2">
+                    <TrendingUp className="h-4 w-4 text-success" />
                     Strong Areas
                   </CardTitle>
                 </CardHeader>
@@ -286,7 +286,7 @@ export default async function ResultsPage({
                     <div key={i}>
                       <div className="flex items-center justify-between text-sm mb-1">
                         <span>{area.name}</span>
-                        <span className="text-green-600">
+                        <span className="text-success">
                           {area.correct}/{area.total} ({Math.round(area.percentage)}%)
                         </span>
                       </div>
@@ -300,9 +300,9 @@ export default async function ResultsPage({
 
           {signals.length > 0 && (
             <Card className="mb-6">
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base font-medium flex items-center gap-2">
-                  <AlertTriangle className="h-4 w-4 text-amber-500" />
+              <CardHeader>
+                <CardTitle className="font-medium flex items-center gap-2">
+                  <AlertTriangle className="h-4 w-4 text-warning" />
                   Insights
                 </CardTitle>
               </CardHeader>
@@ -310,7 +310,7 @@ export default async function ResultsPage({
                 <ul className="space-y-2">
                   {signals.map((s, i) => (
                     <li key={i} className="text-sm text-muted-foreground flex items-start gap-2">
-                      <span className="text-amber-500 mt-0.5">&bull;</span>
+                      <span className="text-warning mt-0.5">&bull;</span>
                       {s.type === "HIGH_CONFIDENCE_INCORRECT" && (
                         <span>
                           You were confident but incorrect on &ldquo;{s.prompt}...&rdquo; — this may indicate a misconception.
@@ -361,13 +361,13 @@ export default async function ResultsPage({
 
           return (
             <Card key={response.id}>
-              <CardContent className="py-4">
+              <CardContent>
                 <div className="flex items-start gap-3">
                   <div className="mt-0.5">
                     {response.isCorrect ? (
-                      <CheckCircle2 className="h-5 w-5 text-green-500" />
+                      <CheckCircle2 className="h-5 w-5 text-success" />
                     ) : (
-                      <XCircle className="h-5 w-5 text-red-500" />
+                      <XCircle className="h-5 w-5 text-destructive" />
                     )}
                   </div>
                   <div className="flex-1">

@@ -84,26 +84,26 @@ const TYPE_CONFIG: Record<
   MISCONCEPTION_CORRECTION: {
     icon: Zap,
     label: "Misconception",
-    accent: "text-red-600 bg-red-50 dark:bg-red-950",
-    border: "border-red-200 dark:border-red-800",
+    accent: "text-destructive bg-destructive/10 dark:bg-red-950",
+    border: "border-destructive/30 dark:border-red-800",
   },
   PRACTICE_DRILL: {
     icon: BookOpen,
     label: "Practice",
-    accent: "text-blue-600 bg-blue-50 dark:bg-blue-950",
-    border: "border-blue-200 dark:border-blue-800",
+    accent: "text-info bg-info/10 dark:bg-blue-950",
+    border: "border-info/30 dark:border-blue-800",
   },
   GAP_FILL: {
     icon: Target,
     label: "Learn",
-    accent: "text-amber-600 bg-amber-50 dark:bg-amber-950",
-    border: "border-amber-200 dark:border-amber-800",
+    accent: "text-warning bg-warning/10 dark:bg-amber-950",
+    border: "border-warning/30 dark:border-amber-800",
   },
 };
 
 const PRIORITY_CONFIG: Record<string, { label: string; class: string }> = {
-  HIGH: { label: "High Priority", class: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300" },
-  MEDIUM: { label: "Medium", class: "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300" },
+  HIGH: { label: "High Priority", class: "bg-destructive/10 text-destructive dark:bg-red-900 dark:text-red-300" },
+  MEDIUM: { label: "Medium", class: "bg-warning/10 text-warning dark:bg-amber-900 dark:text-amber-300" },
   LOW: { label: "Low", class: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400" },
 };
 
@@ -243,7 +243,7 @@ export function TopicCard({
       !isCompleted && urgency === "important" && "border-l-4 border-l-amber-400 dark:border-l-amber-600",
       !isCompleted && !urgency && priorityLabel === "HIGH" && "border-l-4 border-l-red-400 dark:border-l-red-600"
     )}>
-      <CardContent className="py-5">
+      <CardContent>
         <div className="flex items-start gap-3">
           <div className={cn(
             "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border",
@@ -304,14 +304,14 @@ export function TopicCard({
             {(whyShown || rationale) && (
               <div className={cn(
                 "mt-2.5 flex items-start gap-2 rounded-lg p-2.5 text-sm",
-                urgency === "critical" ? "bg-red-50/50 dark:bg-red-950/20" :
-                urgency === "important" ? "bg-amber-50/50 dark:bg-amber-950/20" :
+                urgency === "critical" ? "bg-destructive/50 dark:bg-red-950/20" :
+                urgency === "important" ? "bg-warning/50 dark:bg-amber-950/20" :
                 "bg-muted/40"
               )}>
                 <HelpCircle className={cn(
-                  "mt-0.5 h-3.5 w-3.5 shrink-0",
-                  urgency === "critical" ? "text-red-500" :
-                  urgency === "important" ? "text-amber-500" :
+                  "mt-0.5 h-4 w-4 shrink-0",
+                  urgency === "critical" ? "text-destructive" :
+                  urgency === "important" ? "text-warning" :
                   "text-muted-foreground"
                 )} />
                 <p className="text-muted-foreground leading-relaxed">{whyShown || rationale}</p>
@@ -353,20 +353,20 @@ export function TopicCard({
                   onClick={() => setExpanded(!expanded)}
                   className="gap-1.5 text-xs"
                 >
-                  <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+                  <Sparkles className="h-4 w-4 text-warning" />
                   {expanded ? "Hide explanation" : "Show explanation"}
                   {expanded ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
                 </Button>
               )}
               {!displayExplanation && !loadingExplanation && (
                 <Button variant="ghost" size="sm" onClick={fetchExplanation} className="gap-1.5 text-xs">
-                  <Sparkles className="h-3.5 w-3.5 text-amber-500" />
+                  <Sparkles className="h-4 w-4 text-warning" />
                   Generate explanation
                 </Button>
               )}
               {loadingExplanation && (
                 <Button variant="ghost" size="sm" disabled className="gap-1.5 text-xs">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                   Generating...
                 </Button>
               )}
@@ -382,19 +382,19 @@ export function TopicCard({
                   }}
                   className="gap-1.5 text-xs"
                 >
-                  <Play className="h-3.5 w-3.5 text-blue-500" />
+                  <Play className="h-4 w-4 text-info" />
                   {showPractice ? "Hide practice" : `Practice (${questions.length})`}
                 </Button>
               )}
               {questions.length === 0 && !loadingPractice && (
                 <Button variant="ghost" size="sm" onClick={fetchPractice} className="gap-1.5 text-xs">
-                  <Play className="h-3.5 w-3.5 text-blue-500" />
+                  <Play className="h-4 w-4 text-info" />
                   Generate practice
                 </Button>
               )}
               {loadingPractice && (
                 <Button variant="ghost" size="sm" disabled className="gap-1.5 text-xs">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                   Generating...
                 </Button>
               )}
@@ -550,9 +550,9 @@ function PracticeInline({
           <div className="flex flex-wrap gap-1.5">
             {[
               { v: 1, l: "Guessing", c: "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700" },
-              { v: 2, l: "Not sure", c: "bg-amber-50 dark:bg-amber-950 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800" },
-              { v: 3, l: "Somewhat", c: "bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800" },
-              { v: 4, l: "Confident", c: "bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800" },
+              { v: 2, l: "Not sure", c: "bg-warning/10 dark:bg-amber-950 text-warning dark:text-amber-400 border-warning/30 dark:border-amber-800" },
+              { v: 3, l: "Somewhat", c: "bg-info/10 dark:bg-blue-950 text-info dark:text-blue-400 border-info/30 dark:border-blue-800" },
+              { v: 4, l: "Confident", c: "bg-success/10 dark:bg-emerald-950 text-success dark:text-emerald-400 border-success/30 dark:border-emerald-800" },
               { v: 5, l: "Very confident", c: "bg-violet-50 dark:bg-violet-950 text-violet-700 dark:text-violet-400 border-violet-200 dark:border-violet-800" },
             ].map((lvl) => (
               <button
@@ -582,16 +582,16 @@ function PracticeInline({
                 disabled={showResult || confidence === null}
                 className={cn(
                   "w-full text-left rounded-lg border p-2.5 text-sm transition-colors",
-                  showResult && isCorrect && "border-green-300 bg-green-50 dark:bg-green-950 dark:border-green-800",
-                  showResult && isSelected && !isCorrect && "border-red-300 bg-red-50 dark:bg-red-950 dark:border-red-800",
+                  showResult && isCorrect && "border-green-300 bg-success/10 dark:bg-green-950 dark:border-green-800",
+                  showResult && isSelected && !isCorrect && "border-destructive/30 bg-destructive/10 dark:bg-red-950 dark:border-red-800",
                   !showResult && confidence !== null && "hover:bg-muted/30 cursor-pointer",
                   !showResult && confidence === null && "opacity-60 cursor-not-allowed",
                   !showResult && isSelected && "border-primary bg-primary/5"
                 )}
               >
                 <div className="flex items-center gap-2">
-                  {showResult && isCorrect && <CheckCircle2 className="h-4 w-4 text-green-600 shrink-0" />}
-                  {showResult && isSelected && !isCorrect && <XCircle className="h-4 w-4 text-red-600 shrink-0" />}
+                  {showResult && isCorrect && <CheckCircle2 className="h-4 w-4 text-success shrink-0" />}
+                  {showResult && isSelected && !isCorrect && <XCircle className="h-4 w-4 text-destructive shrink-0" />}
                   <span>{option}</span>
                 </div>
               </button>
@@ -608,12 +608,12 @@ function PracticeInline({
         <div className={cn(
           "flex items-center gap-2 rounded-lg px-3 py-2 text-sm",
           pointsFeedback.points >= 0
-            ? "bg-emerald-50 dark:bg-emerald-950 border border-emerald-200 dark:border-emerald-800"
-            : "bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-800"
+            ? "bg-success/10 dark:bg-emerald-950 border border-success/30 dark:border-emerald-800"
+            : "bg-destructive/10 dark:bg-red-950 border border-destructive/30 dark:border-red-800"
         )}>
           <span className={cn(
             "font-bold tabular-nums",
-            pointsFeedback.points >= 0 ? "text-emerald-700 dark:text-emerald-300" : "text-red-700 dark:text-red-300"
+            pointsFeedback.points >= 0 ? "text-success dark:text-emerald-300" : "text-destructive dark:text-red-300"
           )}>
             {pointsFeedback.points >= 0 ? "+" : ""}{pointsFeedback.points} pts
           </span>
@@ -628,7 +628,7 @@ function PracticeInline({
       )}
 
       {showResult && question.explanation && (
-        <div className="rounded-lg bg-blue-50/50 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900 p-3 text-sm text-muted-foreground">
+        <div className="rounded-lg bg-info/50 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900 p-3 text-sm text-muted-foreground">
           <p className="font-medium text-foreground mb-1">Explanation</p>
           {question.explanation}
           {question.sourceReference && (

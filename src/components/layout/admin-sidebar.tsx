@@ -128,7 +128,7 @@ export function AdminSidebar() {
               <p className="text-[13px] font-medium truncate">{session?.user?.name}</p>
               <p className="text-[11px] text-muted-foreground truncate">{session?.user?.email}</p>
             </div>
-            <ChevronDown className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+            <ChevronDown className="h-4 w-4 text-muted-foreground shrink-0" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56">
             <DropdownMenuItem onClick={() => window.location.href = "/admin/settings"}>

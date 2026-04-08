@@ -48,7 +48,7 @@ export function SourceAttribution({
   if (compact) {
     return (
       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <Shield className="h-3.5 w-3.5 text-primary" />
+        <Shield className="h-4 w-4 text-primary" />
         <span>{summaryText}</span>
         {coverageLevel && <CoverageBadge level={coverageLevel} />}
         {confidenceLevel && <ConfidenceBadge level={confidenceLevel} />}
@@ -91,11 +91,11 @@ export function SourceAttribution({
               {(sources && sources.length > 0 ? sources : sourceNames.map((n): SourceInfo => ({ name: n }))).map((s) => (
                   <div key={s.name} className="flex items-center gap-2 text-sm">
                     {s.role === "professor" ? (
-                      <GraduationCap className="h-3.5 w-3.5 text-indigo-500" />
+                      <GraduationCap className="h-4 w-4 text-indigo-500" />
                     ) : s.role === "student" ? (
-                      <User className="h-3.5 w-3.5 text-muted-foreground" />
+                      <User className="h-4 w-4 text-muted-foreground" />
                     ) : (
-                      <FileText className="h-3.5 w-3.5 text-muted-foreground" />
+                      <FileText className="h-4 w-4 text-muted-foreground" />
                     )}
                     <span>{s.name}</span>
                     {s.role && (
@@ -119,8 +119,8 @@ export function SourceAttribution({
             <div>
               <p className="text-xs font-medium text-muted-foreground mb-1">Notices</p>
               {warnings.map((w, i) => (
-                <div key={i} className="flex items-start gap-2 text-sm text-amber-700 dark:text-amber-400">
-                  <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                <div key={i} className="flex items-start gap-2 text-sm text-warning dark:text-amber-400">
+                  <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
                   {w}
                 </div>
               ))}
@@ -136,15 +136,15 @@ function CoverageBadge({ level }: { level: string }) {
   const config: Record<string, { label: string; className: string }> = {
     HIGH: {
       label: "Coverage: High",
-      className: "text-emerald-700 bg-emerald-50 dark:text-emerald-400 dark:bg-emerald-950/30",
+      className: "text-success bg-success/10 dark:text-emerald-400 dark:bg-emerald-950/30",
     },
     MEDIUM: {
       label: "Coverage: Medium",
-      className: "text-amber-700 bg-amber-50 dark:text-amber-400 dark:bg-amber-950/30",
+      className: "text-warning bg-warning/10 dark:text-amber-400 dark:bg-amber-950/30",
     },
     LOW: {
       label: "Coverage: Low",
-      className: "text-red-700 bg-red-50 dark:text-red-400 dark:bg-red-950/30",
+      className: "text-destructive bg-destructive/10 dark:text-red-400 dark:bg-red-950/30",
     },
   };
 
@@ -161,15 +161,15 @@ function ConfidenceBadge({ level }: { level: string }) {
   const config: Record<string, { label: string; className: string }> = {
     HIGH: {
       label: "Confidence: High",
-      className: "text-emerald-700 bg-emerald-50 dark:text-emerald-400 dark:bg-emerald-950/30",
+      className: "text-success bg-success/10 dark:text-emerald-400 dark:bg-emerald-950/30",
     },
     MEDIUM: {
       label: "Confidence: Medium",
-      className: "text-amber-700 bg-amber-50 dark:text-amber-400 dark:bg-amber-950/30",
+      className: "text-warning bg-warning/10 dark:text-amber-400 dark:bg-amber-950/30",
     },
     LOW: {
       label: "Confidence: Low",
-      className: "text-red-700 bg-red-50 dark:text-red-400 dark:bg-red-950/30",
+      className: "text-destructive bg-destructive/10 dark:text-red-400 dark:bg-red-950/30",
     },
   };
 

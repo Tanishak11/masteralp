@@ -325,7 +325,7 @@ export function AssessmentWizard({
                     : "border-border text-muted-foreground"
                 )}
               >
-                {i < step ? <Check className="h-3.5 w-3.5" /> : i + 1}
+                {i < step ? <Check className="h-4 w-4" /> : i + 1}
               </div>
               <span className="hidden sm:inline">{s}</span>
             </div>
@@ -901,7 +901,7 @@ export function AssessmentWizard({
               <>
                 <Separator />
                 <div className="space-y-3">
-                  <div className="flex items-center gap-2 text-green-700 dark:text-green-400">
+                  <div className="flex items-center gap-2 text-success dark:text-green-400">
                     <Check className="h-4 w-4" />
                     <p className="text-sm font-medium">
                       Generated {generationResult.questionsGenerated} questions
@@ -915,9 +915,9 @@ export function AssessmentWizard({
                       {generationResult.warnings.map((w, i) => (
                         <div
                           key={i}
-                          className="flex items-start gap-2 text-amber-700 dark:text-amber-400"
+                          className="flex items-start gap-2 text-warning dark:text-amber-400"
                         >
-                          <AlertTriangle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
+                          <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
                           <p className="text-xs">{w}</p>
                         </div>
                       ))}

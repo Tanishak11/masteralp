@@ -4,8 +4,8 @@ import { cn } from "@/lib/utils";
 
 const READINESS_COLORS: Record<string, { bg: string; text: string; fill: string }> = {
   NOT_READY: {
-    bg: "bg-red-100 dark:bg-red-950",
-    text: "text-red-700 dark:text-red-300",
+    bg: "bg-destructive/10 dark:bg-red-950",
+    text: "text-destructive dark:text-red-300",
     fill: "from-red-400 to-red-500",
   },
   BUILDING: {
@@ -14,18 +14,18 @@ const READINESS_COLORS: Record<string, { bg: string; text: string; fill: string 
     fill: "from-orange-400 to-amber-400",
   },
   IMPROVING: {
-    bg: "bg-amber-100 dark:bg-amber-950",
-    text: "text-amber-700 dark:text-amber-300",
+    bg: "bg-warning/10 dark:bg-amber-950",
+    text: "text-warning dark:text-amber-300",
     fill: "from-amber-400 to-yellow-400",
   },
   NEARLY_READY: {
-    bg: "bg-blue-100 dark:bg-blue-950",
-    text: "text-blue-700 dark:text-blue-300",
+    bg: "bg-info/10 dark:bg-blue-950",
+    text: "text-info dark:text-blue-300",
     fill: "from-blue-400 to-cyan-400",
   },
   RETAKE_READY: {
-    bg: "bg-emerald-100 dark:bg-emerald-950",
-    text: "text-emerald-700 dark:text-emerald-300",
+    bg: "bg-success/10 dark:bg-emerald-950",
+    text: "text-success dark:text-emerald-300",
     fill: "from-emerald-400 to-green-400",
   },
 };

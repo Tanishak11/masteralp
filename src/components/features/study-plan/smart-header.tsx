@@ -27,10 +27,10 @@ interface SmartHeaderProps {
 
 const READINESS_COLORS: Record<string, string> = {
   NOT_STARTED: "text-zinc-500",
-  NEEDS_WORK: "text-red-600 dark:text-red-400",
-  IMPROVING: "text-amber-600 dark:text-amber-400",
-  NEARLY_READY: "text-blue-600 dark:text-blue-400",
-  RETAKE_READY: "text-emerald-600 dark:text-emerald-400",
+  NEEDS_WORK: "text-destructive dark:text-red-400",
+  IMPROVING: "text-warning dark:text-amber-400",
+  NEARLY_READY: "text-info dark:text-blue-400",
+  RETAKE_READY: "text-success dark:text-emerald-400",
 };
 
 const READINESS_LABELS: Record<string, string> = {
@@ -78,7 +78,7 @@ export function SmartHeader({ greeting, statusMessage, metrics }: SmartHeaderPro
         {/* XP / Level */}
         <MetricPill
           icon={Zap}
-          iconColor="text-amber-500"
+          iconColor="text-warning"
           label={`Level ${metrics.level}`}
           value={`${metrics.totalXp.toLocaleString()} XP`}
           sublabel={metrics.weeklyXp > 0 ? `+${metrics.weeklyXp} this week` : undefined}
@@ -88,7 +88,7 @@ export function SmartHeader({ greeting, statusMessage, metrics }: SmartHeaderPro
         {metrics.totalMissions > 0 && (
           <MetricPill
             icon={GraduationCap}
-            iconColor="text-emerald-500"
+            iconColor="text-success"
             label="Plan"
             value={`${completionPct}%`}
             sublabel={`${metrics.totalMissionsCompleted}/${metrics.totalMissions} topics`}
@@ -99,7 +99,7 @@ export function SmartHeader({ greeting, statusMessage, metrics }: SmartHeaderPro
         {metrics.calibrationScore != null && (
           <MetricPill
             icon={Brain}
-            iconColor="text-blue-500"
+            iconColor="text-info"
             label="Calibration"
             value={`${Math.round(metrics.calibrationScore * 100)}%`}
             sublabel="Confidence accuracy"

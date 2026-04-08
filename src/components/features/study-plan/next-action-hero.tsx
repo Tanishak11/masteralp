@@ -29,25 +29,25 @@ const TYPE_CONFIG = {
     icon: Zap,
     label: "Fix Misconception",
     gradient: "from-red-500/10 via-red-500/5 to-transparent",
-    iconBg: "bg-red-100 dark:bg-red-900/50",
-    iconColor: "text-red-600 dark:text-red-400",
-    border: "border-red-200/50 dark:border-red-800/50",
+    iconBg: "bg-destructive/10 dark:bg-red-900/50",
+    iconColor: "text-destructive dark:text-red-400",
+    border: "border-destructive/50 dark:border-red-800/50",
   },
   gap: {
     icon: Target,
     label: "Fill Knowledge Gap",
     gradient: "from-amber-500/10 via-amber-500/5 to-transparent",
-    iconBg: "bg-amber-100 dark:bg-amber-900/50",
-    iconColor: "text-amber-600 dark:text-amber-400",
-    border: "border-amber-200/50 dark:border-amber-800/50",
+    iconBg: "bg-warning/10 dark:bg-amber-900/50",
+    iconColor: "text-warning dark:text-amber-400",
+    border: "border-warning/50 dark:border-amber-800/50",
   },
   practice: {
     icon: BookOpen,
     label: "Practice & Strengthen",
     gradient: "from-blue-500/10 via-blue-500/5 to-transparent",
-    iconBg: "bg-blue-100 dark:bg-blue-900/50",
-    iconColor: "text-blue-600 dark:text-blue-400",
-    border: "border-blue-200/50 dark:border-blue-800/50",
+    iconBg: "bg-info/10 dark:bg-blue-900/50",
+    iconColor: "text-info dark:text-blue-400",
+    border: "border-info/50 dark:border-blue-800/50",
   },
   retake_prep: {
     icon: Trophy,
@@ -61,24 +61,24 @@ const TYPE_CONFIG = {
     icon: Zap,
     label: "Quick Learn",
     gradient: "from-amber-500/10 via-amber-500/5 to-transparent",
-    iconBg: "bg-amber-100 dark:bg-amber-900/50",
-    iconColor: "text-amber-600 dark:text-amber-400",
-    border: "border-amber-200/50 dark:border-amber-800/50",
+    iconBg: "bg-warning/10 dark:bg-amber-900/50",
+    iconColor: "text-warning dark:text-amber-400",
+    border: "border-warning/50 dark:border-amber-800/50",
   },
   review: {
     icon: BookOpen,
     label: "Review",
     gradient: "from-blue-500/10 via-blue-500/5 to-transparent",
-    iconBg: "bg-blue-100 dark:bg-blue-900/50",
-    iconColor: "text-blue-600 dark:text-blue-400",
-    border: "border-blue-200/50 dark:border-blue-800/50",
+    iconBg: "bg-info/10 dark:bg-blue-900/50",
+    iconColor: "text-info dark:text-blue-400",
+    border: "border-info/50 dark:border-blue-800/50",
   },
 };
 
 const URGENCY_CONFIG = {
-  critical: { label: "Needs attention now", color: "text-red-600 dark:text-red-400", icon: AlertTriangle },
-  important: { label: "Important", color: "text-amber-600 dark:text-amber-400", icon: AlertTriangle },
-  recommended: { label: "Recommended", color: "text-blue-600 dark:text-blue-400", icon: Target },
+  critical: { label: "Needs attention now", color: "text-destructive dark:text-red-400", icon: AlertTriangle },
+  important: { label: "Important", color: "text-warning dark:text-amber-400", icon: AlertTriangle },
+  recommended: { label: "Recommended", color: "text-info dark:text-blue-400", icon: Target },
 };
 
 export function NextActionHero({
@@ -124,19 +124,19 @@ export function NextActionHero({
               <div className="flex items-center justify-between gap-4">
                 <div className="flex items-center gap-3 text-xs text-muted-foreground">
                   <span className="flex items-center gap-1">
-                    <Clock className="h-3.5 w-3.5" />
+                    <Clock className="h-4 w-4" />
                     ~{estimatedMinutes} min
                   </span>
                   {masteryScore != null && (
                     <span className="flex items-center gap-1">
-                      <Target className="h-3.5 w-3.5" />
+                      <Target className="h-4 w-4" />
                       {Math.round(masteryScore)}% mastery
                     </span>
                   )}
                 </div>
                 <Button size="sm" onClick={onStart} className="gap-1.5 shrink-0">
                   Start now
-                  <ArrowRight className="h-3.5 w-3.5" />
+                  <ArrowRight className="h-4 w-4" />
                 </Button>
               </div>
             </div>

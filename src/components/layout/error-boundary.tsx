@@ -34,8 +34,8 @@ export class ErrorBoundary extends Component<Props, State> {
       return (
         <Card className="border-destructive/30">
           <CardContent className="flex flex-col items-center justify-center py-12">
-            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-red-50">
-              <AlertTriangle className="h-6 w-6 text-red-500" />
+            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-destructive/10">
+              <AlertTriangle className="h-6 w-6 text-destructive" />
             </div>
             <h3 className="mb-1 text-lg font-medium">Something went wrong</h3>
             <p className="max-w-md text-center text-sm text-muted-foreground mb-4">

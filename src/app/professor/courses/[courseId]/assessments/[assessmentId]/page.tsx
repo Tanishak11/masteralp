@@ -211,13 +211,13 @@ export default function AssessmentDetailPage() {
           </div>
           <div className="flex items-center gap-4 text-sm text-muted-foreground">
             <span className="flex items-center gap-1">
-              <HelpCircle className="h-3.5 w-3.5" />
+              <HelpCircle className="h-4 w-4" />
               {assessment.questions.length} questions
             </span>
             <span>{totalPoints} points</span>
             {assessment.timeLimit && (
               <span className="flex items-center gap-1">
-                <Clock className="h-3.5 w-3.5" />
+                <Clock className="h-4 w-4" />
                 {assessment.timeLimit} min
               </span>
             )}
@@ -295,7 +295,7 @@ export default function AssessmentDetailPage() {
 
       {assessment.generationConfig?.generationStatus === "COMPLETED" && (
         <Card className="border-violet-200 dark:border-violet-800 bg-gradient-to-r from-violet-50/50 to-indigo-50/50 dark:from-violet-950/20 dark:to-indigo-950/20">
-          <CardContent className="py-4">
+          <CardContent>
             <div className="flex items-start gap-3">
               <div className="h-8 w-8 rounded-lg bg-violet-100 dark:bg-violet-900/40 flex items-center justify-center shrink-0">
                 <Sparkles className="h-4 w-4 text-violet-600 dark:text-violet-400" />
@@ -325,7 +325,7 @@ export default function AssessmentDetailPage() {
                 {assessment.generationConfig.generationResult?.warnings && assessment.generationConfig.generationResult.warnings.length > 0 && (
                   <div className="space-y-1 pt-1">
                     {assessment.generationConfig.generationResult.warnings.map((w, i) => (
-                      <div key={i} className="flex items-start gap-1.5 text-amber-700 dark:text-amber-400">
+                      <div key={i} className="flex items-start gap-1.5 text-warning dark:text-amber-400">
                         <AlertTriangle className="h-3 w-3 mt-0.5 shrink-0" />
                         <span className="text-xs">{w}</span>
                       </div>
@@ -367,7 +367,7 @@ export default function AssessmentDetailPage() {
       {showEditor && (
         <Card className="border-primary/20">
           <CardHeader>
-            <CardTitle className="text-base">New Question</CardTitle>
+            <CardTitle>New Question</CardTitle>
           </CardHeader>
           <CardContent>
             <QuestionEditor

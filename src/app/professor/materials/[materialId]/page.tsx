@@ -242,7 +242,7 @@ export default function ProfessorMaterialDetailPage() {
           href="/professor/materials"
           className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <ArrowLeft className="h-4 w-4" />
           Back to Materials
         </Link>
       </div>
@@ -264,9 +264,9 @@ export default function ProfessorMaterialDetailPage() {
 
       {/* Course assignment */}
       <Card className="mb-6">
-        <CardContent className="flex items-center gap-4 py-4">
-          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 dark:bg-blue-950/30 shrink-0">
-            <Users className="h-5 w-5 text-blue-600" />
+        <CardContent className="flex items-center gap-4">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-info/10 dark:bg-blue-950/30 shrink-0">
+            <Users className="h-5 w-5 text-info" />
           </div>
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium">Course Assignment</p>
@@ -302,17 +302,17 @@ export default function ProfessorMaterialDetailPage() {
             <p className="text-xs text-muted-foreground">Status</p>
             <div className="mt-1">
               {isReady && (
-                <Badge className="gap-1 bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400">
+                <Badge className="gap-1 bg-success/10 text-success dark:bg-emerald-950/30 dark:text-emerald-400">
                   <CheckCircle2 className="h-3 w-3" /> Ready
                 </Badge>
               )}
               {isProcessing && (
-                <Badge className="gap-1 bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400">
+                <Badge className="gap-1 bg-warning/10 text-warning dark:bg-amber-950/30 dark:text-amber-400">
                   <Loader2 className="h-3 w-3 animate-spin" /> Processing
                 </Badge>
               )}
               {isFailed && (
-                <Badge className="gap-1 bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-400">
+                <Badge className="gap-1 bg-destructive/10 text-destructive dark:bg-red-950/30 dark:text-red-400">
                   <AlertCircle className="h-3 w-3" /> Failed
                 </Badge>
               )}
@@ -329,12 +329,12 @@ export default function ProfessorMaterialDetailPage() {
                 </Badge>
               )}
               {isAnalyzing && (
-                <Badge className="gap-1 bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400">
+                <Badge className="gap-1 bg-warning/10 text-warning dark:bg-amber-950/30 dark:text-amber-400">
                   <Loader2 className="h-3 w-3 animate-spin" /> Analyzing
                 </Badge>
               )}
               {analysisFailed && (
-                <Badge className="gap-1 bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-400">
+                <Badge className="gap-1 bg-destructive/10 text-destructive dark:bg-red-950/30 dark:text-red-400">
                   <AlertCircle className="h-3 w-3" /> Failed
                 </Badge>
               )}
@@ -361,11 +361,11 @@ export default function ProfessorMaterialDetailPage() {
       </div>
 
       {isFailed && job?.errorMessage && (
-        <Card className="mb-6 border-red-200 dark:border-red-900/40">
-          <CardContent className="flex items-start gap-3 py-4">
-            <AlertCircle className="h-5 w-5 text-red-500 shrink-0 mt-0.5" />
+        <Card className="mb-6 border-destructive/30 dark:border-red-900/40">
+          <CardContent className="flex items-start gap-3">
+            <AlertCircle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
             <div>
-              <p className="text-sm font-medium text-red-700 dark:text-red-400">Processing failed</p>
+              <p className="text-sm font-medium text-destructive dark:text-red-400">Processing failed</p>
               <p className="text-sm text-muted-foreground mt-1">{job.errorMessage}</p>
               <Button variant="outline" size="sm" className="mt-3" onClick={handleReprocess}>
                 Try again
@@ -376,9 +376,9 @@ export default function ProfessorMaterialDetailPage() {
       )}
 
       {isProcessing && (
-        <Card className="mb-6 border-amber-200 dark:border-amber-900/40">
+        <Card className="mb-6 border-warning/30 dark:border-amber-900/40">
           <CardContent className="flex items-center gap-3 py-6">
-            <Loader2 className="h-5 w-5 animate-spin text-amber-600" />
+            <Loader2 className="h-5 w-5 animate-spin text-warning" />
             <div>
               <p className="text-sm font-medium">Processing your material...</p>
               <p className="text-xs text-muted-foreground">
@@ -408,24 +408,24 @@ export default function ProfessorMaterialDetailPage() {
           <TabsList>
             {isAnalyzed && (
               <TabsTrigger value="intelligence">
-                <Brain className="mr-1.5 h-3.5 w-3.5" />
+                <Brain className="mr-1.5 h-4 w-4" />
                 AI Intelligence
               </TabsTrigger>
             )}
             <TabsTrigger value="content">
-              <BookOpen className="mr-1.5 h-3.5 w-3.5" />
+              <BookOpen className="mr-1.5 h-4 w-4" />
               Content
             </TabsTrigger>
             <TabsTrigger value="chunks">
-              <Layers className="mr-1.5 h-3.5 w-3.5" />
+              <Layers className="mr-1.5 h-4 w-4" />
               Chunks ({material._count.chunks})
             </TabsTrigger>
             <TabsTrigger value="usage">
-              <Sparkles className="mr-1.5 h-3.5 w-3.5" />
+              <Sparkles className="mr-1.5 h-4 w-4" />
               Usage ({material._count.generatedContents})
             </TabsTrigger>
             <TabsTrigger value="details">
-              <Hash className="mr-1.5 h-3.5 w-3.5" />
+              <Hash className="mr-1.5 h-4 w-4" />
               Details
             </TabsTrigger>
           </TabsList>
@@ -439,7 +439,7 @@ export default function ProfessorMaterialDetailPage() {
           <TabsContent value="content">
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Extracted Text Preview</CardTitle>
+                <CardTitle>Extracted Text Preview</CardTitle>
               </CardHeader>
               <CardContent>
                 {material.extractedText ? (
@@ -527,7 +527,7 @@ export default function ProfessorMaterialDetailPage() {
 
           <TabsContent value="details">
             <Card>
-              <CardContent className="pt-6 space-y-4">
+              <CardContent className="space-y-4">
                 <DetailRow label="File name" value={material.originalFileName} />
                 <DetailRow label="File type" value={material.mimeType} />
                 <DetailRow label="File size" value={formatSize(material.fileSize)} />
@@ -597,11 +597,11 @@ function InsightPanel({
       </div>
 
       {warnings.length > 0 && (
-        <Card className="border-amber-200 dark:border-amber-900/40">
-          <CardContent className="flex items-start gap-3 py-4">
-            <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
+        <Card className="border-warning/30 dark:border-amber-900/40">
+          <CardContent className="flex items-start gap-3">
+            <AlertTriangle className="h-5 w-5 text-warning shrink-0 mt-0.5" />
             <div>
-              <p className="text-sm font-medium text-amber-700 dark:text-amber-400">Coverage Warnings</p>
+              <p className="text-sm font-medium text-warning dark:text-amber-400">Coverage Warnings</p>
               <ul className="mt-1 space-y-1">
                 {warnings.map((w, i) => (
                   <li key={i} className="text-sm text-muted-foreground">{w}</li>
@@ -615,7 +615,7 @@ function InsightPanel({
       {/* Summary */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-base flex items-center gap-2">
+          <CardTitle className="flex items-center gap-2">
             <BookOpen className="h-4 w-4 text-primary" />
             Summary
           </CardTitle>
@@ -636,8 +636,8 @@ function InsightPanel({
       {takeaways.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <Lightbulb className="h-4 w-4 text-amber-500" />
+            <CardTitle className="flex items-center gap-2">
+              <Lightbulb className="h-4 w-4 text-warning" />
               Key Takeaways ({takeaways.length})
             </CardTitle>
           </CardHeader>
@@ -645,7 +645,7 @@ function InsightPanel({
             <ul className="space-y-2">
               {takeaways.map((t, i) => (
                 <li key={i} className="flex items-start gap-2 text-sm">
-                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-amber-50 text-amber-700 text-[10px] font-bold dark:bg-amber-950/30 dark:text-amber-400">
+                  <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-warning/10 text-warning text-[10px] font-bold dark:bg-amber-950/30 dark:text-amber-400">
                     {i + 1}
                   </span>
                   <span className="leading-relaxed">{t}</span>
@@ -660,8 +660,8 @@ function InsightPanel({
       {topics.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <Tag className="h-4 w-4 text-blue-500" />
+            <CardTitle className="flex items-center gap-2">
+              <Tag className="h-4 w-4 text-info" />
               Detected Topics ({topics.length})
             </CardTitle>
           </CardHeader>
@@ -697,7 +697,7 @@ function InsightPanel({
       {concepts.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
+            <CardTitle className="flex items-center gap-2">
               <GraduationCap className="h-4 w-4 text-violet-500" />
               Extracted Concepts ({concepts.length})
             </CardTitle>
@@ -738,8 +738,8 @@ function InsightPanel({
       {testable.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <Target className="h-4 w-4 text-red-500" />
+            <CardTitle className="flex items-center gap-2">
+              <Target className="h-4 w-4 text-destructive" />
               Likely Testable Content ({testable.length})
             </CardTitle>
           </CardHeader>
@@ -747,7 +747,7 @@ function InsightPanel({
             <ul className="space-y-2">
               {testable.map((t, i) => (
                 <li key={i} className="flex items-start gap-2 text-sm">
-                  <Target className="h-3.5 w-3.5 text-red-400 shrink-0 mt-0.5" />
+                  <Target className="h-4 w-4 text-red-400 shrink-0 mt-0.5" />
                   <span className="leading-relaxed">{t}</span>
                 </li>
               ))}
@@ -760,8 +760,8 @@ function InsightPanel({
       {facts.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base flex items-center gap-2">
-              <Beaker className="h-4 w-4 text-emerald-500" />
+            <CardTitle className="flex items-center gap-2">
+              <Beaker className="h-4 w-4 text-success" />
               Facts, Formulas &amp; Key Data ({facts.length})
             </CardTitle>
           </CardHeader>
@@ -769,7 +769,7 @@ function InsightPanel({
             <ul className="space-y-2">
               {facts.map((f, i) => (
                 <li key={i} className="flex items-start gap-2 text-sm">
-                  <span className="text-emerald-500 shrink-0">&#8226;</span>
+                  <span className="text-success shrink-0">&#8226;</span>
                   <span className="leading-relaxed">{f}</span>
                 </li>
               ))}
@@ -780,7 +780,7 @@ function InsightPanel({
 
       {/* Trust footer */}
       <Card className="border-dashed">
-        <CardContent className="flex items-start gap-3 py-4">
+        <CardContent className="flex items-start gap-3">
           <Brain className="h-5 w-5 text-violet-500 shrink-0 mt-0.5" />
           <div>
             <p className="text-sm font-medium">About this analysis</p>
@@ -804,10 +804,10 @@ function InsightPanel({
 
 function MetricCard({ label, value, color }: { label: string; value: string; color: string }) {
   const colorClasses: Record<string, string> = {
-    emerald: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400",
-    amber: "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400",
-    red: "bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-400",
-    blue: "bg-blue-50 text-blue-700 dark:bg-blue-950/30 dark:text-blue-400",
+    emerald: "bg-success/10 text-success dark:bg-emerald-950/30 dark:text-emerald-400",
+    amber: "bg-warning/10 text-warning dark:bg-amber-950/30 dark:text-amber-400",
+    red: "bg-destructive/10 text-destructive dark:bg-red-950/30 dark:text-red-400",
+    blue: "bg-info/10 text-info dark:bg-blue-950/30 dark:text-blue-400",
     violet: "bg-violet-50 text-violet-700 dark:bg-violet-950/30 dark:text-violet-400",
   };
 
@@ -827,9 +827,9 @@ function MetricCard({ label, value, color }: { label: string; value: string; col
 
 function ImportanceBadge({ importance }: { importance: string }) {
   const classes: Record<string, string> = {
-    HIGH: "bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-400",
-    MEDIUM: "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400",
-    LOW: "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400",
+    HIGH: "bg-destructive/10 text-destructive dark:bg-red-950/30 dark:text-red-400",
+    MEDIUM: "bg-warning/10 text-warning dark:bg-amber-950/30 dark:text-amber-400",
+    LOW: "bg-success/10 text-success dark:bg-emerald-950/30 dark:text-emerald-400",
   };
 
   return (

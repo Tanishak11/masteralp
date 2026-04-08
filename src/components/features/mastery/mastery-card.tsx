@@ -22,18 +22,18 @@ const LEVEL_LABELS: Record<string, string> = {
 const LEVEL_COLORS: Record<string, string> = {
   NOT_STARTED: "text-muted-foreground",
   MISCONCEPTION: "text-destructive",
-  BEGINNING: "text-amber-600 dark:text-amber-400",
-  DEVELOPING: "text-yellow-600 dark:text-yellow-400",
-  PROFICIENT: "text-blue-600 dark:text-blue-400",
+  BEGINNING: "text-warning dark:text-amber-400",
+  DEVELOPING: "text-warning dark:text-yellow-400",
+  PROFICIENT: "text-info dark:text-blue-400",
   MASTERED: "text-success",
 };
 
 const BAR_COLORS: Record<string, string> = {
   NOT_STARTED: "bg-muted",
   MISCONCEPTION: "bg-destructive",
-  BEGINNING: "bg-amber-500",
-  DEVELOPING: "bg-yellow-500",
-  PROFICIENT: "bg-blue-500",
+  BEGINNING: "bg-warning",
+  DEVELOPING: "bg-warning",
+  PROFICIENT: "bg-info",
   MASTERED: "bg-success",
 };
 
@@ -53,13 +53,13 @@ export function MasteryCard({
         <div className="flex items-center gap-2 min-w-0">
           <span className="font-medium text-sm truncate">{name}</span>
           {hasMisconceptions && (
-            <AlertTriangle className="h-3.5 w-3.5 text-destructive shrink-0" />
+            <AlertTriangle className="h-4 w-4 text-destructive shrink-0" />
           )}
           {isUnstable && !hasMisconceptions && (
-            <HelpCircle className="h-3.5 w-3.5 text-warning shrink-0" />
+            <HelpCircle className="h-4 w-4 text-warning shrink-0" />
           )}
           {level === "MASTERED" && (
-            <CheckCircle2 className="h-3.5 w-3.5 text-success shrink-0" />
+            <CheckCircle2 className="h-4 w-4 text-success shrink-0" />
           )}
         </div>
         <div className="flex items-center gap-2 shrink-0">

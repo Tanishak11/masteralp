@@ -218,7 +218,7 @@ export default async function CourseAnalyticsPage({
           { label: "Retakes", value: retakeVersions, icon: RefreshCcw },
         ].map((stat) => (
           <Card key={stat.label} className="border-border/80 shadow-sm">
-            <CardContent className="pt-6">
+            <CardContent>
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm text-muted-foreground">{stat.label}</p>
@@ -240,7 +240,7 @@ export default async function CourseAnalyticsPage({
       <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card className="border-border/80 shadow-sm">
           <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-base font-medium">
+            <CardTitle className="flex items-center gap-2 font-medium">
               <BookOpen className="h-4 w-4" />
               Topic mastery (this course)
             </CardTitle>
@@ -260,10 +260,10 @@ export default async function CourseAnalyticsPage({
                       <span
                         className={
                           topic.mastery < 50
-                            ? "text-red-600"
+                            ? "text-destructive"
                             : topic.mastery < 70
-                              ? "text-amber-600"
-                              : "text-green-600"
+                              ? "text-warning"
+                              : "text-success"
                         }
                       >
                         {topic.mastery}%
@@ -282,7 +282,7 @@ export default async function CourseAnalyticsPage({
 
         <Card className="border-border/80 shadow-sm">
           <CardHeader>
-            <CardTitle className="text-base font-medium">
+            <CardTitle className="font-medium">
               Score snapshot
             </CardTitle>
             <p className="text-sm font-normal text-muted-foreground">
@@ -308,7 +308,7 @@ export default async function CourseAnalyticsPage({
 
       <Card className="mt-6 border-border/80 shadow-sm">
         <CardHeader>
-          <CardTitle className="text-base font-medium">
+          <CardTitle className="font-medium">
             Student performance
           </CardTitle>
           <p className="text-sm font-normal text-muted-foreground">

@@ -154,10 +154,10 @@ export default async function StudentRetakesPage() {
                   return (
                     <li key={rv.id}>
                       <Card className="border-zinc-200/80 shadow-sm">
-                        <CardHeader className="pb-2">
+                        <CardHeader>
                           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                             <div className="min-w-0">
-                              <CardTitle className="text-base font-semibold">
+                              <CardTitle className="font-semibold">
                                 {rv.assessment.title}
                               </CardTitle>
                               <p className="mt-1 text-sm text-muted-foreground">
@@ -236,7 +236,7 @@ export default async function StudentRetakesPage() {
                 {gradeRecoveries.map((gr) => (
                   <li key={gr.id}>
                     <Card className="border-zinc-200/80 shadow-sm">
-                      <CardContent className="flex flex-col gap-3 py-5 sm:flex-row sm:items-center sm:justify-between">
+                      <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div className="min-w-0">
                           <p className="font-medium">
                             {gr.attempt.assessment.title}
@@ -269,7 +269,7 @@ export default async function StudentRetakesPage() {
                             <p className="text-xs text-muted-foreground">
                               Recovered
                             </p>
-                            <p className="font-medium tabular-nums text-emerald-600">
+                            <p className="font-medium tabular-nums text-success">
                               +{gr.recoveredPoints.toFixed(1)}
                             </p>
                           </div>

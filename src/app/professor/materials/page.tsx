@@ -216,7 +216,7 @@ export default function ProfessorMaterialsPage() {
 
       {showUpload && (
         <Card className="mb-6">
-          <CardContent className="pt-6 space-y-4">
+          <CardContent className="space-y-4">
             {courses.length > 0 && (
               <div className="flex items-center gap-3">
                 <label className="text-sm font-medium whitespace-nowrap">Assign to course:</label>
@@ -238,7 +238,7 @@ export default function ProfessorMaterialsPage() {
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-16">
             <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-100 to-blue-100 dark:from-violet-950/30 dark:to-blue-950/30">
-              <Brain className="h-7 w-7 text-violet-600 dark:text-violet-400" />
+              <Brain className="h-6 w-6 text-violet-600 dark:text-violet-400" />
             </div>
             <h3 className="mb-1 text-lg font-medium">Build your content library</h3>
             <p className="max-w-md text-center text-sm text-muted-foreground">
@@ -306,7 +306,7 @@ export default function ProfessorMaterialsPage() {
               {/* Faceted filters sidebar */}
               <aside className="hidden lg:block">
                 <Card>
-                  <CardContent className="pt-5 pb-4">
+                  <CardContent className="pb-4">
                     <ExploreFilters facets={facets} activeFilters={filters} onFilterChange={handleFilterChange} onClearAll={clearAllFilters} />
                   </CardContent>
                 </Card>
@@ -378,8 +378,8 @@ function StatCard({ icon, label, value, color }: { icon: React.ReactNode; label:
     zinc: "bg-zinc-50 text-zinc-600 dark:bg-zinc-900 dark:text-zinc-400",
     violet: "bg-violet-50 text-violet-600 dark:bg-violet-950/30 dark:text-violet-400",
     rose: "bg-rose-50 text-rose-600 dark:bg-rose-950/30 dark:text-rose-400",
-    blue: "bg-blue-50 text-blue-600 dark:bg-blue-950/30 dark:text-blue-400",
-    emerald: "bg-emerald-50 text-emerald-600 dark:bg-emerald-950/30 dark:text-emerald-400",
+    blue: "bg-info/10 text-info dark:bg-blue-950/30 dark:text-blue-400",
+    emerald: "bg-success/10 text-success dark:bg-emerald-950/30 dark:text-emerald-400",
   };
   return (
     <Card>
@@ -399,8 +399,8 @@ function CoveragePanel({ coverage, courseName }: { coverage: CoverageData; cours
   return (
     <div className="mb-6 space-y-4">
       <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-sm flex items-center gap-2">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
             <Layers className="h-4 w-4" />
             Content Coverage for {courseName}
           </CardTitle>
@@ -432,12 +432,12 @@ function CoveragePanel({ coverage, courseName }: { coverage: CoverageData; cours
           {coverage.uncoveredTopics.length > 0 && (
             <div>
               <h4 className="text-xs font-semibold flex items-center gap-1.5 mb-2">
-                <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
+                <AlertTriangle className="h-4 w-4 text-warning" />
                 Uncovered Topics ({coverage.uncoveredTopics.length})
               </h4>
               <div className="flex flex-wrap gap-1.5">
                 {coverage.uncoveredTopics.map((t) => (
-                  <Badge key={t.id} variant="outline" className="text-[11px] text-amber-700 border-amber-200 dark:text-amber-400 dark:border-amber-800">
+                  <Badge key={t.id} variant="outline" className="text-[11px] text-warning border-warning/30 dark:text-amber-400 dark:border-amber-800">
                     {t.name}
                   </Badge>
                 ))}
@@ -447,12 +447,12 @@ function CoveragePanel({ coverage, courseName }: { coverage: CoverageData; cours
           {coverage.uncoveredConcepts.length > 0 && (
             <div className="mt-3">
               <h4 className="text-xs font-semibold flex items-center gap-1.5 mb-2">
-                <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
+                <AlertTriangle className="h-4 w-4 text-warning" />
                 Uncovered Concepts ({coverage.uncoveredConcepts.length})
               </h4>
               <div className="flex flex-wrap gap-1.5">
                 {coverage.uncoveredConcepts.map((c) => (
-                  <Badge key={c.id} variant="outline" className="text-[11px] text-amber-700 border-amber-200 dark:text-amber-400 dark:border-amber-800">
+                  <Badge key={c.id} variant="outline" className="text-[11px] text-warning border-warning/30 dark:text-amber-400 dark:border-amber-800">
                     {c.name}
                   </Badge>
                 ))}
@@ -460,7 +460,7 @@ function CoveragePanel({ coverage, courseName }: { coverage: CoverageData; cours
             </div>
           )}
           {coverage.uncoveredTopics.length === 0 && coverage.uncoveredConcepts.length === 0 && (
-            <div className="flex items-center gap-2 text-sm text-emerald-600 dark:text-emerald-400">
+            <div className="flex items-center gap-2 text-sm text-success dark:text-emerald-400">
               <CheckCircle2 className="h-4 w-4" />
               All course topics and concepts are covered by uploaded materials.
             </div>

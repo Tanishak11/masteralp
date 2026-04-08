@@ -79,7 +79,7 @@ export function LmsSyncPanel({ courseId }: Props) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="text-base font-medium flex items-center gap-2">
+          <CardTitle className="font-medium flex items-center gap-2">
             <BookOpen className="h-4 w-4" />
             Canvas LMS
           </CardTitle>
@@ -107,14 +107,14 @@ export function LmsSyncPanel({ courseId }: Props) {
       <CardHeader>
         <div className="flex items-center justify-between">
           <div>
-            <CardTitle className="text-base font-medium flex items-center gap-2">
+            <CardTitle className="font-medium flex items-center gap-2">
               <BookOpen className="h-4 w-4" />
               Canvas LMS
             </CardTitle>
             <CardDescription>Sync rosters and push grades for this course.</CardDescription>
           </div>
           <Badge variant="outline" className="text-xs">
-            <CheckCircle2 className="mr-1 h-3 w-3 text-green-500" />
+            <CheckCircle2 className="mr-1 h-3 w-3 text-success" />
             Connected
           </Badge>
         </div>

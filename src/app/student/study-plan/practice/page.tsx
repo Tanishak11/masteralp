@@ -88,7 +88,7 @@ export default function StudyPlanPracticePage() {
         <CollapsibleSection
           title="Quick Lessons"
           subtitle="Short focused lessons for your weak areas"
-          icon={<Sparkles className="h-4 w-4 text-amber-500" />}
+          icon={<Sparkles className="h-4 w-4 text-warning" />}
           count={weakTopics.length}
           defaultOpen
         >
@@ -99,12 +99,12 @@ export default function StudyPlanPracticePage() {
                   <div className={cn(
                     "flex h-9 w-9 items-center justify-center rounded-lg shrink-0",
                     topic.masteryState === "UNSTABLE"
-                      ? "bg-amber-50 dark:bg-amber-950/30"
-                      : "bg-red-50 dark:bg-red-950/30"
+                      ? "bg-warning/10 dark:bg-amber-950/30"
+                      : "bg-destructive/10 dark:bg-red-950/30"
                   )}>
                     <Zap className={cn(
                       "h-4 w-4",
-                      topic.masteryState === "UNSTABLE" ? "text-amber-500" : "text-red-500"
+                      topic.masteryState === "UNSTABLE" ? "text-warning" : "text-destructive"
                     )} />
                   </div>
                   <div className="flex-1 min-w-0">

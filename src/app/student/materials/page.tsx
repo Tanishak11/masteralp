@@ -201,7 +201,7 @@ export default function StudentMaterialsPage() {
 
       {showUpload && (
         <Card className="mb-6">
-          <CardContent className="pt-6">
+          <CardContent>
             <UploadDropzone folderId={null} onUploadComplete={() => { fetchMaterials(); setShowUpload(false); }} />
           </CardContent>
         </Card>
@@ -211,7 +211,7 @@ export default function StudentMaterialsPage() {
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-16">
             <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-100 to-blue-100 dark:from-violet-950/30 dark:to-blue-950/30">
-              <Brain className="h-7 w-7 text-violet-600 dark:text-violet-400" />
+              <Brain className="h-6 w-6 text-violet-600 dark:text-violet-400" />
             </div>
             <h3 className="mb-1 text-lg font-medium">Your content library is empty</h3>
             <p className="max-w-md text-center text-sm text-muted-foreground">
@@ -231,10 +231,10 @@ export default function StudentMaterialsPage() {
             <Tabs value={viewMode} onValueChange={(v) => setViewMode(v as "recommended" | "browse")}>
               <TabsList>
                 <TabsTrigger value="recommended" className="text-xs gap-1.5">
-                  <Zap className="h-3.5 w-3.5" />For You
+                  <Zap className="h-4 w-4" />For You
                 </TabsTrigger>
                 <TabsTrigger value="browse" className="text-xs gap-1.5">
-                  <BookOpen className="h-3.5 w-3.5" />Browse All
+                  <BookOpen className="h-4 w-4" />Browse All
                 </TabsTrigger>
               </TabsList>
             </Tabs>
@@ -248,7 +248,7 @@ export default function StudentMaterialsPage() {
             <div className="space-y-6">
               {recommendations?.weakTopicMaterials && recommendations.weakTopicMaterials.length > 0 && (
                 <RecommendationSection
-                  icon={<AlertTriangle className="h-4 w-4 text-amber-500" />}
+                  icon={<AlertTriangle className="h-4 w-4 text-warning" />}
                   title="Review Your Weak Topics"
                   description="These materials cover topics you're struggling with. Reviewing them can help fill knowledge gaps."
                   materials={recommendations.weakTopicMaterials}
@@ -267,7 +267,7 @@ export default function StudentMaterialsPage() {
 
               {recommendations?.remediationMaterials && recommendations.remediationMaterials.length > 0 && (
                 <RecommendationSection
-                  icon={<TrendingUp className="h-4 w-4 text-emerald-500" />}
+                  icon={<TrendingUp className="h-4 w-4 text-success" />}
                   title="Remediation & Foundation"
                   description="Foundational materials that can help you build a stronger base."
                   materials={recommendations.remediationMaterials}
@@ -276,7 +276,7 @@ export default function StudentMaterialsPage() {
 
               {recommendations?.recentlyRelevant && recommendations.recentlyRelevant.length > 0 && (
                 <RecommendationSection
-                  icon={<Clock className="h-4 w-4 text-blue-500" />}
+                  icon={<Clock className="h-4 w-4 text-info" />}
                   title="Recently Added"
                   description="The latest materials from your courses."
                   materials={recommendations.recentlyRelevant}
@@ -318,7 +318,7 @@ export default function StudentMaterialsPage() {
               <div className="grid grid-cols-1 lg:grid-cols-[240px_1fr] gap-6">
                 <aside className="hidden lg:block">
                   <Card>
-                    <CardContent className="pt-5 pb-4">
+                    <CardContent className="pb-4">
                       <ExploreFilters facets={facets} activeFilters={filters} onFilterChange={handleFilterChange} onClearAll={clearAllFilters} />
                     </CardContent>
                   </Card>

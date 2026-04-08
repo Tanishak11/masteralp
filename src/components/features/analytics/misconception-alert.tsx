@@ -27,10 +27,10 @@ export function MisconceptionAlertList({ alerts }: MisconceptionAlertListProps) 
   return (
     <div className="space-y-3">
       {alerts.map((alert, idx) => (
-        <Card key={`${alert.conceptName}-${idx}`} className="border-red-200/60">
-          <CardContent className="py-4">
+        <Card key={`${alert.conceptName}-${idx}`} className="border-destructive/60">
+          <CardContent>
             <div className="flex items-start gap-3">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-red-50 text-red-600">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-destructive/10 text-destructive">
                 <AlertTriangle className="h-4 w-4" />
               </div>
               <div className="min-w-0 flex-1">

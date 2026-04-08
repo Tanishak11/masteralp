@@ -62,7 +62,7 @@ export default async function CoursesPage() {
           {courses.map((course) => (
             <Link key={course.id} href={`/professor/courses/${course.id}`}>
               <Card className="hover:shadow-md transition-all cursor-pointer group h-full">
-                <CardContent className="pt-6">
+                <CardContent>
                   <div className="flex items-start justify-between mb-3">
                     <Badge variant="secondary" className="text-xs">
                       {course.term}
@@ -75,11 +75,11 @@ export default async function CoursesPage() {
                   <p className="text-sm text-muted-foreground mb-4">{course.code}</p>
                   <div className="flex items-center gap-4 text-xs text-muted-foreground">
                     <span className="flex items-center gap-1.5">
-                      <Users className="h-3.5 w-3.5" />
+                      <Users className="h-4 w-4" />
                       {course._count.enrollments} students
                     </span>
                     <span className="flex items-center gap-1.5">
-                      <ClipboardList className="h-3.5 w-3.5" />
+                      <ClipboardList className="h-4 w-4" />
                       {course._count.assessments} assessments
                     </span>
                   </div>

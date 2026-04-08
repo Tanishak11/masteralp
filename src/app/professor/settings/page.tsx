@@ -218,7 +218,7 @@ export default function ProfessorSettingsPage() {
         {/* Profile */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base font-medium flex items-center gap-2">
+            <CardTitle className="font-medium flex items-center gap-2">
               <User className="h-4 w-4" />
               Profile
             </CardTitle>
@@ -242,7 +242,7 @@ export default function ProfessorSettingsPage() {
                 </div>
               </div>
               <Button type="submit" size="sm" disabled={saving}>
-                {saving && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
+                {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Save changes
               </Button>
             </form>
@@ -252,7 +252,7 @@ export default function ProfessorSettingsPage() {
         {/* Assessment defaults */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base font-medium flex items-center gap-2">
+            <CardTitle className="font-medium flex items-center gap-2">
               <Shield className="h-4 w-4" />
               Assessment defaults
             </CardTitle>
@@ -283,7 +283,7 @@ export default function ProfessorSettingsPage() {
         {/* Notifications */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base font-medium flex items-center gap-2">
+            <CardTitle className="font-medium flex items-center gap-2">
               <Bell className="h-4 w-4" />
               Notifications
             </CardTitle>
@@ -330,7 +330,7 @@ export default function ProfessorSettingsPage() {
         {/* AI Configuration */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-base font-medium flex items-center gap-2">
+            <CardTitle className="font-medium flex items-center gap-2">
               <Brain className="h-4 w-4" />
               AI Configuration
             </CardTitle>
@@ -356,7 +356,7 @@ export default function ProfessorSettingsPage() {
                   >
                     {aiProvider === provider.id && (
                       <div className="absolute top-2 right-2">
-                        <Check className="h-3.5 w-3.5 text-primary" />
+                        <Check className="h-4 w-4 text-primary" />
                       </div>
                     )}
                     <div className="mt-0.5 rounded-md border p-1.5 bg-background">
@@ -436,10 +436,10 @@ export default function ProfessorSettingsPage() {
                 onClick={handleSaveAiConfig}
                 disabled={savingAi || (needsApiKey && !apiKey.trim())}
               >
-                {savingAi && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
+                {savingAi && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 {aiSaved ? (
                   <>
-                    <Check className="mr-2 h-3.5 w-3.5" />
+                    <Check className="mr-2 h-4 w-4" />
                     Saved
                   </>
                 ) : (

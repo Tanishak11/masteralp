@@ -35,31 +35,31 @@ const TYPE_CONFIG = {
   misconception: {
     icon: Zap,
     label: "Misconception",
-    bg: "bg-red-50 dark:bg-red-950/50",
-    text: "text-red-700 dark:text-red-300",
-    bar: "bg-red-500",
+    bg: "bg-destructive/10 dark:bg-red-950/50",
+    text: "text-destructive dark:text-red-300",
+    bar: "bg-destructive",
   },
   gap: {
     icon: Target,
     label: "Knowledge gap",
-    bg: "bg-amber-50 dark:bg-amber-950/50",
-    text: "text-amber-700 dark:text-amber-300",
-    bar: "bg-amber-500",
+    bg: "bg-warning/10 dark:bg-amber-950/50",
+    text: "text-warning dark:text-amber-300",
+    bar: "bg-warning",
   },
   unstable: {
     icon: BookOpen,
     label: "Needs reinforcement",
-    bg: "bg-blue-50 dark:bg-blue-950/50",
-    text: "text-blue-700 dark:text-blue-300",
-    bar: "bg-blue-500",
+    bg: "bg-info/10 dark:bg-blue-950/50",
+    text: "text-info dark:text-blue-300",
+    bar: "bg-info",
   },
 };
 
 const TREND_CONFIG = {
-  improving: { icon: TrendingUp, label: "Improving", color: "text-emerald-600 dark:text-emerald-400" },
-  declining: { icon: TrendingDown, label: "Declining", color: "text-red-600 dark:text-red-400" },
+  improving: { icon: TrendingUp, label: "Improving", color: "text-success dark:text-emerald-400" },
+  declining: { icon: TrendingDown, label: "Declining", color: "text-destructive dark:text-red-400" },
   stagnant: { icon: Minus, label: "No change", color: "text-muted-foreground" },
-  new: { icon: AlertCircle, label: "New", color: "text-blue-600 dark:text-blue-400" },
+  new: { icon: AlertCircle, label: "New", color: "text-info dark:text-blue-400" },
 };
 
 export function WeakAreaList({ areas, onAreaClick, hideHeader }: WeakAreaListProps) {
@@ -69,7 +69,7 @@ export function WeakAreaList({ areas, onAreaClick, hideHeader }: WeakAreaListPro
     <div className="space-y-3">
       {!hideHeader && (
         <div className="flex items-center gap-2">
-          <AlertCircle className="h-4 w-4 text-amber-500" />
+          <AlertCircle className="h-4 w-4 text-warning" />
           <h3 className="text-sm font-semibold">Areas That Need Attention</h3>
           <span className="text-xs text-muted-foreground">({areas.length})</span>
         </div>
@@ -115,7 +115,7 @@ export function WeakAreaList({ areas, onAreaClick, hideHeader }: WeakAreaListPro
                   <p className="text-xs text-muted-foreground leading-relaxed">{area.reason}</p>
 
                   {area.confidenceSignal && (
-                    <p className="text-xs text-amber-600 dark:text-amber-400 flex items-center gap-1">
+                    <p className="text-xs text-warning dark:text-amber-400 flex items-center gap-1">
                       <AlertCircle className="h-3 w-3 shrink-0" />
                       {area.confidenceSignal}
                     </p>

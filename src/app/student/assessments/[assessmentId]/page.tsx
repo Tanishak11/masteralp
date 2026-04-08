@@ -118,7 +118,7 @@ export default function StudentAssessmentPage() {
     return (
       <div className="max-w-2xl mx-auto mt-8 space-y-6">
         <Card>
-          <CardHeader className="text-center pb-2">
+          <CardHeader className="text-center">
             <Skeleton className="h-4 w-40 mx-auto mb-2" />
             <Skeleton className="h-8 w-64 mx-auto" />
             <Skeleton className="h-5 w-16 mx-auto mt-2" />
@@ -169,7 +169,7 @@ export default function StudentAssessmentPage() {
   return (
     <div className="max-w-2xl mx-auto mt-8 space-y-6">
       <Card>
-        <CardHeader className="text-center pb-2">
+        <CardHeader className="text-center">
           <p className="text-sm text-muted-foreground mb-2">
             {assessment.course.code} · {assessment.course.title}
           </p>
@@ -237,7 +237,7 @@ export default function StudentAssessmentPage() {
       {gradedAttempts.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base font-medium">Your Results</CardTitle>
+            <CardTitle className="font-medium">Your Results</CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
             {gradedAttempts.map((attempt) => (
@@ -249,10 +249,10 @@ export default function StudentAssessmentPage() {
                   <div
                     className={`text-lg font-bold ${
                       (attempt.percentage || 0) >= 80
-                        ? "text-green-600"
+                        ? "text-success"
                         : (attempt.percentage || 0) >= 60
-                        ? "text-amber-600"
-                        : "text-red-600"
+                        ? "text-warning"
+                        : "text-destructive"
                     }`}
                   >
                     {attempt.percentage != null ? `${Math.round(attempt.percentage)}%` : "—"}
@@ -270,13 +270,13 @@ export default function StudentAssessmentPage() {
                 <div className="flex items-center gap-2">
                   <Link href={`/student/assessments/${assessmentId}/results/${attempt.id}`}>
                     <Button variant="outline" size="sm">
-                      <BarChart3 className="mr-1.5 h-3.5 w-3.5" />
+                      <BarChart3 className="mr-1.5 h-4 w-4" />
                       Results
                     </Button>
                   </Link>
                   <Link href={`/student/assessments/${assessmentId}/study-plan/${attempt.id}`}>
                     <Button variant="ghost" size="sm">
-                      <BookOpen className="mr-1.5 h-3.5 w-3.5" />
+                      <BookOpen className="mr-1.5 h-4 w-4" />
                       Study Plan
                     </Button>
                   </Link>

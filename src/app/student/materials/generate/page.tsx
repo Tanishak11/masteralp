@@ -159,7 +159,7 @@ export default function GenerateFromMaterialsPage() {
           href="/student/materials"
           className="inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground transition-colors"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <ArrowLeft className="h-4 w-4" />
           Back to Materials
         </Link>
       </div>
@@ -190,7 +190,7 @@ export default function GenerateFromMaterialsPage() {
               {(step === "result" && s.key !== "result") ||
               (step === "configure" && s.key === "select") ||
               (step === "generating" && i < 2) ? (
-                <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                <CheckCircle2 className="h-4 w-4 text-success" />
               ) : null}
               {s.label}
             </div>
@@ -202,7 +202,7 @@ export default function GenerateFromMaterialsPage() {
       {step === "select" && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-base">Choose your source materials</CardTitle>
+            <CardTitle>Choose your source materials</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <MaterialSelector
@@ -229,7 +229,7 @@ export default function GenerateFromMaterialsPage() {
         <div className="space-y-6">
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">What would you like to generate?</CardTitle>
+              <CardTitle>What would you like to generate?</CardTitle>
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -264,7 +264,7 @@ export default function GenerateFromMaterialsPage() {
           {isQuizType && (
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Quiz Settings</CardTitle>
+                <CardTitle>Quiz Settings</CardTitle>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -322,7 +322,7 @@ export default function GenerateFromMaterialsPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Optional: Focus topics</CardTitle>
+              <CardTitle>Optional: Focus topics</CardTitle>
             </CardHeader>
             <CardContent>
               <Input
@@ -484,7 +484,7 @@ export default function GenerateFromMaterialsPage() {
                                 key={oi}
                                 className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-sm ${
                                   oi === q.correctIndex
-                                    ? "border-emerald-200 bg-emerald-50/50 dark:border-emerald-900/40 dark:bg-emerald-950/20"
+                                    ? "border-success/30 bg-success/50 dark:border-emerald-900/40 dark:bg-emerald-950/20"
                                     : ""
                                 }`}
                               >
@@ -493,7 +493,7 @@ export default function GenerateFromMaterialsPage() {
                                 </span>
                                 {opt}
                                 {oi === q.correctIndex && (
-                                  <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500 ml-auto shrink-0" />
+                                  <CheckCircle2 className="h-4 w-4 text-success ml-auto shrink-0" />
                                 )}
                               </div>
                             ))}
@@ -513,8 +513,8 @@ export default function GenerateFromMaterialsPage() {
                           </div>
                         )}
 
-                        <div className="rounded-lg bg-blue-50/50 dark:bg-blue-950/20 p-3">
-                          <p className="text-xs font-medium text-blue-700 dark:text-blue-400 mb-1">Explanation</p>
+                        <div className="rounded-lg bg-info/50 dark:bg-blue-950/20 p-3">
+                          <p className="text-xs font-medium text-info dark:text-blue-400 mb-1">Explanation</p>
                           <p className="text-sm text-blue-800 dark:text-blue-300">{q.explanation}</p>
                           <p className="text-[10px] text-muted-foreground mt-1.5">
                             Source: {q.sourceReference}

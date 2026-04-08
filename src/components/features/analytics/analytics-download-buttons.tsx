@@ -61,17 +61,17 @@ export function AnalyticsDownloadButtons({ courseId }: Props) {
     <>
       <Button variant="outline" size="sm" onClick={downloadReport} disabled={loadingReport}>
         {loadingReport ? (
-          <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
         ) : (
-          <Download className="mr-2 h-3.5 w-3.5" />
+          <Download className="mr-2 h-4 w-4" />
         )}
         Download report
       </Button>
       <Button variant="outline" size="sm" onClick={downloadGrades} disabled={loadingGrades}>
         {loadingGrades ? (
-          <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
         ) : (
-          <FileSpreadsheet className="mr-2 h-3.5 w-3.5" />
+          <FileSpreadsheet className="mr-2 h-4 w-4" />
         )}
         Export grades
       </Button>

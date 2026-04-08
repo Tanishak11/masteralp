@@ -83,7 +83,7 @@ export default async function AdminUsersPage({
 
       <div className="grid grid-cols-2 gap-4 mb-6 lg:grid-cols-4">
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Total users</p>
@@ -94,7 +94,7 @@ export default async function AdminUsersPage({
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Students</p>
@@ -105,7 +105,7 @@ export default async function AdminUsersPage({
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Professors</p>
@@ -116,7 +116,7 @@ export default async function AdminUsersPage({
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Admins</p>
@@ -143,8 +143,8 @@ export default async function AdminUsersPage({
       </Card>
 
       <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base font-medium">
+        <CardHeader>
+          <CardTitle className="font-medium">
             {q ? `Results for "${q}"` : "All users"} ({totalCount})
           </CardTitle>
         </CardHeader>

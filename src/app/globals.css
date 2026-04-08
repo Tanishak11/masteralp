@@ -146,6 +146,29 @@
     @apply font-sans;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  /* Consistent focus-visible ring for keyboard users on all interactive
+     elements that don't already opt in. shadcn primitives bring their own
+     ring; this catches plain anchors, raw <button>s, and custom widgets. */
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background rounded-md;
+  }
+
+  /* Heading defaults — pages can still override, but the baseline is
+     consistent. tracking-tight + text-balance match the PageHeader pattern. */
+  h1 {
+    @apply text-2xl font-semibold tracking-tight text-balance;
+  }
+  h2 {
+    @apply text-xl font-semibold tracking-tight text-balance;
+  }
+  h3 {
+    @apply text-lg font-semibold tracking-tight;
+  }
+  h4 {
+    @apply text-base font-semibold;
   }
 }
 

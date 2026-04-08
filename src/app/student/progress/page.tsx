@@ -99,58 +99,58 @@ export default async function StudentProgressPage() {
           className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
         >
           View in Study Plan
-          <ArrowRight className="h-3.5 w-3.5" />
+          <ArrowRight className="h-4 w-4" />
         </Link>
       </PageHeader>
 
       <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-4">
-        <Card className="border-red-200/60">
-          <CardContent className="pt-6">
+        <Card className="border-destructive/60">
+          <CardContent>
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Misconceptions</p>
-                <p className="mt-1 text-3xl font-semibold tracking-tight text-red-600">
+                <p className="mt-1 text-3xl font-semibold tracking-tight text-destructive">
                   {misconceptions.length}
                 </p>
               </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-red-50">
-                <Target className="h-5 w-5 text-red-500" />
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-destructive/10">
+                <Target className="h-5 w-5 text-destructive" />
               </div>
             </div>
           </CardContent>
         </Card>
-        <Card className="border-amber-200/60">
-          <CardContent className="pt-6">
+        <Card className="border-warning/60">
+          <CardContent>
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Unstable</p>
-                <p className="mt-1 text-3xl font-semibold tracking-tight text-amber-600">
+                <p className="mt-1 text-3xl font-semibold tracking-tight text-warning">
                   {unstable.length}
                 </p>
               </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-amber-50">
-                <BarChart3 className="h-5 w-5 text-amber-500" />
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-warning/10">
+                <BarChart3 className="h-5 w-5 text-warning" />
               </div>
             </div>
           </CardContent>
         </Card>
-        <Card className="border-emerald-200/60">
-          <CardContent className="pt-6">
+        <Card className="border-success/60">
+          <CardContent>
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Mastered</p>
-                <p className="mt-1 text-3xl font-semibold tracking-tight text-emerald-600">
+                <p className="mt-1 text-3xl font-semibold tracking-tight text-success">
                   {mastered.length}
                 </p>
               </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50">
-                <Target className="h-5 w-5 text-emerald-500" />
+              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-success/10">
+                <Target className="h-5 w-5 text-success" />
               </div>
             </div>
           </CardContent>
         </Card>
         <Card className="border-orange-200/60">
-          <CardContent className="pt-6">
+          <CardContent>
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Best streak</p>
@@ -187,9 +187,9 @@ export default async function StudentProgressPage() {
 
             return (
               <Card key={enrollment.course.id}>
-                <CardHeader className="pb-3">
+                <CardHeader>
                   <div className="flex items-center gap-2">
-                    <CardTitle className="text-base font-medium">
+                    <CardTitle className="font-medium">
                       {enrollment.course.code} &middot; {enrollment.course.title}
                     </CardTitle>
                     {courseConcepts.some((c) => c.hasMisconceptions) && (

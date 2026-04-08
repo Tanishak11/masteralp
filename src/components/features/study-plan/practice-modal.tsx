@@ -143,15 +143,15 @@ export function PracticeModal({ conceptName, open, onOpenChange, onCompleted }: 
                       disabled={showResult}
                       className={cn(
                         "w-full text-left rounded-lg border p-3 text-sm transition-colors",
-                        showResult && isCorrect && "border-green-300 bg-green-50",
-                        showResult && isSelected && !isCorrect && "border-red-300 bg-red-50",
+                        showResult && isCorrect && "border-green-300 bg-success/10",
+                        showResult && isSelected && !isCorrect && "border-destructive/30 bg-destructive/10",
                         !showResult && "hover:bg-muted/30 cursor-pointer",
                         !showResult && isSelected && "border-primary bg-primary/5"
                       )}
                     >
                       <div className="flex items-center gap-2">
-                        {showResult && isCorrect && <CheckCircle2 className="h-4 w-4 text-green-600 shrink-0" />}
-                        {showResult && isSelected && !isCorrect && <XCircle className="h-4 w-4 text-red-600 shrink-0" />}
+                        {showResult && isCorrect && <CheckCircle2 className="h-4 w-4 text-success shrink-0" />}
+                        {showResult && isSelected && !isCorrect && <XCircle className="h-4 w-4 text-destructive shrink-0" />}
                         <span>{option}</span>
                       </div>
                     </button>

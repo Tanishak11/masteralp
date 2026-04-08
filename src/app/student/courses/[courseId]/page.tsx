@@ -135,7 +135,7 @@ export default async function StudentCourseDetailPage({
       {/* Quick stats */}
       <div className="grid grid-cols-2 gap-3 mb-6 lg:grid-cols-4">
         <Card>
-          <CardContent className="py-4">
+          <CardContent>
             <div className="flex items-center gap-2 mb-1">
               <ClipboardList className="h-4 w-4 text-muted-foreground" />
               <span className="text-xs text-muted-foreground">Completed</span>
@@ -144,7 +144,7 @@ export default async function StudentCourseDetailPage({
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="py-4">
+          <CardContent>
             <div className="flex items-center gap-2 mb-1">
               <TrendingUp className="h-4 w-4 text-muted-foreground" />
               <span className="text-xs text-muted-foreground">Average</span>
@@ -155,7 +155,7 @@ export default async function StudentCourseDetailPage({
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="py-4">
+          <CardContent>
             <div className="flex items-center gap-2 mb-1">
               <Target className="h-4 w-4 text-muted-foreground" />
               <span className="text-xs text-muted-foreground">Concepts mastered</span>
@@ -166,7 +166,7 @@ export default async function StudentCourseDetailPage({
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="py-4">
+          <CardContent>
             <div className="flex items-center justify-between">
               <div>
                 <div className="flex items-center gap-2 mb-1">
@@ -194,7 +194,7 @@ export default async function StudentCourseDetailPage({
       {/* Study plan progress */}
       {studyPlan && (
         <Card className="mb-6 border-primary/20 bg-primary/[0.02]">
-          <CardContent className="py-5">
+          <CardContent>
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">
                 <BookMarked className="h-4 w-4 text-primary" />
@@ -210,7 +210,7 @@ export default async function StudentCourseDetailPage({
                 className="text-sm font-medium text-primary hover:underline inline-flex items-center gap-1"
               >
                 Open plan
-                <ArrowRight className="h-3.5 w-3.5" />
+                <ArrowRight className="h-4 w-4" />
               </Link>
             </div>
             <Progress value={planProgress} className="h-2 mb-1.5" />
@@ -224,8 +224,8 @@ export default async function StudentCourseDetailPage({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Mastery overview */}
         <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-medium flex items-center gap-2">
+          <CardHeader>
+            <CardTitle className="font-medium flex items-center gap-2">
               <Target className="h-4 w-4" />
               Concept mastery
             </CardTitle>
@@ -253,18 +253,18 @@ export default async function StudentCourseDetailPage({
                     className="text-sm font-medium text-primary hover:underline inline-flex items-center gap-1 pt-2"
                   >
                     View all {conceptMastery.length} concepts
-                    <ArrowRight className="h-3.5 w-3.5" />
+                    <ArrowRight className="h-4 w-4" />
                   </Link>
                 )}
               </div>
             )}
             {misconceptionCount > 0 && (
-              <div className="mt-3 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+              <div className="mt-3 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
                 {misconceptionCount} concept{misconceptionCount !== 1 ? "s" : ""} with misconceptions detected
               </div>
             )}
             {unstableCount > 0 && (
-              <div className="mt-2 rounded-lg bg-yellow-50 p-3 text-sm text-yellow-700">
+              <div className="mt-2 rounded-lg bg-warning/10 p-3 text-sm text-warning">
                 {unstableCount} concept{unstableCount !== 1 ? "s" : ""} with unstable understanding
               </div>
             )}
@@ -275,8 +275,8 @@ export default async function StudentCourseDetailPage({
         <div className="space-y-6">
           {pendingAssessments.length > 0 && (
             <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base font-medium flex items-center gap-2">
+              <CardHeader>
+                <CardTitle className="font-medium flex items-center gap-2">
                   <ClipboardList className="h-4 w-4" />
                   Available assessments
                 </CardTitle>
@@ -308,8 +308,8 @@ export default async function StudentCourseDetailPage({
           )}
 
           <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-medium flex items-center gap-2">
+            <CardHeader>
+              <CardTitle className="font-medium flex items-center gap-2">
                 <CheckCircle2 className="h-4 w-4" />
                 Completed ({attempts.length})
               </CardTitle>
@@ -336,10 +336,10 @@ export default async function StudentCourseDetailPage({
                       <span
                         className={`text-sm font-semibold tabular-nums ${
                           (a.percentage ?? 0) >= 70
-                            ? "text-green-600"
+                            ? "text-success"
                             : (a.percentage ?? 0) >= 50
-                            ? "text-amber-600"
-                            : "text-red-600"
+                            ? "text-warning"
+                            : "text-destructive"
                         }`}
                       >
                         {a.percentage != null ? `${Math.round(a.percentage)}%` : "\u2014"}

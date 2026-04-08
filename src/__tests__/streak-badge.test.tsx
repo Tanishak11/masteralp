@@ -21,7 +21,7 @@ describe("StreakBadge", () => {
   it("applies amber color for 3-6 day streaks", () => {
     const { container } = render(<StreakBadge streak={4} />);
     const wrapper = container.firstChild as HTMLElement;
-    expect(wrapper.className).toContain("text-amber-700");
+    expect(wrapper.className).toContain("text-warning");
   });
 
   it("applies orange color for 7+ day streaks", () => {

@@ -100,9 +100,9 @@ export default async function CompareStudentsPage({
 
       <div className="grid grid-cols-3 gap-4 mb-6">
         <Card className="text-center">
-          <CardContent className="pt-6">
-            <div className="h-12 w-12 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center mx-auto mb-2">
-              <Users className="h-5 w-5 text-blue-600" />
+          <CardContent>
+            <div className="h-12 w-12 rounded-full bg-info/10 dark:bg-blue-900/30 flex items-center justify-center mx-auto mb-2">
+              <Users className="h-5 w-5 text-info" />
             </div>
             <p className="font-semibold text-sm">{studentA.name}</p>
             <p className="text-xs text-muted-foreground">{studentA.email}</p>
@@ -114,7 +114,7 @@ export default async function CompareStudentsPage({
         </div>
 
         <Card className="text-center">
-          <CardContent className="pt-6">
+          <CardContent>
             <div className="h-12 w-12 rounded-full bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center mx-auto mb-2">
               <Users className="h-5 w-5 text-purple-600" />
             </div>
@@ -126,7 +126,7 @@ export default async function CompareStudentsPage({
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base font-medium flex items-center gap-2">
+          <CardTitle className="font-medium flex items-center gap-2">
             <TrendingUp className="h-4 w-4" />
             Performance comparison
           </CardTitle>
@@ -142,11 +142,11 @@ export default async function CompareStudentsPage({
                 : (aVal > bVal ? "a" : bVal > aVal ? "b" : null);
               return (
                 <div key={m.label} className="grid grid-cols-3 gap-4 py-3 border-b last:border-0 items-center text-sm">
-                  <div className={`text-right font-semibold tabular-nums ${winner === "a" ? "text-green-600" : ""}`}>
+                  <div className={`text-right font-semibold tabular-nums ${winner === "a" ? "text-success" : ""}`}>
                     {m.format(m.a)}
                   </div>
                   <div className="text-center text-muted-foreground text-xs">{m.label}</div>
-                  <div className={`font-semibold tabular-nums ${winner === "b" ? "text-green-600" : ""}`}>
+                  <div className={`font-semibold tabular-nums ${winner === "b" ? "text-success" : ""}`}>
                     {m.format(m.b)}
                   </div>
                 </div>
@@ -159,8 +159,8 @@ export default async function CompareStudentsPage({
       {(studentA.weakConcepts.length > 0 || studentB.weakConcepts.length > 0) && (
         <Card className="mt-4">
           <CardHeader>
-            <CardTitle className="text-base font-medium flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-amber-500" />
+            <CardTitle className="font-medium flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-warning" />
               Weak areas
             </CardTitle>
           </CardHeader>

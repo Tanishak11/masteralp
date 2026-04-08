@@ -26,12 +26,12 @@ export default function StudentError({
       <div className="mt-6 flex items-center gap-3">
         <Button variant="outline" size="sm" asChild>
           <Link href="/student/dashboard">
-            <ArrowLeft className="mr-2 h-3.5 w-3.5" />
+            <ArrowLeft className="mr-2 h-4 w-4" />
             Dashboard
           </Link>
         </Button>
         <Button size="sm" onClick={reset}>
-          <RefreshCcw className="mr-2 h-3.5 w-3.5" />
+          <RefreshCcw className="mr-2 h-4 w-4" />
           Try again
         </Button>
       </div>

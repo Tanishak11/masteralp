@@ -137,7 +137,7 @@ export default async function AllStudentsPage() {
               <CardHeader className="border-b border-border/60 bg-muted/30 pb-4">
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
-                    <CardTitle className="text-base font-semibold">
+                    <CardTitle className="font-semibold">
                       {student.name}
                     </CardTitle>
                     <p className="text-sm text-muted-foreground">{student.email}</p>
@@ -183,7 +183,7 @@ export default async function AllStudentsPage() {
                             {r.course.title}
                           </p>
                           <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-                            <Calendar className="h-3.5 w-3.5" />
+                            <Calendar className="h-4 w-4" />
                             Enrolled {format(r.enrolledAt, "MMM d, yyyy")}
                           </p>
                         </div>

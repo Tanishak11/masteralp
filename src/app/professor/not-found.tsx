@@ -14,7 +14,7 @@ export default function ProfessorNotFound() {
       </p>
       <Button asChild variant="outline" size="sm" className="mt-6">
         <Link href="/professor/overview">
-          <ArrowLeft className="mr-2 h-3.5 w-3.5" />
+          <ArrowLeft className="mr-2 h-4 w-4" />
           Back to overview
         </Link>
       </Button>

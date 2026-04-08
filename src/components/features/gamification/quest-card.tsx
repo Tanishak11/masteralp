@@ -28,14 +28,14 @@ export function QuestCard({
       className={cn(
         "flex items-center gap-3 rounded-xl border p-3 transition-all",
         quest.isCompleted
-          ? "border-emerald-200 bg-emerald-50/50 dark:border-emerald-800 dark:bg-emerald-950/50 opacity-70"
+          ? "border-success/30 bg-success/50 dark:border-emerald-800 dark:bg-emerald-950/50 opacity-70"
           : "border-zinc-200 dark:border-zinc-800 hover:border-zinc-300 dark:hover:border-zinc-700",
         className
       )}
     >
       <div className="shrink-0">
         {quest.isCompleted ? (
-          <CheckCircle2 className="h-5 w-5 text-emerald-500" />
+          <CheckCircle2 className="h-5 w-5 text-success" />
         ) : (
           <Circle className="h-5 w-5 text-zinc-300 dark:text-zinc-600" />
         )}
@@ -63,7 +63,7 @@ export function QuestCard({
           </div>
         )}
       </div>
-      <div className="shrink-0 flex items-center gap-1 text-xs font-semibold text-amber-600 dark:text-amber-400">
+      <div className="shrink-0 flex items-center gap-1 text-xs font-semibold text-warning dark:text-amber-400">
         <Sparkles className="h-3 w-3" />
         +{quest.xpReward}
       </div>
@@ -92,7 +92,7 @@ export function DailyQuestList({
             {completed}/{quests.length} complete
           </span>
         </div>
-        <div className="flex items-center gap-1 text-xs text-amber-600 dark:text-amber-400">
+        <div className="flex items-center gap-1 text-xs text-warning dark:text-amber-400">
           <Sparkles className="h-3 w-3" />
           {totalXp} XP available
         </div>

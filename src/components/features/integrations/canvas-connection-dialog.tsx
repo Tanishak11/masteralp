@@ -213,8 +213,8 @@ export function CanvasConnectionDialog({ open, onOpenChange }: Props) {
                 onClick={() => { setMode("token"); setStep("credentials"); }}
                 className="group flex items-start gap-4 rounded-lg border p-4 text-left transition-colors hover:border-primary/50 hover:bg-muted/50"
               >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-emerald-100 dark:bg-emerald-900/30">
-                  <Key className="h-5 w-5 text-emerald-600" />
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-success/10 dark:bg-emerald-900/30">
+                  <Key className="h-5 w-5 text-success" />
                 </div>
                 <div>
                   <p className="text-sm font-medium">API Access Token</p>
@@ -231,8 +231,8 @@ export function CanvasConnectionDialog({ open, onOpenChange }: Props) {
                 onClick={() => { setMode("oauth"); setStep("credentials"); }}
                 className="group flex items-start gap-4 rounded-lg border p-4 text-left transition-colors hover:border-primary/50 hover:bg-muted/50"
               >
-                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-blue-100 dark:bg-blue-900/30">
-                  <ExternalLink className="h-5 w-5 text-blue-600" />
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-info/10 dark:bg-blue-900/30">
+                  <ExternalLink className="h-5 w-5 text-info" />
                 </div>
                 <div>
                   <p className="text-sm font-medium">OAuth2 (Institutional)</p>
@@ -303,10 +303,10 @@ export function CanvasConnectionDialog({ open, onOpenChange }: Props) {
                     required
                   />
                 </div>
-                <div className="rounded-lg border border-blue-200 bg-blue-50 dark:border-blue-900 dark:bg-blue-950/50 p-3">
+                <div className="rounded-lg border border-info/30 bg-info/10 dark:border-blue-900 dark:bg-blue-950/50 p-3">
                   <p className="text-xs text-blue-800 dark:text-blue-300">
                     You&apos;ll be redirected to Canvas to authorize Atlas. The redirect URI is:{" "}
-                    <code className="bg-blue-100 dark:bg-blue-900 px-1 rounded text-[11px]">
+                    <code className="bg-info/10 dark:bg-blue-900 px-1 rounded text-[11px]">
                       {typeof window !== "undefined" ? window.location.origin : ""}/api/integrations/lms/callback
                     </code>
                   </p>
@@ -340,7 +340,7 @@ export function CanvasConnectionDialog({ open, onOpenChange }: Props) {
                 <GraduationCap className="h-8 w-8 mx-auto text-muted-foreground mb-2" />
                 <p className="text-sm text-muted-foreground">No courses found in your Canvas account.</p>
                 <Button variant="outline" size="sm" className="mt-3" onClick={loadCanvasCourses}>
-                  <RefreshCw className="mr-2 h-3.5 w-3.5" /> Retry
+                  <RefreshCw className="mr-2 h-4 w-4" /> Retry
                 </Button>
               </div>
             ) : (
@@ -389,11 +389,11 @@ export function CanvasConnectionDialog({ open, onOpenChange }: Props) {
         {/* Step 4: Connected */}
         {!loading && step === "connected" && status?.connected && (
           <div className="space-y-5">
-            <div className="flex items-center gap-3 rounded-lg border border-green-200 bg-green-50 dark:border-green-900 dark:bg-green-950/50 p-4">
-              <CheckCircle2 className="h-5 w-5 text-green-600 shrink-0" />
+            <div className="flex items-center gap-3 rounded-lg border border-success/30 bg-success/10 dark:border-green-900 dark:bg-green-950/50 p-4">
+              <CheckCircle2 className="h-5 w-5 text-success shrink-0" />
               <div>
                 <p className="text-sm font-medium text-green-800 dark:text-green-300">Connected to Canvas</p>
-                <p className="text-xs text-green-600 dark:text-green-400">{status.canvasUrl}</p>
+                <p className="text-xs text-success dark:text-green-400">{status.canvasUrl}</p>
               </div>
             </div>
 
@@ -437,9 +437,9 @@ export function CanvasConnectionDialog({ open, onOpenChange }: Props) {
                     <div key={sync.id} className="flex items-center justify-between rounded border px-3 py-2">
                       <div className="flex items-center gap-2">
                         {sync.type === "ROSTER_SYNC" ? (
-                          <Users className="h-3.5 w-3.5 text-muted-foreground" />
+                          <Users className="h-4 w-4 text-muted-foreground" />
                         ) : (
-                          <GraduationCap className="h-3.5 w-3.5 text-muted-foreground" />
+                          <GraduationCap className="h-4 w-4 text-muted-foreground" />
                         )}
                         <span className="text-xs font-medium">
                           {sync.type === "ROSTER_SYNC" ? "Roster" : "Grades"}
@@ -464,7 +464,7 @@ export function CanvasConnectionDialog({ open, onOpenChange }: Props) {
 
             <div className="flex items-center justify-between pt-2 border-t">
               <Button variant="outline" size="sm" onClick={() => { setStep("courses"); loadCanvasCourses(); }}>
-                <RefreshCw className="mr-2 h-3.5 w-3.5" />
+                <RefreshCw className="mr-2 h-4 w-4" />
                 Change course
               </Button>
               <Button variant="ghost" size="sm" onClick={() => handleClose(false)}>

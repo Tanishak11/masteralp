@@ -19,7 +19,7 @@ export function Breadcrumbs({ items, className }: Props) {
     <nav className={cn("flex items-center gap-1 text-sm mb-4", className)}>
       {items.map((item, i) => (
         <span key={i} className="flex items-center gap-1">
-          {i > 0 && <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/50" />}
+          {i > 0 && <ChevronRight className="h-4 w-4 text-muted-foreground/50" />}
           {item.href && i < items.length - 1 ? (
             <Link
               href={item.href}

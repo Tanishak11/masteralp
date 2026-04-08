@@ -87,9 +87,9 @@ export default function CourseAssessmentsPage() {
   }
 
   const typeColors: Record<string, string> = {
-    QUIZ: "bg-blue-50 text-blue-700 border-blue-200",
+    QUIZ: "bg-info/10 text-info border-info/30",
     EXAM: "bg-purple-50 text-purple-700 border-purple-200",
-    BENCHMARK: "bg-amber-50 text-amber-700 border-amber-200",
+    BENCHMARK: "bg-warning/10 text-warning border-warning/30",
   };
 
   return (
@@ -128,7 +128,7 @@ export default function CourseAssessmentsPage() {
               href={`/professor/courses/${courseId}/assessments/${a.id}`}
             >
               <Card className="hover:shadow-md transition-all cursor-pointer group">
-                <CardContent className="flex items-center justify-between py-4">
+                <CardContent className="flex items-center justify-between">
                   <div className="flex items-center gap-4">
                     <div>
                       <div className="flex items-center gap-2 mb-1">

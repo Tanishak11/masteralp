@@ -79,7 +79,7 @@ export default async function StudentCoursesPage() {
             return (
               <Link key={e.id} href={`/student/courses/${e.course.id}`}>
                 <Card className="group h-full border-border/80 shadow-sm transition-all hover:border-border hover:shadow-md">
-                  <CardHeader className="pb-2">
+                  <CardHeader>
                     <div className="flex items-start justify-between gap-2">
                       <Badge variant="secondary" className="text-xs font-normal">
                         {e.course.term}
@@ -100,7 +100,7 @@ export default async function StudentCoursesPage() {
                     </p>
                     <div className="flex flex-wrap gap-3 text-sm">
                       <span className="inline-flex items-center gap-1.5 rounded-md bg-zinc-50 dark:bg-zinc-800 px-2.5 py-1 text-muted-foreground">
-                        <BarChart3 className="h-3.5 w-3.5" />
+                        <BarChart3 className="h-4 w-4" />
                         {nAssess} assessment{nAssess === 1 ? "" : "s"}
                       </span>
                       <span className="inline-flex items-center gap-1.5 rounded-md bg-zinc-50 dark:bg-zinc-800 px-2.5 py-1 tabular-nums text-muted-foreground">

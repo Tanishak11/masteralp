@@ -70,7 +70,7 @@ export default function StudentSettingsPage() {
       <div className="max-w-2xl space-y-6">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base font-medium flex items-center gap-2">
+            <CardTitle className="font-medium flex items-center gap-2">
               <User className="h-4 w-4" />
               Profile
             </CardTitle>
@@ -93,7 +93,7 @@ export default function StudentSettingsPage() {
                 </div>
               </div>
               <Button type="submit" size="sm" disabled={saving}>
-                {saving && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
+                {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Save
               </Button>
             </form>
@@ -102,7 +102,7 @@ export default function StudentSettingsPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base font-medium flex items-center gap-2">
+            <CardTitle className="font-medium flex items-center gap-2">
               <BookOpen className="h-4 w-4" />
               Study preferences
             </CardTitle>
@@ -142,7 +142,7 @@ export default function StudentSettingsPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base font-medium flex items-center gap-2">
+            <CardTitle className="font-medium flex items-center gap-2">
               <Target className="h-4 w-4" />
               Privacy
             </CardTitle>
@@ -164,7 +164,7 @@ export default function StudentSettingsPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base font-medium flex items-center gap-2">
+            <CardTitle className="font-medium flex items-center gap-2">
               <Download className="h-4 w-4" />
               Your data
             </CardTitle>
@@ -185,7 +185,7 @@ export default function StudentSettingsPage() {
                   window.location.href = "/api/student/export";
                 }}
               >
-                <Download className="h-3.5 w-3.5 mr-1.5" />
+                <Download className="h-4 w-4 mr-1.5" />
                 Export
               </Button>
             </div>
@@ -193,7 +193,7 @@ export default function StudentSettingsPage() {
         </Card>
         <Card className="border-destructive/30">
           <CardHeader>
-            <CardTitle className="text-base font-medium text-destructive flex items-center gap-2">
+            <CardTitle className="font-medium text-destructive flex items-center gap-2">
               <Trash2 className="h-4 w-4" />
               Danger zone
             </CardTitle>

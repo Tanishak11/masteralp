@@ -54,15 +54,15 @@ export function AiCourseSummary({
 
   return (
     <Card>
-      <CardHeader className="pb-3">
+      <CardHeader>
         <div className="flex items-center justify-between">
-          <CardTitle className="text-base font-medium flex items-center gap-2">
-            <Sparkles className="h-4 w-4 text-amber-500" />
+          <CardTitle className="font-medium flex items-center gap-2">
+            <Sparkles className="h-4 w-4 text-warning" />
             AI course summary
           </CardTitle>
           {summary && (
             <Button variant="ghost" size="sm" onClick={generateSummary} disabled={loading}>
-              <RefreshCcw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+              <RefreshCcw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} />
             </Button>
           )}
         </div>
@@ -74,7 +74,7 @@ export function AiCourseSummary({
               Get an AI-generated overview of class performance, patterns, and recommendations.
             </p>
             <Button variant="outline" size="sm" onClick={generateSummary}>
-              <Sparkles className="mr-2 h-3.5 w-3.5" />
+              <Sparkles className="mr-2 h-4 w-4" />
               Generate summary
             </Button>
           </div>

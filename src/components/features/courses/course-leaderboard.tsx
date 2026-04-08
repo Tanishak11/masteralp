@@ -51,9 +51,9 @@ export function CourseLeaderboard({ courseId }: { courseId: string }) {
 
   return (
     <Card>
-      <CardHeader className="pb-3">
-        <CardTitle className="text-base font-medium flex items-center gap-2">
-          <Trophy className="h-4 w-4 text-amber-500" />
+      <CardHeader>
+        <CardTitle className="font-medium flex items-center gap-2">
+          <Trophy className="h-4 w-4 text-warning" />
           Class Leaderboard
         </CardTitle>
       </CardHeader>
@@ -70,9 +70,9 @@ export function CourseLeaderboard({ courseId }: { courseId: string }) {
               <span
                 className={cn(
                   "font-bold tabular-nums w-6 text-center",
-                  entry.rank === 1 && "text-amber-500",
+                  entry.rank === 1 && "text-warning",
                   entry.rank === 2 && "text-zinc-400",
-                  entry.rank === 3 && "text-amber-700"
+                  entry.rank === 3 && "text-warning"
                 )}
               >
                 {entry.rank}

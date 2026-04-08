@@ -35,10 +35,10 @@ interface PlanOverviewProps {
 
 const PROGRESS_LABELS: Record<string, { label: string; color: string }> = {
   BASELINE_ESTABLISHED: { label: "Starting point captured", color: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300" },
-  GAPS_IDENTIFIED: { label: "Focus areas identified", color: "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300" },
-  FOCUSED_PRACTICE: { label: "Working through plan", color: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300" },
-  PROGRESS_SHOWING: { label: "Improvement confirmed", color: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300" },
-  OUTCOME_CONFIRMED: { label: "Mastery achieved", color: "bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300" },
+  GAPS_IDENTIFIED: { label: "Focus areas identified", color: "bg-warning/10 text-warning dark:bg-amber-900 dark:text-amber-300" },
+  FOCUSED_PRACTICE: { label: "Working through plan", color: "bg-info/10 text-info dark:bg-blue-900 dark:text-blue-300" },
+  PROGRESS_SHOWING: { label: "Improvement confirmed", color: "bg-success/10 text-success dark:bg-emerald-900 dark:text-emerald-300" },
+  OUTCOME_CONFIRMED: { label: "Mastery achieved", color: "bg-success/10 text-success dark:bg-emerald-900 dark:text-emerald-300" },
 };
 
 export function PlanOverview({
@@ -94,25 +94,25 @@ export function PlanOverview({
             {/* Stats row */}
             <div className="flex items-center gap-4 flex-wrap text-xs text-muted-foreground">
               {misconceptionCount > 0 && (
-                <span className="flex items-center gap-1 text-red-600">
-                  <Zap className="h-3.5 w-3.5" />
+                <span className="flex items-center gap-1 text-destructive">
+                  <Zap className="h-4 w-4" />
                   {misconceptionCount} misconception{misconceptionCount !== 1 ? "s" : ""}
                 </span>
               )}
               {gapCount > 0 && (
-                <span className="flex items-center gap-1 text-amber-600">
-                  <Target className="h-3.5 w-3.5" />
+                <span className="flex items-center gap-1 text-warning">
+                  <Target className="h-4 w-4" />
                   {gapCount} gap{gapCount !== 1 ? "s" : ""}
                 </span>
               )}
               {totalEstimatedMinutes > 0 && (
                 <span className="flex items-center gap-1">
-                  <Clock className="h-3.5 w-3.5" />
+                  <Clock className="h-4 w-4" />
                   ~{Math.round(totalEstimatedMinutes / 60)}h {totalEstimatedMinutes % 60}m total
                 </span>
               )}
               <span className="flex items-center gap-1">
-                <BookOpen className="h-3.5 w-3.5" />
+                <BookOpen className="h-4 w-4" />
                 {totalMissions} topic{totalMissions !== 1 ? "s" : ""}
               </span>
             </div>

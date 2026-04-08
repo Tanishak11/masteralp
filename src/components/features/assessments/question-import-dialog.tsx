@@ -190,7 +190,7 @@ export function QuestionImportDialog({
               />
               <Button variant="outline" size="sm" asChild>
                 <span>
-                  <Upload className="mr-2 h-3.5 w-3.5" />
+                  <Upload className="mr-2 h-4 w-4" />
                   Upload file
                 </span>
               </Button>
@@ -269,7 +269,7 @@ export function QuestionImportDialog({
               Cancel
             </Button>
             <Button onClick={handleImport} disabled={importing || !jsonInput.trim()}>
-              {importing && <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />}
+              {importing && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
               Import questions
             </Button>
           </div>

@@ -170,8 +170,8 @@ export function BossRound({ courseId, assessmentId }: BossRoundProps) {
   if (phase === "intro") {
     return (
       <Card className="border-2 border-violet-200 dark:border-violet-800 bg-gradient-to-br from-violet-50/50 to-purple-50/30 dark:from-violet-950/50 dark:to-purple-950/30">
-        <CardHeader className="pb-3">
-          <CardTitle className="flex items-center gap-2 text-base">
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
             <Shield className="h-5 w-5 text-violet-500" />
             Boss Round
           </CardTitle>
@@ -187,12 +187,12 @@ export function BossRound({ courseId, assessmentId }: BossRoundProps) {
               <p className="text-muted-foreground">Targeted questions</p>
             </div>
             <div className="rounded-lg bg-background/80 p-2.5 border">
-              <Brain className="h-4 w-4 mx-auto mb-1 text-blue-500" />
+              <Brain className="h-4 w-4 mx-auto mb-1 text-info" />
               <p className="font-medium">Calibration</p>
               <p className="text-muted-foreground">Confidence tracked</p>
             </div>
             <div className="rounded-lg bg-background/80 p-2.5 border">
-              <Trophy className="h-4 w-4 mx-auto mb-1 text-amber-500" />
+              <Trophy className="h-4 w-4 mx-auto mb-1 text-warning" />
               <p className="font-medium">Rewards</p>
               <p className="text-muted-foreground">XP + badge unlock</p>
             </div>
@@ -226,13 +226,13 @@ export function BossRound({ courseId, assessmentId }: BossRoundProps) {
       <Card className={cn(
         "border-2",
         results.passed
-          ? "border-emerald-200 dark:border-emerald-800"
-          : "border-amber-200 dark:border-amber-800"
+          ? "border-success/30 dark:border-emerald-800"
+          : "border-warning/30 dark:border-amber-800"
       )}>
         <CardContent className="py-8 space-y-6">
           <div className="text-center space-y-2">
             {results.passed ? (
-              <Trophy className="h-12 w-12 text-amber-500 mx-auto" />
+              <Trophy className="h-12 w-12 text-warning mx-auto" />
             ) : (
               <Shield className="h-12 w-12 text-violet-400 mx-auto" />
             )}
@@ -253,7 +253,7 @@ export function BossRound({ courseId, assessmentId }: BossRoundProps) {
 
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-xl border p-3 text-center">
-              <Brain className="h-4 w-4 mx-auto mb-1 text-blue-500" />
+              <Brain className="h-4 w-4 mx-auto mb-1 text-info" />
               <p className="text-lg font-bold tabular-nums">
                 {Math.round(results.calibrationScore * 100)}%
               </p>
@@ -262,7 +262,7 @@ export function BossRound({ courseId, assessmentId }: BossRoundProps) {
               </p>
             </div>
             <div className="rounded-xl border p-3 text-center">
-              <Sparkles className="h-4 w-4 mx-auto mb-1 text-amber-500" />
+              <Sparkles className="h-4 w-4 mx-auto mb-1 text-warning" />
               <p className="text-lg font-bold tabular-nums">
                 +{Math.max(0, results.totalPoints)}
               </p>
@@ -294,7 +294,7 @@ export function BossRound({ courseId, assessmentId }: BossRoundProps) {
 
           {results.newBadges.length > 0 && (
             <div className="text-center space-y-2">
-              <p className="text-xs font-semibold uppercase tracking-wider text-amber-600">
+              <p className="text-xs font-semibold uppercase tracking-wider text-warning">
                 Badge Unlocked!
               </p>
               {results.newBadges.map((slug) => (
@@ -320,7 +320,7 @@ export function BossRound({ courseId, assessmentId }: BossRoundProps) {
 
   return (
     <Card className="border-2 border-violet-200 dark:border-violet-800">
-      <CardContent className="py-5 space-y-4">
+      <CardContent className="space-y-4">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Shield className="h-4 w-4 text-violet-500" />
@@ -333,8 +333,8 @@ export function BossRound({ courseId, assessmentId }: BossRoundProps) {
             <Badge className={cn(
               "text-[10px]",
               question.difficulty === "HARD"
-                ? "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300"
-                : "bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300"
+                ? "bg-destructive/10 text-destructive dark:bg-red-900 dark:text-red-300"
+                : "bg-warning/10 text-warning dark:bg-amber-900 dark:text-amber-300"
             )}>
               {question.difficulty}
             </Badge>
@@ -354,8 +354,8 @@ export function BossRound({ courseId, assessmentId }: BossRoundProps) {
                   !s?.submitted
                     ? "bg-zinc-200 dark:bg-zinc-700"
                     : s.isCorrect
-                      ? "bg-emerald-500"
-                      : "bg-red-500"
+                      ? "bg-success"
+                      : "bg-destructive"
                 )}
               />
             );
@@ -376,15 +376,15 @@ export function BossRound({ courseId, assessmentId }: BossRoundProps) {
                 disabled={state?.submitted}
                 className={cn(
                   "w-full text-left rounded-lg border p-2.5 text-sm transition-all",
-                  revealed && isCorrect && "border-emerald-300 bg-emerald-50 dark:bg-emerald-950",
-                  revealed && isSelected && !isCorrect && "border-red-300 bg-red-50 dark:bg-red-950",
+                  revealed && isCorrect && "border-emerald-300 bg-success/10 dark:bg-emerald-950",
+                  revealed && isSelected && !isCorrect && "border-destructive/30 bg-destructive/10 dark:bg-red-950",
                   !revealed && "hover:bg-muted/30 cursor-pointer",
                   !revealed && isSelected && "border-violet-400 bg-violet-50 dark:bg-violet-950"
                 )}
               >
                 <div className="flex items-center gap-2">
-                  {revealed && isCorrect && <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />}
-                  {revealed && isSelected && !isCorrect && <XCircle className="h-4 w-4 text-red-600 shrink-0" />}
+                  {revealed && isCorrect && <CheckCircle2 className="h-4 w-4 text-success shrink-0" />}
+                  {revealed && isSelected && !isCorrect && <XCircle className="h-4 w-4 text-destructive shrink-0" />}
                   <span>{option}</span>
                 </div>
               </button>
@@ -408,7 +408,7 @@ export function BossRound({ courseId, assessmentId }: BossRoundProps) {
         )}
 
         {state?.submitted && question.explanation && (
-          <div className="rounded-lg bg-blue-50/50 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900 p-3 text-sm text-muted-foreground">
+          <div className="rounded-lg bg-info/50 dark:bg-blue-950/30 border border-blue-100 dark:border-blue-900 p-3 text-sm text-muted-foreground">
             <p className="font-medium text-foreground mb-1">Explanation</p>
             {question.explanation}
           </div>
@@ -422,12 +422,12 @@ export function BossRound({ courseId, assessmentId }: BossRoundProps) {
               className="gap-1.5"
             >
               Submit
-              <ChevronRight className="h-3.5 w-3.5" />
+              <ChevronRight className="h-4 w-4" />
             </Button>
           ) : (
             <Button onClick={goNext} className="gap-1.5">
               {currentIdx < questions.length - 1 ? "Next" : "See Results"}
-              <ChevronRight className="h-3.5 w-3.5" />
+              <ChevronRight className="h-4 w-4" />
             </Button>
           )}
         </div>

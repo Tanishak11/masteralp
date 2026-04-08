@@ -11,10 +11,10 @@ interface ReadinessIndicatorProps {
 
 const LEVEL_CONFIG: Record<string, { label: string; color: string; bg: string; ring: string }> = {
   NOT_STARTED: { label: "Not started", color: "text-zinc-500", bg: "bg-zinc-100 dark:bg-zinc-800", ring: "stroke-zinc-300 dark:stroke-zinc-600" },
-  NEEDS_WORK: { label: "Needs work", color: "text-red-600", bg: "bg-red-50 dark:bg-red-950", ring: "stroke-red-500" },
-  IMPROVING: { label: "Improving", color: "text-amber-600", bg: "bg-amber-50 dark:bg-amber-950", ring: "stroke-amber-500" },
-  NEARLY_READY: { label: "Nearly ready", color: "text-blue-600", bg: "bg-blue-50 dark:bg-blue-950", ring: "stroke-blue-500" },
-  RETAKE_READY: { label: "Retake ready", color: "text-emerald-600", bg: "bg-emerald-50 dark:bg-emerald-950", ring: "stroke-emerald-500" },
+  NEEDS_WORK: { label: "Needs work", color: "text-destructive", bg: "bg-destructive/10 dark:bg-red-950", ring: "stroke-red-500" },
+  IMPROVING: { label: "Improving", color: "text-warning", bg: "bg-warning/10 dark:bg-amber-950", ring: "stroke-amber-500" },
+  NEARLY_READY: { label: "Nearly ready", color: "text-info", bg: "bg-info/10 dark:bg-blue-950", ring: "stroke-blue-500" },
+  RETAKE_READY: { label: "Retake ready", color: "text-success", bg: "bg-success/10 dark:bg-emerald-950", ring: "stroke-emerald-500" },
 };
 
 export function ReadinessIndicator({ score, level, size = "md", className }: ReadinessIndicatorProps) {

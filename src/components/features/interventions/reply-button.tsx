@@ -63,7 +63,7 @@ export function ReplyButton({ courseId, studentId, studentName, originalTitle }:
   return (
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger render={<Button variant="outline" size="sm" />}>
-        <Reply className="mr-1.5 h-3.5 w-3.5" />
+        <Reply className="mr-1.5 h-4 w-4" />
         Reply
       </DialogTrigger>
       <DialogContent className="sm:max-w-md">

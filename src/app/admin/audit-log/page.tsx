@@ -9,16 +9,16 @@ import { format } from "date-fns";
 import { ScrollText, Activity, Shield } from "lucide-react";
 
 const EVENT_LABELS: Record<string, { label: string; color: string }> = {
-  ASSESSMENT_SUBMITTED: { label: "Assessment submitted", color: "text-blue-600" },
-  ASSESSMENT_GRADED: { label: "Assessment graded", color: "text-green-600" },
+  ASSESSMENT_SUBMITTED: { label: "Assessment submitted", color: "text-info" },
+  ASSESSMENT_GRADED: { label: "Assessment graded", color: "text-success" },
   STUDY_PLAN_GENERATED: { label: "Study plan generated", color: "text-purple-600" },
-  STUDY_PLAN_COMPLETED: { label: "Study plan completed", color: "text-emerald-600" },
+  STUDY_PLAN_COMPLETED: { label: "Study plan completed", color: "text-success" },
   MISSION_COMPLETED: { label: "Mission completed", color: "text-teal-600" },
   MASTERY_UPDATED: { label: "Mastery updated", color: "text-indigo-600" },
-  INTERVENTION_CREATED: { label: "Intervention created", color: "text-amber-600" },
-  INTERVENTION_ACKNOWLEDGED: { label: "Intervention acknowledged", color: "text-yellow-600" },
-  INTERVENTION_RESOLVED: { label: "Intervention resolved", color: "text-green-600" },
-  ONBOARDING_COMPLETED: { label: "Onboarding completed", color: "text-sky-600" },
+  INTERVENTION_CREATED: { label: "Intervention created", color: "text-warning" },
+  INTERVENTION_ACKNOWLEDGED: { label: "Intervention acknowledged", color: "text-warning" },
+  INTERVENTION_RESOLVED: { label: "Intervention resolved", color: "text-success" },
+  ONBOARDING_COMPLETED: { label: "Onboarding completed", color: "text-info" },
   REPORT_GENERATED: { label: "Report generated", color: "text-violet-600" },
 };
 
@@ -85,7 +85,7 @@ export default async function AuditLogPage({
 
       <div className="grid grid-cols-2 gap-4 mb-6 lg:grid-cols-4">
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Total events</p>
@@ -96,7 +96,7 @@ export default async function AuditLogPage({
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Event types</p>
@@ -107,7 +107,7 @@ export default async function AuditLogPage({
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Users (this page)</p>
@@ -118,7 +118,7 @@ export default async function AuditLogPage({
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Page</p>
@@ -132,8 +132,8 @@ export default async function AuditLogPage({
 
       {page === 1 && (
         <Card className="mb-6">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-medium">Event breakdown</CardTitle>
+          <CardHeader>
+            <CardTitle className="font-medium">Event breakdown</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="flex flex-wrap gap-2">
@@ -156,8 +156,8 @@ export default async function AuditLogPage({
       )}
 
       <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base font-medium">
+        <CardHeader>
+          <CardTitle className="font-medium">
             Events ({(page - 1) * PAGE_SIZE + 1}&ndash;{Math.min(page * PAGE_SIZE, totalCount)} of {totalCount})
           </CardTitle>
         </CardHeader>

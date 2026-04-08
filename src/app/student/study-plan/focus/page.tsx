@@ -99,7 +99,7 @@ export default function StudyPlanFocusPage() {
       {/* Course filter */}
       {plans.length > 1 && (
         <div className="flex items-center gap-2 overflow-x-auto pb-1">
-          <Filter className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+          <Filter className="h-4 w-4 text-muted-foreground shrink-0" />
           <button
             onClick={() => setCourseFilter(null)}
             className={cn(
@@ -128,7 +128,7 @@ export default function StudyPlanFocusPage() {
       {filteredAreas.length > 0 && (
         <CollapsibleSection
           title="Areas That Need Attention"
-          icon={<AlertCircle className="h-4 w-4 text-amber-500" />}
+          icon={<AlertCircle className="h-4 w-4 text-warning" />}
           count={filteredAreas.length}
           defaultOpen
         >
@@ -190,7 +190,7 @@ export default function StudyPlanFocusPage() {
                 title="Critical — Fix Now"
                 subtitle="These issues will cause repeated mistakes"
                 accentClass="border-l-red-400 dark:border-l-red-600"
-                icon={<Zap className="h-4 w-4 text-red-500" />}
+                icon={<Zap className="h-4 w-4 text-destructive" />}
                 missions={criticalMissions}
                 courseId={plan.course.id}
                 highlightId={highlightId}
@@ -204,7 +204,7 @@ export default function StudyPlanFocusPage() {
                 title="Important — Knowledge Gaps"
                 subtitle="Areas where understanding needs focused work"
                 accentClass="border-l-amber-400 dark:border-l-amber-600"
-                icon={<Target className="h-4 w-4 text-amber-500" />}
+                icon={<Target className="h-4 w-4 text-warning" />}
                 missions={importantMissions}
                 courseId={plan.course.id}
                 highlightId={highlightId}
@@ -218,7 +218,7 @@ export default function StudyPlanFocusPage() {
                 title="Strengthen & Practice"
                 subtitle="Build fluency and confidence"
                 accentClass="border-l-blue-400 dark:border-l-blue-600"
-                icon={<Sparkles className="h-4 w-4 text-blue-500" />}
+                icon={<Sparkles className="h-4 w-4 text-info" />}
                 missions={recommendedMissions}
                 courseId={plan.course.id}
                 highlightId={highlightId}
@@ -239,8 +239,8 @@ export default function StudyPlanFocusPage() {
 }
 
 function PriorityCard({ label, count, color, description }: { label: string; count: number; color: "red" | "amber" | "blue"; description: string }) {
-  const border = { red: "border-red-200/60 dark:border-red-800/60", amber: "border-amber-200/60 dark:border-amber-800/60", blue: "border-blue-200/60 dark:border-blue-800/60" };
-  const text = { red: "text-red-600 dark:text-red-400", amber: "text-amber-600 dark:text-amber-400", blue: "text-blue-600 dark:text-blue-400" };
+  const border = { red: "border-destructive/60 dark:border-red-800/60", amber: "border-warning/60 dark:border-amber-800/60", blue: "border-info/60 dark:border-blue-800/60" };
+  const text = { red: "text-destructive dark:text-red-400", amber: "text-warning dark:text-amber-400", blue: "text-info dark:text-blue-400" };
 
   return (
     <Card className={cn("transition-colors", border[color])}>

@@ -75,7 +75,7 @@ export default async function AdminCoursesPage({
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 mb-6">
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Total courses</p>
@@ -86,7 +86,7 @@ export default async function AdminCoursesPage({
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Active courses</p>
@@ -97,7 +97,7 @@ export default async function AdminCoursesPage({
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Total enrollments</p>
@@ -124,8 +124,8 @@ export default async function AdminCoursesPage({
       </Card>
 
       <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base font-medium">
+        <CardHeader>
+          <CardTitle className="font-medium">
             {q ? `Results for "${q}"` : "All courses"} ({totalCount})
           </CardTitle>
         </CardHeader>

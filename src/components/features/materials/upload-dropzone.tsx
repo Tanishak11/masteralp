@@ -288,7 +288,7 @@ export function UploadDropzone({ folderId, courseId, onUploadComplete, compact }
                   <Loader2 className="h-4 w-4 animate-spin text-primary" />
                 )}
                 {f.status === "done" && (
-                  <CheckCircle2 className="h-4 w-4 text-emerald-500" />
+                  <CheckCircle2 className="h-4 w-4 text-success" />
                 )}
                 {f.status === "error" && (
                   <AlertCircle className="h-4 w-4 text-destructive" />

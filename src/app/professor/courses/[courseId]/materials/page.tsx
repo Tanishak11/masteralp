@@ -186,7 +186,7 @@ export default function MaterialsPage() {
                 key={m.id}
                 className="border-border/80 shadow-sm transition-shadow hover:shadow-md"
               >
-                <CardContent className="pt-6">
+                <CardContent>
                   <div className="mb-3 flex flex-wrap items-center gap-2">
                     <Badge variant="secondary" className="text-xs">
                       {formatMaterialType(m.type)}

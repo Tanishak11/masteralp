@@ -52,8 +52,8 @@ export default async function AdminSettingsPage() {
 
       <div className="space-y-6 max-w-2xl">
         <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-medium flex items-center gap-2">
+          <CardHeader>
+            <CardTitle className="font-medium flex items-center gap-2">
               <Building2 className="h-4 w-4" />
               Institution
             </CardTitle>
@@ -71,14 +71,14 @@ export default async function AdminSettingsPage() {
             </div>
             <div className="flex items-center justify-between py-2 border-b text-sm">
               <div className="flex items-center gap-2">
-                <Globe className="h-3.5 w-3.5 text-muted-foreground" />
+                <Globe className="h-4 w-4 text-muted-foreground" />
                 <span className="text-muted-foreground">Email domain</span>
               </div>
               <span className="font-medium">{university?.domain ?? "Not set"}</span>
             </div>
             <div className="flex items-center justify-between py-2 border-b text-sm">
               <div className="flex items-center gap-2">
-                <Users className="h-3.5 w-3.5 text-muted-foreground" />
+                <Users className="h-4 w-4 text-muted-foreground" />
                 <span className="text-muted-foreground">Users</span>
               </div>
               <span className="font-medium">{university?._count.users ?? 0}</span>
@@ -91,8 +91,8 @@ export default async function AdminSettingsPage() {
         </Card>
 
         <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-medium flex items-center gap-2">
+          <CardHeader>
+            <CardTitle className="font-medium flex items-center gap-2">
               <Shield className="h-4 w-4" />
               Security & Compliance
             </CardTitle>
@@ -101,7 +101,7 @@ export default async function AdminSettingsPage() {
             <div className="flex items-center justify-between py-2 border-b text-sm">
               <div>
                 <div className="flex items-center gap-2">
-                  <KeyRound className="h-3.5 w-3.5 text-muted-foreground" />
+                  <KeyRound className="h-4 w-4 text-muted-foreground" />
                   <span className="font-medium">Single Sign-On (SSO)</span>
                 </div>
                 <p className="text-xs text-muted-foreground mt-0.5 ml-5.5">
@@ -122,7 +122,7 @@ export default async function AdminSettingsPage() {
             <div className="flex items-center justify-between py-2 border-b text-sm">
               <div>
                 <div className="flex items-center gap-2">
-                  <FileCheck className="h-3.5 w-3.5 text-muted-foreground" />
+                  <FileCheck className="h-4 w-4 text-muted-foreground" />
                   <span className="font-medium">FERPA compliance</span>
                 </div>
                 <p className="text-xs text-muted-foreground mt-0.5 ml-5.5">
@@ -143,7 +143,7 @@ export default async function AdminSettingsPage() {
             <div className="flex items-center justify-between py-2 text-sm">
               <div>
                 <div className="flex items-center gap-2">
-                  <Clock className="h-3.5 w-3.5 text-muted-foreground" />
+                  <Clock className="h-4 w-4 text-muted-foreground" />
                   <span className="font-medium">Data retention</span>
                 </div>
                 <p className="text-xs text-muted-foreground mt-0.5 ml-5.5">
@@ -158,8 +158,8 @@ export default async function AdminSettingsPage() {
         </Card>
 
         <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-medium flex items-center gap-2">
+          <CardHeader>
+            <CardTitle className="font-medium flex items-center gap-2">
               <Bell className="h-4 w-4" />
               Notifications
             </CardTitle>
@@ -187,8 +187,8 @@ export default async function AdminSettingsPage() {
         </Card>
 
         <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-medium flex items-center gap-2">
+          <CardHeader>
+            <CardTitle className="font-medium flex items-center gap-2">
               <Settings className="h-4 w-4" />
               Account
             </CardTitle>

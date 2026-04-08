@@ -18,8 +18,8 @@ const STATUS_CONFIG: Record<string, { label: string; icon: typeof Clock; variant
 };
 
 const TYPE_CONFIG: Record<string, { label: string; color: string }> = {
-  REVIEW_TOPIC: { label: "Review Topic", color: "text-blue-600" },
-  PRACTICE_CONCEPT: { label: "Practice Concept", color: "text-amber-600" },
+  REVIEW_TOPIC: { label: "Review Topic", color: "text-info" },
+  PRACTICE_CONCEPT: { label: "Practice Concept", color: "text-warning" },
   OFFICE_HOURS: { label: "Office Hours", color: "text-purple-600" },
   GENERAL_MESSAGE: { label: "Message", color: "text-zinc-600" },
 };
@@ -106,7 +106,7 @@ export default async function InterventionsPage() {
             const StatusIcon = statusInfo.icon;
             return (
               <Card key={intervention.id}>
-                <CardContent className="py-4">
+                <CardContent>
                   <div className="flex items-start gap-3">
                     <div className="mt-0.5">
                       <AlertTriangle className={`h-4 w-4 ${typeInfo.color}`} />

@@ -64,7 +64,7 @@ export function AssessmentQuickStats({
         <Card>
           <CardContent className="pt-4 pb-3 px-4">
             <div className="flex items-center gap-2 mb-1">
-              <Users className="h-3.5 w-3.5 text-muted-foreground" />
+              <Users className="h-4 w-4 text-muted-foreground" />
               <span className="text-xs text-muted-foreground">Students</span>
             </div>
             <p className="text-xl font-semibold">{stats.uniqueStudents}</p>
@@ -73,7 +73,7 @@ export function AssessmentQuickStats({
         <Card>
           <CardContent className="pt-4 pb-3 px-4">
             <div className="flex items-center gap-2 mb-1">
-              <TrendingUp className="h-3.5 w-3.5 text-muted-foreground" />
+              <TrendingUp className="h-4 w-4 text-muted-foreground" />
               <span className="text-xs text-muted-foreground">Avg. score</span>
             </div>
             <p className="text-xl font-semibold">
@@ -84,7 +84,7 @@ export function AssessmentQuickStats({
         <Card>
           <CardContent className="pt-4 pb-3 px-4">
             <div className="flex items-center gap-2 mb-1">
-              <Target className="h-3.5 w-3.5 text-emerald-500" />
+              <Target className="h-4 w-4 text-success" />
               <span className="text-xs text-muted-foreground">High</span>
             </div>
             <p className="text-xl font-semibold">
@@ -95,7 +95,7 @@ export function AssessmentQuickStats({
         <Card>
           <CardContent className="pt-4 pb-3 px-4">
             <div className="flex items-center gap-2 mb-1">
-              <Target className="h-3.5 w-3.5 text-red-500" />
+              <Target className="h-4 w-4 text-destructive" />
               <span className="text-xs text-muted-foreground">Low</span>
             </div>
             <p className="text-xl font-semibold">

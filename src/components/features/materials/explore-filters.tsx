@@ -75,7 +75,7 @@ export function ExploreFilters({ facets, activeFilters, onFilterChange, onClearA
       {/* Topics */}
       {facets.topics.length > 0 && (
         <FilterSection
-          icon={<BookOpen className="h-3.5 w-3.5" />}
+          icon={<BookOpen className="h-4 w-4" />}
           title="Topics"
           items={facets.topics.map((f) => ({ key: f.name!, label: f.name!, count: f.count }))}
           activeKey={activeFilters.topic}
@@ -87,7 +87,7 @@ export function ExploreFilters({ facets, activeFilters, onFilterChange, onClearA
       {/* Concepts */}
       {facets.concepts.length > 0 && (
         <FilterSection
-          icon={<Lightbulb className="h-3.5 w-3.5" />}
+          icon={<Lightbulb className="h-4 w-4" />}
           title="Concepts"
           items={facets.concepts.map((f) => ({ key: f.name!, label: f.name!, count: f.count }))}
           activeKey={activeFilters.concept}
@@ -99,7 +99,7 @@ export function ExploreFilters({ facets, activeFilters, onFilterChange, onClearA
       {/* Difficulty */}
       {facets.difficulties.length > 0 && (
         <FilterSection
-          icon={<BarChart3 className="h-3.5 w-3.5" />}
+          icon={<BarChart3 className="h-4 w-4" />}
           title="Difficulty"
           items={facets.difficulties.map((f) => ({ key: f.level!, label: DIFFICULTY_LABELS[f.level!] ?? f.level!, count: f.count }))}
           activeKey={activeFilters.difficulty}
@@ -110,7 +110,7 @@ export function ExploreFilters({ facets, activeFilters, onFilterChange, onClearA
       {/* Material Type */}
       {facets.materialTypes.length > 0 && (
         <FilterSection
-          icon={<Layers className="h-3.5 w-3.5" />}
+          icon={<Layers className="h-4 w-4" />}
           title="Type"
           items={facets.materialTypes.map((f) => ({ key: f.type!, label: TYPE_LABELS[f.type!] ?? f.type!, count: f.count }))}
           activeKey={activeFilters.materialType}
@@ -121,7 +121,7 @@ export function ExploreFilters({ facets, activeFilters, onFilterChange, onClearA
       {/* Modules */}
       {facets.modules.length > 0 && (
         <FilterSection
-          icon={<FolderOpen className="h-3.5 w-3.5" />}
+          icon={<FolderOpen className="h-4 w-4" />}
           title="Module / Unit"
           items={facets.modules.map((f) => ({ key: f.name!, label: f.name!, count: f.count }))}
           activeKey={activeFilters.module}
@@ -133,7 +133,7 @@ export function ExploreFilters({ facets, activeFilters, onFilterChange, onClearA
       {/* Recommended Use */}
       {facets.recommendedUses.length > 0 && (
         <FilterSection
-          icon={<Target className="h-3.5 w-3.5" />}
+          icon={<Target className="h-4 w-4" />}
           title="Best for"
           items={facets.recommendedUses.map((f) => ({ key: f.use!, label: USE_LABELS[f.use!] ?? f.use!, count: f.count }))}
           activeKey={activeFilters.recommendedUse}
@@ -144,7 +144,7 @@ export function ExploreFilters({ facets, activeFilters, onFilterChange, onClearA
       {/* Categories */}
       {facets.categories.length > 0 && (
         <FilterSection
-          icon={<Clock className="h-3.5 w-3.5" />}
+          icon={<Clock className="h-4 w-4" />}
           title="Subject"
           items={facets.categories.map((f) => ({ key: f.name!, label: f.name!, count: f.count }))}
           activeKey={activeFilters.category}

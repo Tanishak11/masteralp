@@ -126,7 +126,7 @@ export default async function CourseOverviewPage({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {stats.map((stat) => (
           <Card key={stat.label}>
-            <CardContent className="pt-6">
+            <CardContent>
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm text-muted-foreground">{stat.label}</p>
@@ -143,8 +143,8 @@ export default async function CourseOverviewPage({
       {(misconceptionEntries > 0 || unstableEntries > 0 || totalSignals > 0) && (
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-medium flex items-center gap-2">
+            <CardHeader>
+              <CardTitle className="font-medium flex items-center gap-2">
                 <Target className="h-4 w-4" />
                 Mastery snapshot
               </CardTitle>
@@ -152,19 +152,19 @@ export default async function CourseOverviewPage({
             <CardContent>
               <div className="grid grid-cols-3 gap-4 text-center">
                 <div>
-                  <p className="text-2xl font-semibold text-red-600">{misconceptionEntries}</p>
+                  <p className="text-2xl font-semibold text-destructive">{misconceptionEntries}</p>
                   <p className="text-xs text-muted-foreground flex items-center justify-center gap-1">
                     <AlertTriangle className="h-3 w-3" /> Misconceptions
                   </p>
                 </div>
                 <div>
-                  <p className="text-2xl font-semibold text-yellow-600">{unstableEntries}</p>
+                  <p className="text-2xl font-semibold text-warning">{unstableEntries}</p>
                   <p className="text-xs text-muted-foreground flex items-center justify-center gap-1">
                     <HelpCircle className="h-3 w-3" /> Unstable
                   </p>
                 </div>
                 <div>
-                  <p className="text-2xl font-semibold text-green-600">{masteredEntries}</p>
+                  <p className="text-2xl font-semibold text-success">{masteredEntries}</p>
                   <p className="text-xs text-muted-foreground">Mastered</p>
                 </div>
               </div>
@@ -187,17 +187,17 @@ export default async function CourseOverviewPage({
 
           {totalSignals > 0 && (
             <Card>
-              <CardHeader className="pb-3">
-                <CardTitle className="text-base font-medium">
+              <CardHeader>
+                <CardTitle className="font-medium">
                   Confidence signals
                 </CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="grid grid-cols-2 gap-3">
                   {([
-                    { label: "Confident + Correct", value: confidenceSignals.mastery, color: "text-green-600" },
-                    { label: "Correct + Unsure", value: confidenceSignals.unstable, color: "text-yellow-600" },
-                    { label: "Confident + Wrong", value: confidenceSignals.misconception, color: "text-red-600" },
+                    { label: "Confident + Correct", value: confidenceSignals.mastery, color: "text-success" },
+                    { label: "Correct + Unsure", value: confidenceSignals.unstable, color: "text-warning" },
+                    { label: "Confident + Wrong", value: confidenceSignals.misconception, color: "text-destructive" },
                     { label: "Unsure + Wrong", value: confidenceSignals.knowledgeGap, color: "text-zinc-500" },
                   ] as const).map((item) => (
                     <div key={item.label} className="text-center rounded-lg border p-3">
@@ -230,7 +230,7 @@ export default async function CourseOverviewPage({
         {course.description && (
           <Card className="flex-1">
             <CardHeader>
-              <CardTitle className="text-base font-medium">About</CardTitle>
+              <CardTitle className="font-medium">About</CardTitle>
             </CardHeader>
             <CardContent>
               <p className="text-sm text-muted-foreground">{course.description}</p>
@@ -246,7 +246,7 @@ export default async function CourseOverviewPage({
       <Card>
         <CardHeader>
           <div className="flex items-center justify-between">
-            <CardTitle className="text-base font-medium">Recent assessments</CardTitle>
+            <CardTitle className="font-medium">Recent assessments</CardTitle>
           </div>
         </CardHeader>
         <CardContent>

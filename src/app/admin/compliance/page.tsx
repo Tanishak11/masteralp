@@ -95,7 +95,7 @@ export default async function CompliancePage() {
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 mb-8">
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Compliance score</p>
@@ -110,7 +110,7 @@ export default async function CompliancePage() {
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Audit events</p>
@@ -125,7 +125,7 @@ export default async function CompliancePage() {
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="pt-6">
+          <CardContent>
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-sm text-muted-foreground">Data retention</p>
@@ -140,8 +140,8 @@ export default async function CompliancePage() {
       </div>
 
       <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base font-medium flex items-center gap-2">
+        <CardHeader>
+          <CardTitle className="font-medium flex items-center gap-2">
             <Shield className="h-4 w-4" />
             Security checklist
           </CardTitle>

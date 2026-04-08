@@ -456,21 +456,21 @@ export default function TakeAssessmentPage() {
           onClick={() => handleNavigate(-1)}
           disabled={currentIndex === 0}
         >
-          <ChevronLeft className="mr-1 h-3.5 w-3.5" />
+          <ChevronLeft className="mr-1 h-4 w-4" />
           Previous
         </Button>
 
         {currentIndex < questions.length - 1 ? (
           <Button size="sm" onClick={() => handleNavigate(1)}>
             Next
-            <ChevronRight className="ml-1 h-3.5 w-3.5" />
+            <ChevronRight className="ml-1 h-4 w-4" />
           </Button>
         ) : (
           <Button
             size="sm"
             onClick={() => setShowSubmitDialog(true)}
           >
-            <Send className="mr-2 h-3.5 w-3.5" />
+            <Send className="mr-2 h-4 w-4" />
             Submit assessment
           </Button>
         )}
@@ -483,7 +483,7 @@ export default function TakeAssessmentPage() {
             <AlertDialogDescription>
               You&apos;ve answered {answeredCount} of {questions.length} questions.
               {answeredCount < questions.length && (
-                <span className="block mt-1 text-amber-600">
+                <span className="block mt-1 text-warning">
                   You have {questions.length - answeredCount} unanswered
                   questions.
                 </span>

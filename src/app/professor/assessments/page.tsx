@@ -141,7 +141,7 @@ export default async function AllAssessmentsPage({
               href={`/professor/courses/${a.course.id}/assessments/${a.id}`}
             >
               <Card className="group h-full cursor-pointer border-border/80 shadow-sm transition-all hover:border-border hover:shadow-md">
-                <CardContent className="pt-6">
+                <CardContent>
                   <div className="mb-3 flex items-start justify-between gap-2">
                     <Badge
                       variant="secondary"

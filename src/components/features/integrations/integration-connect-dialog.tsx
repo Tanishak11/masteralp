@@ -116,7 +116,7 @@ export function IntegrationConnectDialog({ type, name, open, onOpenChange }: Pro
                 />
               </div>
             ))}
-            <div className="rounded-lg border border-amber-200 bg-amber-50 p-3">
+            <div className="rounded-lg border border-warning/30 bg-warning/10 p-3">
               <p className="text-xs text-amber-800">
                 This is a preview of the integration setup flow. Full LMS connectivity will be available in the institutional release.
               </p>
@@ -144,8 +144,8 @@ export function IntegrationConnectDialog({ type, name, open, onOpenChange }: Pro
 
         {step === "done" && (
           <div className="flex flex-col items-center py-8">
-            <div className="h-12 w-12 rounded-full bg-green-100 flex items-center justify-center mb-4">
-              <CheckCircle2 className="h-6 w-6 text-green-600" />
+            <div className="h-12 w-12 rounded-full bg-success/10 flex items-center justify-center mb-4">
+              <CheckCircle2 className="h-6 w-6 text-success" />
             </div>
             <p className="text-sm font-medium">Connection configured</p>
             <Badge variant="secondary" className="mt-2">Preview mode</Badge>

@@ -52,7 +52,7 @@ export function DuplicateCourseButton({ courseId }: Props) {
         onClick={() => setShowDialog(true)}
         disabled={loading}
       >
-        <Copy className="mr-2 h-3.5 w-3.5" />
+        <Copy className="mr-2 h-4 w-4" />
         Duplicate course
       </Button>
 

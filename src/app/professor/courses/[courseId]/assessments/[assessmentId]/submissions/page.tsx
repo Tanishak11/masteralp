@@ -29,9 +29,9 @@ function classifySignal(isCorrect: boolean | null, confidence: string | null): S
 }
 
 const SIGNAL_CONFIG: Record<Signal, { label: string; color: string; bgColor: string }> = {
-  mastery: { label: "Confident + Correct", color: "text-green-600", bgColor: "bg-green-100" },
-  unstable: { label: "Correct + Unsure", color: "text-yellow-600", bgColor: "bg-yellow-100" },
-  misconception: { label: "Confident + Wrong", color: "text-red-600", bgColor: "bg-red-100" },
+  mastery: { label: "Confident + Correct", color: "text-success", bgColor: "bg-success/10" },
+  unstable: { label: "Correct + Unsure", color: "text-warning", bgColor: "bg-warning/10" },
+  misconception: { label: "Confident + Wrong", color: "text-destructive", bgColor: "bg-destructive/10" },
   knowledgeGap: { label: "Unsure + Wrong", color: "text-zinc-500", bgColor: "bg-zinc-100 dark:bg-zinc-800" },
 };
 
@@ -107,7 +107,7 @@ export default async function AssessmentSubmissionsPage({
           href={`/professor/courses/${courseId}/assessments/${assessmentId}`}
           className="text-sm text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <ArrowLeft className="h-4 w-4" />
           Back to assessment
         </Link>
       </div>
@@ -120,7 +120,7 @@ export default async function AssessmentSubmissionsPage({
       {/* Summary stats */}
       <div className="grid grid-cols-2 gap-3 mb-6 lg:grid-cols-4">
         <Card>
-          <CardContent className="py-4">
+          <CardContent>
             <div className="flex items-center gap-2 mb-1">
               <Users className="h-4 w-4 text-muted-foreground" />
               <span className="text-xs text-muted-foreground">Submissions</span>
@@ -129,7 +129,7 @@ export default async function AssessmentSubmissionsPage({
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="py-4">
+          <CardContent>
             <div className="flex items-center gap-2 mb-1">
               <TrendingUp className="h-4 w-4 text-muted-foreground" />
               <span className="text-xs text-muted-foreground">Average score</span>
@@ -138,23 +138,23 @@ export default async function AssessmentSubmissionsPage({
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="py-4">
+          <CardContent>
             <div className="flex items-center gap-2 mb-1">
-              <AlertTriangle className="h-4 w-4 text-red-500" />
+              <AlertTriangle className="h-4 w-4 text-destructive" />
               <span className="text-xs text-muted-foreground">Misconceptions</span>
             </div>
-            <p className="text-xl font-semibold text-red-600">
+            <p className="text-xl font-semibold text-destructive">
               {totalSignals > 0 ? `${Math.round((signals.misconception / totalSignals) * 100)}%` : "\u2014"}
             </p>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="py-4">
+          <CardContent>
             <div className="flex items-center gap-2 mb-1">
-              <CheckCircle2 className="h-4 w-4 text-green-500" />
+              <CheckCircle2 className="h-4 w-4 text-success" />
               <span className="text-xs text-muted-foreground">True mastery</span>
             </div>
-            <p className="text-xl font-semibold text-green-600">
+            <p className="text-xl font-semibold text-success">
               {totalSignals > 0 ? `${Math.round((signals.mastery / totalSignals) * 100)}%` : "\u2014"}
             </p>
           </CardContent>
@@ -164,8 +164,8 @@ export default async function AssessmentSubmissionsPage({
       {/* Confidence signal breakdown */}
       {totalSignals > 0 && (
         <Card className="mb-6">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-medium flex items-center gap-2">
+          <CardHeader>
+            <CardTitle className="font-medium flex items-center gap-2">
               <Brain className="h-4 w-4" />
               Confidence signal breakdown
             </CardTitle>
@@ -195,8 +195,8 @@ export default async function AssessmentSubmissionsPage({
       {/* Hardest questions */}
       {sortedQuestions.length > 0 && (
         <Card className="mb-6">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-medium flex items-center gap-2">
+          <CardHeader>
+            <CardTitle className="font-medium flex items-center gap-2">
               <HelpCircle className="h-4 w-4" />
               Question difficulty (hardest first)
             </CardTitle>
@@ -233,8 +233,8 @@ export default async function AssessmentSubmissionsPage({
 
       {/* Student submissions */}
       <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base font-medium">All submissions</CardTitle>
+        <CardHeader>
+          <CardTitle className="font-medium">All submissions</CardTitle>
         </CardHeader>
         <CardContent>
           {attempts.length === 0 ? (

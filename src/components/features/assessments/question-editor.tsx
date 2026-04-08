@@ -205,7 +205,7 @@ export function QuestionEditor({
                 onClick={() => setCorrectAnswer(i)}
                 className={`h-6 w-6 rounded-full border-2 flex items-center justify-center text-xs shrink-0 transition-colors ${
                   Number(correctAnswer) === i
-                    ? "border-green-500 bg-green-500 text-white"
+                    ? "border-green-500 bg-success text-white"
                     : "border-border hover:border-zinc-400"
                 }`}
               >
@@ -229,7 +229,7 @@ export function QuestionEditor({
                     setOptions(options.filter((_, idx) => idx !== i))
                   }
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X className="h-4 w-4" />
                 </Button>
               )}
             </div>
@@ -240,7 +240,7 @@ export function QuestionEditor({
               size="sm"
               onClick={() => setOptions([...options, ""])}
             >
-              <Plus className="mr-1.5 h-3.5 w-3.5" />
+              <Plus className="mr-1.5 h-4 w-4" />
               Add option
             </Button>
           )}

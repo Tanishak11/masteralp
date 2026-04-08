@@ -88,9 +88,9 @@ export function MaterialCard({
       <div
         className={cn(
           "flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-xs font-bold tracking-wide",
-          isReady && "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400",
-          isFailed && "bg-red-50 text-red-700 dark:bg-red-950/30 dark:text-red-400",
-          isProcessing && "bg-amber-50 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400"
+          isReady && "bg-success/10 text-success dark:bg-emerald-950/30 dark:text-emerald-400",
+          isFailed && "bg-destructive/10 text-destructive dark:bg-red-950/30 dark:text-red-400",
+          isProcessing && "bg-warning/10 text-warning dark:bg-amber-950/30 dark:text-amber-400"
         )}
       >
         {fileType}
@@ -133,7 +133,7 @@ export function MaterialCard({
             <ConfidenceIndicator score={insight.confidenceScore} />
             <Badge variant="outline" className="text-[10px]">{insight.difficultyLevel}</Badge>
             {insight.contentCategory && (
-              <Badge variant="secondary" className="text-[10px] font-normal text-blue-700 bg-blue-50 dark:text-blue-400 dark:bg-blue-950/30">
+              <Badge variant="secondary" className="text-[10px] font-normal text-info bg-info/10 dark:text-blue-400 dark:bg-blue-950/30">
                 {insight.contentCategory}
               </Badge>
             )}
@@ -222,9 +222,9 @@ function ConfidenceIndicator({ score }: { score: number }) {
   const pct = Math.round(score * 100);
   const color = pct >= 70 ? "emerald" : pct >= 40 ? "amber" : "red";
   const colorClasses: Record<string, string> = {
-    emerald: "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/30 dark:text-emerald-400",
-    amber: "bg-amber-100 text-amber-700 dark:bg-amber-950/30 dark:text-amber-400",
-    red: "bg-red-100 text-red-700 dark:bg-red-950/30 dark:text-red-400",
+    emerald: "bg-success/10 text-success dark:bg-emerald-950/30 dark:text-emerald-400",
+    amber: "bg-warning/10 text-warning dark:bg-amber-950/30 dark:text-amber-400",
+    red: "bg-destructive/10 text-destructive dark:bg-red-950/30 dark:text-red-400",
   };
 
   return (
@@ -238,13 +238,13 @@ function StatusBadge({ status }: { status: string }) {
   switch (status) {
     case "READY":
       return (
-        <Badge variant="secondary" className="gap-1 text-[10px] font-normal text-emerald-700 bg-emerald-50 dark:text-emerald-400 dark:bg-emerald-950/30">
+        <Badge variant="secondary" className="gap-1 text-[10px] font-normal text-success bg-success/10 dark:text-emerald-400 dark:bg-emerald-950/30">
           <CheckCircle2 className="h-3 w-3" /> Ready
         </Badge>
       );
     case "PROCESSING":
       return (
-        <Badge variant="secondary" className="gap-1 text-[10px] font-normal text-amber-700 bg-amber-50 dark:text-amber-400 dark:bg-amber-950/30">
+        <Badge variant="secondary" className="gap-1 text-[10px] font-normal text-warning bg-warning/10 dark:text-amber-400 dark:bg-amber-950/30">
           <Loader2 className="h-3 w-3 animate-spin" /> Processing
         </Badge>
       );
@@ -256,7 +256,7 @@ function StatusBadge({ status }: { status: string }) {
       );
     case "FAILED":
       return (
-        <Badge variant="secondary" className="gap-1 text-[10px] font-normal text-red-700 bg-red-50 dark:text-red-400 dark:bg-red-950/30">
+        <Badge variant="secondary" className="gap-1 text-[10px] font-normal text-destructive bg-destructive/10 dark:text-red-400 dark:bg-red-950/30">
           <AlertCircle className="h-3 w-3" /> Failed
         </Badge>
       );

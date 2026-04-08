@@ -11,9 +11,9 @@ interface SourceBadgeProps {
 }
 
 const TYPE_CONFIG = {
-  student: { icon: FileText, label: "Student Material", accent: "bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950 dark:text-sky-300 dark:border-sky-800" },
+  student: { icon: FileText, label: "Student Material", accent: "bg-info/10 text-info border-info/30 dark:bg-sky-950 dark:text-sky-300 dark:border-sky-800" },
   professor: { icon: GraduationCap, label: "Professor Material", accent: "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950 dark:text-violet-300 dark:border-violet-800" },
-  inferred: { icon: Sparkles, label: "Inferred Structure", accent: "bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800" },
+  inferred: { icon: Sparkles, label: "Inferred Structure", accent: "bg-warning/10 text-warning border-warning/30 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800" },
   ai: { icon: Sparkles, label: "AI Support", accent: "bg-zinc-50 text-zinc-600 border-zinc-200 dark:bg-zinc-900 dark:text-zinc-400 dark:border-zinc-700" },
 };
 
@@ -48,7 +48,7 @@ export function MaterialSummary({ sources, coverageLevel, className }: MaterialS
 
   return (
     <div className={cn("flex flex-wrap items-center gap-2 text-xs text-muted-foreground", className)}>
-      <FileText className="h-3.5 w-3.5" />
+      <FileText className="h-4 w-4" />
       <span>
         Built from {sources.length} material{sources.length !== 1 ? "s" : ""}
         {studentCount > 0 && professorCount > 0
@@ -61,10 +61,10 @@ export function MaterialSummary({ sources, coverageLevel, className }: MaterialS
         <span className={cn(
           "rounded-full px-1.5 py-0.5 font-medium",
           coverageLevel === "HIGH"
-            ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300"
+            ? "bg-success/10 text-success dark:bg-emerald-950 dark:text-emerald-300"
             : coverageLevel === "MEDIUM"
-              ? "bg-amber-50 text-amber-700 dark:bg-amber-950 dark:text-amber-300"
-              : "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300"
+              ? "bg-warning/10 text-warning dark:bg-amber-950 dark:text-amber-300"
+              : "bg-destructive/10 text-destructive dark:bg-red-950 dark:text-red-300"
         )}>
           {coverageLevel.toLowerCase()} coverage
         </span>

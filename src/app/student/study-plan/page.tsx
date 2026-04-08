@@ -77,9 +77,9 @@ export default function StudyPlanTodayPage() {
           </p>
           <div className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-lg w-full">
             {[
-              { icon: <Sparkles className="h-5 w-5 text-amber-500" />, title: "AI Explanations", desc: "Personalized to your exact mistakes" },
-              { icon: <Target className="h-5 w-5 text-blue-500" />, title: "Smart Prioritization", desc: "Focus on what matters most" },
-              { icon: <Zap className="h-5 w-5 text-red-500" />, title: "Adaptive Practice", desc: "Questions that target your gaps" },
+              { icon: <Sparkles className="h-5 w-5 text-warning" />, title: "AI Explanations", desc: "Personalized to your exact mistakes" },
+              { icon: <Target className="h-5 w-5 text-info" />, title: "Smart Prioritization", desc: "Focus on what matters most" },
+              { icon: <Zap className="h-5 w-5 text-destructive" />, title: "Adaptive Practice", desc: "Questions that target your gaps" },
             ].map((f) => (
               <div key={f.title} className="flex flex-col items-center text-center p-4 rounded-xl bg-muted/30 border border-dashed">
                 <div className="mb-2">{f.icon}</div>
@@ -146,7 +146,7 @@ export default function StudyPlanTodayPage() {
         <CollapsibleSection
           title="Quick Study"
           subtitle="Got a few minutes?"
-          icon={<Zap className="h-4 w-4 text-amber-500" />}
+          icon={<Zap className="h-4 w-4 text-warning" />}
           count={quickStudySuggestions.length}
           defaultOpen
         >
@@ -161,7 +161,7 @@ export default function StudyPlanTodayPage() {
       {topWeakAreas.length > 0 && (
         <CollapsibleSection
           title="Top Priorities"
-          icon={<AlertCircle className="h-4 w-4 text-amber-500" />}
+          icon={<AlertCircle className="h-4 w-4 text-warning" />}
           count={weakAreas.length}
           defaultOpen
         >
@@ -202,7 +202,7 @@ export default function StudyPlanTodayPage() {
         {gamification && gamification.quests.length > 0 && (
           <CollapsibleSection
             title="Daily Quests"
-            icon={<Trophy className="h-4 w-4 text-amber-500" />}
+            icon={<Trophy className="h-4 w-4 text-warning" />}
             count={gamification.quests.filter((q) => !q.isCompleted).length}
             defaultOpen
           >

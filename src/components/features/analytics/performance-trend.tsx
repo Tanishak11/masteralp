@@ -31,15 +31,15 @@ export function PerformanceTrend({ data, title = "Score trend" }: Props) {
 
   return (
     <Card>
-      <CardHeader className="pb-3">
+      <CardHeader>
         <div className="flex items-center justify-between">
-          <CardTitle className="text-base font-medium flex items-center gap-2">
+          <CardTitle className="font-medium flex items-center gap-2">
             <TrendingUp className="h-4 w-4" />
             {title}
           </CardTitle>
           <span
             className={`text-sm font-semibold ${
-              trend > 0 ? "text-green-600" : trend < 0 ? "text-red-600" : "text-muted-foreground"
+              trend > 0 ? "text-success" : trend < 0 ? "text-destructive" : "text-muted-foreground"
             }`}
           >
             {trend > 0 ? "+" : ""}{trend.toFixed(0)}%

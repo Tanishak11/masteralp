@@ -142,7 +142,7 @@ export default function CourseSettingsPage() {
     <div className="max-w-2xl space-y-6">
       <Card>
         <CardHeader>
-          <CardTitle className="text-base font-medium">Course details</CardTitle>
+          <CardTitle className="font-medium">Course details</CardTitle>
           <CardDescription>Update the basic information for this course.</CardDescription>
         </CardHeader>
         <CardContent>
@@ -170,7 +170,7 @@ export default function CourseSettingsPage() {
               />
             </div>
             <Button type="submit" size="sm" disabled={saving}>
-              {saving ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <Save className="mr-2 h-3.5 w-3.5" />}
+              {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
               Save changes
             </Button>
           </form>
@@ -179,7 +179,7 @@ export default function CourseSettingsPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base font-medium flex items-center gap-2">
+          <CardTitle className="font-medium flex items-center gap-2">
             <Link2 className="h-4 w-4" />
             Student enrollment
           </CardTitle>
@@ -198,11 +198,11 @@ export default function CourseSettingsPage() {
               </div>
               <div className="flex flex-col gap-2">
                 <Button variant="outline" size="sm" onClick={copyJoinCode}>
-                  <Copy className="h-3.5 w-3.5 mr-1.5" />
+                  <Copy className="h-4 w-4 mr-1.5" />
                   Copy
                 </Button>
                 <Button variant="ghost" size="sm" onClick={handleGenerateJoinCode} disabled={generatingCode}>
-                  <RefreshCcw className="h-3.5 w-3.5 mr-1.5" />
+                  <RefreshCcw className="h-4 w-4 mr-1.5" />
                   New
                 </Button>
               </div>
@@ -225,7 +225,7 @@ export default function CourseSettingsPage() {
 
       <Card className="border-destructive/30">
         <CardHeader>
-          <CardTitle className="text-base font-medium text-destructive">Danger zone</CardTitle>
+          <CardTitle className="font-medium text-destructive">Danger zone</CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="flex items-center justify-between rounded-lg border border-destructive/20 p-4">
@@ -236,7 +236,7 @@ export default function CourseSettingsPage() {
               </p>
             </div>
             <Button variant="outline" size="sm" onClick={() => setShowArchiveDialog(true)}>
-              <Archive className="mr-2 h-3.5 w-3.5" />
+              <Archive className="mr-2 h-4 w-4" />
               Archive
             </Button>
           </div>

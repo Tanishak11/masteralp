@@ -36,10 +36,10 @@ const TYPE_ICONS: Record<string, typeof Zap> = {
 };
 
 const TYPE_COLORS: Record<string, { bg: string; text: string }> = {
-  micro_lesson: { bg: "bg-amber-50 dark:bg-amber-950/50 hover:bg-amber-100 dark:hover:bg-amber-950", text: "text-amber-700 dark:text-amber-300" },
-  practice_drill: { bg: "bg-blue-50 dark:bg-blue-950/50 hover:bg-blue-100 dark:hover:bg-blue-950", text: "text-blue-700 dark:text-blue-300" },
+  micro_lesson: { bg: "bg-warning/10 dark:bg-amber-950/50 hover:bg-warning/10 dark:hover:bg-amber-950", text: "text-warning dark:text-amber-300" },
+  practice_drill: { bg: "bg-info/10 dark:bg-blue-950/50 hover:bg-info/10 dark:hover:bg-blue-950", text: "text-info dark:text-blue-300" },
   review_explanation: { bg: "bg-violet-50 dark:bg-violet-950/50 hover:bg-violet-100 dark:hover:bg-violet-950", text: "text-violet-700 dark:text-violet-300" },
-  boss_round: { bg: "bg-red-50 dark:bg-red-950/50 hover:bg-red-100 dark:hover:bg-red-950", text: "text-red-700 dark:text-red-300" },
+  boss_round: { bg: "bg-destructive/10 dark:bg-red-950/50 hover:bg-destructive/10 dark:hover:bg-red-950", text: "text-destructive dark:text-red-300" },
 };
 
 export function QuickStudyBar({ suggestions, onSuggestionClick, hideHeader }: QuickStudyBarProps) {
@@ -49,7 +49,7 @@ export function QuickStudyBar({ suggestions, onSuggestionClick, hideHeader }: Qu
     <div className="space-y-2.5">
       {!hideHeader && (
         <div className="flex items-center gap-2">
-          <Zap className="h-4 w-4 text-amber-500" />
+          <Zap className="h-4 w-4 text-warning" />
           <h3 className="text-sm font-semibold">Quick Study</h3>
           <span className="text-xs text-muted-foreground">Got a few minutes?</span>
         </div>

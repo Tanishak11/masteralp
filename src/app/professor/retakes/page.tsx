@@ -25,19 +25,19 @@ function statusBadgeVariant(status: RetakeApprovalStatus) {
   switch (status) {
     case "PENDING_REVIEW":
       return (
-        <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+        <Badge variant="outline" className="border-warning/30 bg-warning/10 text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
           Pending review
         </Badge>
       );
     case "APPROVED":
       return (
-        <Badge variant="outline" className="border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
+        <Badge variant="outline" className="border-success/30 bg-success/10 text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200">
           Approved
         </Badge>
       );
     case "AUTO_APPROVED":
       return (
-        <Badge variant="outline" className="border-blue-200 bg-blue-50 text-blue-800 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
+        <Badge variant="outline" className="border-info/30 bg-info/10 text-blue-800 dark:border-blue-900 dark:bg-blue-950/40 dark:text-blue-200">
           Auto-approved
         </Badge>
       );
@@ -115,26 +115,26 @@ export default async function ProfessorRetakesPage() {
         <>
           <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-3">
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">Pending review</CardTitle>
-                <Clock className="h-4 w-4 text-amber-600" />
+              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+                <CardTitle className="font-medium text-muted-foreground">Pending review</CardTitle>
+                <Clock className="h-4 w-4 text-warning" />
               </CardHeader>
               <CardContent>
                 <p className="text-2xl font-semibold">{pendingCount}</p>
               </CardContent>
             </Card>
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">Approved</CardTitle>
-                <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+                <CardTitle className="font-medium text-muted-foreground">Approved</CardTitle>
+                <CheckCircle2 className="h-4 w-4 text-success" />
               </CardHeader>
               <CardContent>
                 <p className="text-2xl font-semibold">{approvedCount}</p>
               </CardContent>
             </Card>
             <Card>
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">Total retakes</CardTitle>
+              <CardHeader className="flex flex-row items-center justify-between space-y-0">
+                <CardTitle className="font-medium text-muted-foreground">Total retakes</CardTitle>
                 <RefreshCcw className="h-4 w-4 text-muted-foreground" />
               </CardHeader>
               <CardContent>
@@ -145,7 +145,7 @@ export default async function ProfessorRetakesPage() {
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base font-medium">All retake requests</CardTitle>
+              <CardTitle className="font-medium">All retake requests</CardTitle>
             </CardHeader>
             <CardContent className="px-0 sm:px-6">
               <Table>

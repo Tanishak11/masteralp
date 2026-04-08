@@ -60,7 +60,7 @@ export function AvailableIntegrations({ connectedTypes }: Props) {
           const isConnected = connectedTypes.includes(key);
           return (
             <Card key={key} className={isConnected ? "opacity-60" : ""}>
-              <CardContent className="py-5">
+              <CardContent>
                 <div className="flex items-start gap-4">
                   <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-zinc-100 dark:bg-zinc-800">
                     <Icon className="h-5 w-5 text-zinc-600" />
@@ -87,7 +87,7 @@ export function AvailableIntegrations({ connectedTypes }: Props) {
                             else setConnectType(key);
                           }}
                         >
-                          <Plus className="mr-1.5 h-3.5 w-3.5" />
+                          <Plus className="mr-1.5 h-4 w-4" />
                           {key === "MCP_SERVER" ? "Set up" : "Connect"}
                         </Button>
                       )}

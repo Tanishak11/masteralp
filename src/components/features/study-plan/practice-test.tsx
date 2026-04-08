@@ -60,22 +60,22 @@ const DIFFICULTY_CONFIG: Record<Difficulty, { label: string; desc: string; color
   EASY: {
     label: "Easy",
     desc: "Recall & basic understanding",
-    color: "text-emerald-700 dark:text-emerald-300",
-    bg: "bg-emerald-50 dark:bg-emerald-950 border-emerald-200 dark:border-emerald-800",
+    color: "text-success dark:text-emerald-300",
+    bg: "bg-success/10 dark:bg-emerald-950 border-success/30 dark:border-emerald-800",
     ring: "ring-emerald-500",
   },
   MEDIUM: {
     label: "Medium",
     desc: "Application & connection",
-    color: "text-amber-700 dark:text-amber-300",
-    bg: "bg-amber-50 dark:bg-amber-950 border-amber-200 dark:border-amber-800",
+    color: "text-warning dark:text-amber-300",
+    bg: "bg-warning/10 dark:bg-amber-950 border-warning/30 dark:border-amber-800",
     ring: "ring-amber-500",
   },
   HARD: {
     label: "Hard",
     desc: "Analysis & synthesis",
-    color: "text-red-700 dark:text-red-300",
-    bg: "bg-red-50 dark:bg-red-950 border-red-200 dark:border-red-800",
+    color: "text-destructive dark:text-red-300",
+    bg: "bg-destructive/10 dark:bg-red-950 border-destructive/30 dark:border-red-800",
     ring: "ring-red-500",
   },
 };
@@ -195,7 +195,7 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
     return (
       <Card>
         <CardHeader className="pb-4">
-          <CardTitle className="flex items-center gap-2 text-base">
+          <CardTitle className="flex items-center gap-2">
             <Play className="h-4.5 w-4.5 text-primary" />
             Full Practice Test
           </CardTitle>
@@ -334,18 +334,18 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
             </p>
             <p className={cn(
               "text-sm font-bold tabular-nums",
-              totalPoints >= 0 ? "text-emerald-600" : "text-red-600"
+              totalPoints >= 0 ? "text-success" : "text-destructive"
             )}>
               {totalPoints >= 0 ? "+" : ""}{totalPoints} points
             </p>
             <div className="flex items-center justify-center gap-4 text-xs text-muted-foreground">
               <span className="flex items-center gap-1">
-                <Clock className="h-3.5 w-3.5" />
+                <Clock className="h-4 w-4" />
                 {minutes}m {seconds}s
               </span>
               {test.materialSourceCount > 0 && (
                 <span className="flex items-center gap-1">
-                  <FileText className="h-3.5 w-3.5" />
+                  <FileText className="h-4 w-4" />
                   {test.materialSourceCount} source{test.materialSourceCount !== 1 ? "s" : ""}
                 </span>
               )}
@@ -356,10 +356,10 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
           <div className={cn(
             "mx-auto max-w-md rounded-xl p-4 text-center text-sm",
             pct >= 80
-              ? "bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300"
+              ? "bg-success/10 dark:bg-emerald-950 text-success dark:text-emerald-300"
               : pct >= 60
-                ? "bg-amber-50 dark:bg-amber-950 text-amber-700 dark:text-amber-300"
-                : "bg-red-50 dark:bg-red-950 text-red-700 dark:text-red-300"
+                ? "bg-warning/10 dark:bg-amber-950 text-warning dark:text-amber-300"
+                : "bg-destructive/10 dark:bg-red-950 text-destructive dark:text-red-300"
           )}>
             {pct >= 90
               ? "Outstanding! You have a strong command of this material."
@@ -388,7 +388,7 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
                       <div
                         className={cn(
                           "h-full rounded-full transition-all",
-                          topicPct >= 80 ? "bg-emerald-500" : topicPct >= 50 ? "bg-amber-500" : "bg-red-500"
+                          topicPct >= 80 ? "bg-success" : topicPct >= 50 ? "bg-warning" : "bg-destructive"
                         )}
                         style={{ width: `${topicPct}%` }}
                       />
@@ -405,11 +405,11 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
           {/* Actions */}
           <div className="flex flex-wrap justify-center gap-2 pt-2">
             <Button variant="outline" onClick={startReview} className="gap-1.5">
-              <Target className="h-3.5 w-3.5" />
+              <Target className="h-4 w-4" />
               Review Answers
             </Button>
             <Button onClick={resetTest} className="gap-1.5">
-              <RotateCcw className="h-3.5 w-3.5" />
+              <RotateCcw className="h-4 w-4" />
               New Test
             </Button>
           </div>
@@ -428,7 +428,7 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
 
   return (
     <Card>
-      <CardContent className="py-5 space-y-4">
+      <CardContent className="space-y-4">
         {/* Header bar */}
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -471,10 +471,10 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
                   a === undefined
                     ? "bg-zinc-200 dark:bg-zinc-700"
                     : a.isCorrect
-                      ? "bg-emerald-500"
+                      ? "bg-success"
                       : a.isCorrect === false
-                        ? "bg-red-500"
-                        : "bg-amber-500"
+                        ? "bg-destructive"
+                        : "bg-warning"
                 )}
                 title={`Question ${i + 1}`}
               />
@@ -492,9 +492,9 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
             <div className="flex flex-wrap gap-1.5">
               {[
                 { v: 1, l: "Guessing", c: "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700" },
-                { v: 2, l: "Not sure", c: "bg-amber-50 dark:bg-amber-950 text-amber-600 dark:text-amber-400 border-amber-200 dark:border-amber-800" },
-                { v: 3, l: "Somewhat", c: "bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-400 border-blue-200 dark:border-blue-800" },
-                { v: 4, l: "Confident", c: "bg-emerald-50 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800" },
+                { v: 2, l: "Not sure", c: "bg-warning/10 dark:bg-amber-950 text-warning dark:text-amber-400 border-warning/30 dark:border-amber-800" },
+                { v: 3, l: "Somewhat", c: "bg-info/10 dark:bg-blue-950 text-info dark:text-blue-400 border-info/30 dark:border-blue-800" },
+                { v: 4, l: "Confident", c: "bg-success/10 dark:bg-emerald-950 text-success dark:text-emerald-400 border-success/30 dark:border-emerald-800" },
                 { v: 5, l: "Very confident", c: "bg-violet-50 dark:bg-violet-950 text-violet-700 dark:text-violet-400 border-violet-200 dark:border-violet-800" },
               ].map((lvl) => (
                 <button
@@ -520,12 +520,12 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
           <div className={cn(
             "flex items-center gap-2 rounded-lg px-3 py-2 text-sm",
             (answer.points ?? 0) >= 0
-              ? "bg-emerald-50 dark:bg-emerald-950 border border-emerald-200 dark:border-emerald-800"
-              : "bg-red-50 dark:bg-red-950 border border-red-200 dark:border-red-800"
+              ? "bg-success/10 dark:bg-emerald-950 border border-success/30 dark:border-emerald-800"
+              : "bg-destructive/10 dark:bg-red-950 border border-destructive/30 dark:border-red-800"
           )}>
             <span className={cn(
               "font-bold tabular-nums",
-              (answer.points ?? 0) >= 0 ? "text-emerald-700 dark:text-emerald-300" : "text-red-700 dark:text-red-300"
+              (answer.points ?? 0) >= 0 ? "text-success dark:text-emerald-300" : "text-destructive dark:text-red-300"
             )}>
               {(answer.points ?? 0) >= 0 ? "+" : ""}{answer.points} pts
             </span>
@@ -547,9 +547,9 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
                   className={cn(
                     "w-full text-left rounded-lg border p-3 text-sm transition-all",
                     revealed && isCorrect &&
-                      "border-emerald-300 bg-emerald-50 dark:bg-emerald-950 dark:border-emerald-800",
+                      "border-emerald-300 bg-success/10 dark:bg-emerald-950 dark:border-emerald-800",
                     revealed && isSelected && !isCorrect &&
-                      "border-red-300 bg-red-50 dark:bg-red-950 dark:border-red-800",
+                      "border-destructive/30 bg-destructive/10 dark:bg-red-950 dark:border-red-800",
                     !revealed && "hover:bg-muted/30 cursor-pointer",
                     !revealed && isSelected && "border-primary bg-primary/5"
                   )}
@@ -558,15 +558,15 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
                     <span className={cn(
                       "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-medium",
                       revealed && isCorrect
-                        ? "border-emerald-400 bg-emerald-100 text-emerald-700 dark:bg-emerald-900 dark:text-emerald-300"
+                        ? "border-emerald-400 bg-success/10 text-success dark:bg-emerald-900 dark:text-emerald-300"
                         : revealed && isSelected && !isCorrect
-                          ? "border-red-400 bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300"
+                          ? "border-red-400 bg-destructive/10 text-destructive dark:bg-red-900 dark:text-red-300"
                           : "border-zinc-300 dark:border-zinc-600"
                     )}>
                       {revealed && isCorrect ? (
-                        <CheckCircle2 className="h-3.5 w-3.5" />
+                        <CheckCircle2 className="h-4 w-4" />
                       ) : revealed && isSelected && !isCorrect ? (
-                        <XCircle className="h-3.5 w-3.5" />
+                        <XCircle className="h-4 w-4" />
                       ) : (
                         String.fromCharCode(65 + i)
                       )}
@@ -590,7 +590,7 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
 
         {/* Explanation */}
         {showExp && question.explanation && (
-          <div className="rounded-lg border bg-blue-50/50 dark:bg-blue-950/30 border-blue-100 dark:border-blue-900 p-3 space-y-1.5 text-sm">
+          <div className="rounded-lg border bg-info/50 dark:bg-blue-950/30 border-blue-100 dark:border-blue-900 p-3 space-y-1.5 text-sm">
             <p className="font-medium text-foreground">Explanation</p>
             <p className="text-muted-foreground leading-relaxed">{question.explanation}</p>
             {question.sourceReference && (
@@ -623,7 +623,7 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
               </Button>
             ) : isReview ? (
               <Button size="sm" onClick={resetTest} className="gap-1">
-                <RotateCcw className="h-3.5 w-3.5" />
+                <RotateCcw className="h-4 w-4" />
                 New Test
               </Button>
             ) : (
@@ -680,8 +680,8 @@ function TextAnswerInput({
         </Button>
       )}
       {answered && correctAnswer && (
-        <div className="rounded-lg border border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950 p-3 text-sm">
-          <p className="font-medium text-emerald-700 dark:text-emerald-300 mb-1">Expected answer</p>
+        <div className="rounded-lg border border-success/30 dark:border-emerald-800 bg-success/10 dark:bg-emerald-950 p-3 text-sm">
+          <p className="font-medium text-success dark:text-emerald-300 mb-1">Expected answer</p>
           <p className="text-muted-foreground">{correctAnswer}</p>
         </div>
       )}

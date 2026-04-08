@@ -93,10 +93,10 @@ export default async function AdminOverviewPage() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
         <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+          <CardHeader>
+            <CardTitle className="font-semibold flex items-center gap-2">
               <div className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/10">
-                <Activity className="h-3.5 w-3.5 text-primary" />
+                <Activity className="h-4 w-4 text-primary" />
               </div>
               Last 7 days
             </CardTitle>
@@ -120,10 +120,10 @@ export default async function AdminOverviewPage() {
         </Card>
 
         <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+          <CardHeader>
+            <CardTitle className="font-semibold flex items-center gap-2">
               <div className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/10">
-                <Shield className="h-3.5 w-3.5 text-primary" />
+                <Shield className="h-4 w-4 text-primary" />
               </div>
               Compliance &amp; Security
             </CardTitle>
@@ -147,10 +147,10 @@ export default async function AdminOverviewPage() {
         </Card>
 
         <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+          <CardHeader>
+            <CardTitle className="font-semibold flex items-center gap-2">
               <div className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/10">
-                <Plug className="h-3.5 w-3.5 text-primary" />
+                <Plug className="h-4 w-4 text-primary" />
               </div>
               Integrations
             </CardTitle>

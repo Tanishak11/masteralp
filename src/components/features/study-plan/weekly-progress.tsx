@@ -40,7 +40,7 @@ export function WeeklyProgress({ days, className }: WeeklyProgressProps) {
                     className={cn(
                       "h-full rounded-full transition-all",
                       isDone
-                        ? "bg-emerald-500"
+                        ? "bg-success"
                         : day.isToday
                           ? "bg-primary"
                           : "bg-zinc-300"

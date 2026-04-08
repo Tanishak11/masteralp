@@ -98,7 +98,7 @@ export default function TaxonomyPage() {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <section.icon className="h-4.5 w-4.5 text-muted-foreground" />
-                  <CardTitle className="text-base font-medium">
+                  <CardTitle className="font-medium">
                     {section.label}
                   </CardTitle>
                   <Badge variant="secondary" className="text-xs ml-1">
@@ -143,7 +143,7 @@ export default function TaxonomyPage() {
                     onClick={() => handleAdd(section.key)}
                     disabled={saving || !newItemName.trim()}
                   >
-                    {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : "Add"}
+                    {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : "Add"}
                   </Button>
                 </div>
               )}

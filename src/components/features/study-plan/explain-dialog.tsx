@@ -58,7 +58,7 @@ export function ExplainDialog({ conceptName, open, onOpenChange }: Props) {
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-base">
-            <Sparkles className="h-4 w-4 text-amber-500" />
+            <Sparkles className="h-4 w-4 text-warning" />
             Explain: {conceptName}
           </DialogTitle>
         </DialogHeader>
@@ -80,7 +80,7 @@ export function ExplainDialog({ conceptName, open, onOpenChange }: Props) {
                 onClick={fetchExplanation}
                 className="gap-1.5"
               >
-                <RefreshCcw className="h-3.5 w-3.5" />
+                <RefreshCcw className="h-4 w-4" />
                 Regenerate
               </Button>
             </div>

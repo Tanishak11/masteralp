@@ -257,7 +257,7 @@ export function MCPConnectionDialog({ open, onOpenChange }: Props) {
             {/* API Key */}
             <div className="space-y-2">
               <Label className="flex items-center gap-2">
-                <Key className="h-3.5 w-3.5" />
+                <Key className="h-4 w-4" />
                 API Key
               </Label>
               <div className="flex gap-2">
@@ -272,7 +272,7 @@ export function MCPConnectionDialog({ open, onOpenChange }: Props) {
                     onClick={() => setShowKey(!showKey)}
                     className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                   >
-                    {showKey ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />}
+                    {showKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                 </div>
                 <Button
@@ -280,7 +280,7 @@ export function MCPConnectionDialog({ open, onOpenChange }: Props) {
                   variant="outline"
                   onClick={() => copyToClipboard(config.apiKey ?? "", "key")}
                 >
-                  {copiedField === "key" ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedField === "key" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                 </Button>
               </div>
             </div>
@@ -288,7 +288,7 @@ export function MCPConnectionDialog({ open, onOpenChange }: Props) {
             {/* Endpoint */}
             <div className="space-y-2">
               <Label className="flex items-center gap-2">
-                <Terminal className="h-3.5 w-3.5" />
+                <Terminal className="h-4 w-4" />
                 Endpoint URL
               </Label>
               <div className="flex gap-2">
@@ -302,7 +302,7 @@ export function MCPConnectionDialog({ open, onOpenChange }: Props) {
                   variant="outline"
                   onClick={() => copyToClipboard(config.endpointUrl, "url")}
                 >
-                  {copiedField === "url" ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                  {copiedField === "url" ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
                 </Button>
               </div>
             </div>
@@ -399,9 +399,9 @@ export function MCPConnectionDialog({ open, onOpenChange }: Props) {
                 disabled={generating}
               >
                 {generating ? (
-                  <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 ) : (
-                  <RefreshCw className="mr-2 h-3.5 w-3.5" />
+                  <RefreshCw className="mr-2 h-4 w-4" />
                 )}
                 Regenerate key
               </Button>
@@ -412,9 +412,9 @@ export function MCPConnectionDialog({ open, onOpenChange }: Props) {
                 disabled={revoking}
               >
                 {revoking ? (
-                  <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                 ) : (
-                  <AlertTriangle className="mr-2 h-3.5 w-3.5" />
+                  <AlertTriangle className="mr-2 h-4 w-4" />
                 )}
                 Revoke access
               </Button>

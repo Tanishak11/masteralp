@@ -35,9 +35,9 @@ export function ResolveButton({ interventionId, courseId }: Props) {
   return (
     <Button variant="outline" size="sm" onClick={handleResolve} disabled={loading}>
       {loading ? (
-        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+        <Loader2 className="mr-1.5 h-4 w-4 animate-spin" />
       ) : (
-        <CheckCircle2 className="mr-1.5 h-3.5 w-3.5" />
+        <CheckCircle2 className="mr-1.5 h-4 w-4" />
       )}
       Resolve
     </Button>

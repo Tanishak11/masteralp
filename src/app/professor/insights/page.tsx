@@ -181,7 +181,7 @@ export default async function InsightsPage() {
           { label: "Retakes", value: retakeVersions, icon: RefreshCcw },
         ].map((stat) => (
           <Card key={stat.label}>
-            <CardContent className="pt-6">
+            <CardContent>
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm text-muted-foreground">{stat.label}</p>
@@ -203,7 +203,7 @@ export default async function InsightsPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
         <Card>
           <CardHeader>
-            <CardTitle className="text-base font-medium flex items-center gap-2">
+            <CardTitle className="font-medium flex items-center gap-2">
               <TrendingDown className="h-4 w-4" />
               Weakest Topics Across Courses
             </CardTitle>
@@ -222,10 +222,10 @@ export default async function InsightsPage() {
                       <span
                         className={
                           topic.mastery < 50
-                            ? "text-red-600"
+                            ? "text-destructive"
                             : topic.mastery < 70
-                            ? "text-amber-600"
-                            : "text-green-600"
+                            ? "text-warning"
+                            : "text-success"
                         }
                       >
                         {topic.mastery}%
@@ -241,8 +241,8 @@ export default async function InsightsPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-base font-medium flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-amber-500" />
+            <CardTitle className="font-medium flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-warning" />
               At-Risk Students
             </CardTitle>
           </CardHeader>
@@ -277,7 +277,7 @@ export default async function InsightsPage() {
       {totalSignals > 0 && (
         <Card className="mt-6">
           <CardHeader>
-            <CardTitle className="text-base font-medium flex items-center gap-2">
+            <CardTitle className="font-medium flex items-center gap-2">
               <Target className="h-4 w-4" />
               Confidence Signal Breakdown (all courses)
             </CardTitle>
@@ -285,9 +285,9 @@ export default async function InsightsPage() {
           <CardContent>
             <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
               {([
-                { label: "Confident + Correct", value: confidenceSignals.mastery, color: "text-green-600" },
-                { label: "Correct + Unsure", value: confidenceSignals.unstable, color: "text-yellow-600" },
-                { label: "Confident + Wrong", value: confidenceSignals.misconception, color: "text-red-600" },
+                { label: "Confident + Correct", value: confidenceSignals.mastery, color: "text-success" },
+                { label: "Correct + Unsure", value: confidenceSignals.unstable, color: "text-warning" },
+                { label: "Confident + Wrong", value: confidenceSignals.misconception, color: "text-destructive" },
                 { label: "Unsure + Wrong", value: confidenceSignals.knowledgeGap, color: "text-zinc-500" },
               ] as const).map((item) => (
                 <div key={item.label} className="space-y-2">

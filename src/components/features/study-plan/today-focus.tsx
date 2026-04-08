@@ -42,9 +42,9 @@ const TYPE_ICONS: Record<string, typeof Zap> = {
 };
 
 const URGENCY_DOTS: Record<string, string> = {
-  critical: "bg-red-500",
-  important: "bg-amber-500",
-  recommended: "bg-blue-500",
+  critical: "bg-destructive",
+  important: "bg-warning",
+  recommended: "bg-info",
 };
 
 export function TodayFocus({
@@ -69,7 +69,7 @@ export function TodayFocus({
           <div className="flex items-center gap-3 text-xs text-muted-foreground">
             {estimatedMinutes > 0 && (
               <span className="flex items-center gap-1">
-                <Clock className="h-3.5 w-3.5" />
+                <Clock className="h-4 w-4" />
                 ~{estimatedMinutes} min
               </span>
             )}
@@ -87,7 +87,7 @@ export function TodayFocus({
       {remaining.length === 0 && totalCount > 0 && (
         <Card>
           <CardContent className="py-6 text-center">
-            <CheckCircle2 className="h-8 w-8 text-emerald-500 mx-auto mb-2" />
+            <CheckCircle2 className="h-8 w-8 text-success mx-auto mb-2" />
             <p className="font-medium text-sm">All done for today</p>
             <p className="text-xs text-muted-foreground mt-1">
               Come back tomorrow for new recommendations, or explore practice below.
@@ -116,15 +116,15 @@ export function TodayFocus({
                 <div className="flex items-center gap-3">
                   <div className={cn(
                     "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg",
-                    mission.type === "MISCONCEPTION_CORRECTION" ? "bg-red-100 dark:bg-red-900/50" :
-                    mission.type === "GAP_FILL" ? "bg-amber-100 dark:bg-amber-900/50" :
-                    "bg-blue-100 dark:bg-blue-900/50"
+                    mission.type === "MISCONCEPTION_CORRECTION" ? "bg-destructive/10 dark:bg-red-900/50" :
+                    mission.type === "GAP_FILL" ? "bg-warning/10 dark:bg-amber-900/50" :
+                    "bg-info/10 dark:bg-blue-900/50"
                   )}>
                     <Icon className={cn(
                       "h-4 w-4",
-                      mission.type === "MISCONCEPTION_CORRECTION" ? "text-red-600 dark:text-red-400" :
-                      mission.type === "GAP_FILL" ? "text-amber-600 dark:text-amber-400" :
-                      "text-blue-600 dark:text-blue-400"
+                      mission.type === "MISCONCEPTION_CORRECTION" ? "text-destructive dark:text-red-400" :
+                      mission.type === "GAP_FILL" ? "text-warning dark:text-amber-400" :
+                      "text-info dark:text-blue-400"
                     )} />
                   </div>
 

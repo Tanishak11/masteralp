@@ -51,9 +51,9 @@ const typeLabels: Record<string, string> = {
 };
 
 const difficultyColors: Record<string, string> = {
-  EASY: "bg-green-50 text-green-700 border-green-200",
-  MEDIUM: "bg-amber-50 text-amber-700 border-amber-200",
-  HARD: "bg-red-50 text-red-700 border-red-200",
+  EASY: "bg-success/10 text-success border-success/30",
+  MEDIUM: "bg-warning/10 text-warning border-warning/30",
+  HARD: "bg-destructive/10 text-destructive border-destructive/30",
 };
 
 interface Props {
@@ -142,18 +142,18 @@ export function QuestionCard({
   if (editing) {
     return (
       <Card className="border-primary/30">
-        <CardContent className="py-4 space-y-3">
+        <CardContent className="space-y-3">
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium text-muted-foreground">
               Editing question {index + 1}
             </span>
             <div className="flex gap-1.5">
               <Button size="sm" onClick={handleSave} disabled={saving}>
-                {saving ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Check className="mr-1.5 h-3.5 w-3.5" />}
+                {saving ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Check className="mr-1.5 h-4 w-4" />}
                 Save
               </Button>
               <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
-                <X className="h-3.5 w-3.5" />
+                <X className="h-4 w-4" />
               </Button>
             </div>
           </div>
@@ -205,7 +205,7 @@ export function QuestionCard({
 
   return (
     <Card className="group">
-      <CardContent className="py-4">
+      <CardContent>
         <div className="flex items-start gap-3">
           {editable && (
             <div className="mt-1 cursor-grab text-muted-foreground/50 hover:text-muted-foreground">
@@ -237,7 +237,7 @@ export function QuestionCard({
                     className="h-7 w-7 p-0"
                     onClick={() => setEditing(true)}
                   >
-                    <Pencil className="h-3.5 w-3.5" />
+                    <Pencil className="h-4 w-4" />
                   </Button>
                   <Button
                     variant="ghost"
@@ -246,7 +246,7 @@ export function QuestionCard({
                     onClick={() => setShowDeleteDialog(true)}
                     disabled={deleting}
                   >
-                    {deleting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                    {deleting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
                   </Button>
                 </div>
               )}

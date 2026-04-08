@@ -63,9 +63,9 @@ export default function StudyPlanProgressPage() {
     <div className="space-y-6">
       {/* Overview stats */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <StatCard icon={<CheckCircle2 className="h-4 w-4 text-emerald-500" />} label="Mastered" value={mastered} />
-        <StatCard icon={<BarChart3 className="h-4 w-4 text-blue-500" />} label="Strong" value={strong} />
-        <StatCard icon={<Target className="h-4 w-4 text-amber-500" />} label="Needs Work" value={learning} />
+        <StatCard icon={<CheckCircle2 className="h-4 w-4 text-success" />} label="Mastered" value={mastered} />
+        <StatCard icon={<BarChart3 className="h-4 w-4 text-info" />} label="Strong" value={strong} />
+        <StatCard icon={<Target className="h-4 w-4 text-warning" />} label="Needs Work" value={learning} />
         <StatCard icon={<Trophy className="h-4 w-4 text-primary" />} label="Missions Done" value={`${metrics.totalMissionsCompleted}/${metrics.totalMissions}`} />
       </div>
 
@@ -79,7 +79,7 @@ export default function StudyPlanProgressPage() {
           />
           {gamification.streaks.length > 0 ? (
             <Card>
-              <CardContent className="py-4 space-y-3">
+              <CardContent className="space-y-3">
                 <div className="flex items-center gap-2">
                   <Flame className="h-4 w-4 text-orange-500" />
                   <p className="text-sm font-semibold">Streaks</p>
@@ -90,7 +90,7 @@ export default function StudyPlanProgressPage() {
             </Card>
           ) : (
             <Card>
-              <CardContent className="py-4 flex flex-col items-center justify-center text-center">
+              <CardContent className="flex flex-col items-center justify-center text-center">
                 <Flame className="h-8 w-8 text-muted-foreground/30 mb-2" />
                 <p className="text-sm font-medium">Start a streak</p>
                 <p className="text-xs text-muted-foreground mt-0.5">
@@ -116,7 +116,7 @@ export default function StudyPlanProgressPage() {
             defaultOpen
           >
             <Card>
-              <CardContent className="py-4">
+              <CardContent>
                 <TopicHeatMap topics={courseTopics.map(t => ({
                   topicName: t.topicName,
                   masteryState: t.masteryState,
@@ -156,7 +156,7 @@ export default function StudyPlanProgressPage() {
           defaultOpen={false}
         >
           <Card>
-            <CardContent className="py-4">
+            <CardContent>
               <BadgeRow badges={gamification.badges} maxVisible={12} />
             </CardContent>
           </Card>

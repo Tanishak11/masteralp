@@ -147,7 +147,7 @@ export default async function ProfessorOverviewPage() {
       >
         <Button asChild size="sm">
           <Link href="/professor/courses/new">
-            <Plus className="mr-2 h-3.5 w-3.5" />
+            <Plus className="mr-2 h-4 w-4" />
             New Course
           </Link>
         </Button>
@@ -169,9 +169,9 @@ export default async function ProfessorOverviewPage() {
         <Card>
           <div className="h-1 bg-gradient-to-r from-destructive/80 via-destructive/30 to-transparent" />
           <CardHeader>
-            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+            <CardTitle className="font-semibold flex items-center gap-2">
               <div className="flex h-6 w-6 items-center justify-center rounded-md bg-destructive/10">
-                <AlertTriangle className="h-3.5 w-3.5 text-destructive" />
+                <AlertTriangle className="h-4 w-4 text-destructive" />
               </div>
               Attention needed
             </CardTitle>
@@ -187,8 +187,8 @@ export default async function ProfessorOverviewPage() {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-semibold">Recent Submissions</CardTitle>
+          <CardHeader>
+            <CardTitle className="font-semibold">Recent Submissions</CardTitle>
           </CardHeader>
           <CardContent>
             {recentAttempts.length === 0 ? (
@@ -238,8 +238,8 @@ export default async function ProfessorOverviewPage() {
         </Card>
 
         <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-semibold">Quick Actions</CardTitle>
+          <CardHeader>
+            <CardTitle className="font-semibold">Quick Actions</CardTitle>
           </CardHeader>
           <CardContent className="space-y-1.5">
             {[
@@ -263,7 +263,7 @@ export default async function ProfessorOverviewPage() {
                     {action.desc}
                   </p>
                 </div>
-                <ArrowRight className="h-3.5 w-3.5 text-muted-foreground/50 group-hover:text-primary/60 transition-colors shrink-0" />
+                <ArrowRight className="h-4 w-4 text-muted-foreground/50 group-hover:text-primary/60 transition-colors shrink-0" />
               </Link>
             ))}
           </CardContent>

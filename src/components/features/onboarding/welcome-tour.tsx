@@ -19,14 +19,14 @@ const TOUR_STEPS = [
     title: "Your courses",
     description:
       "View your enrolled courses, access assessments, and track your progress in each class.",
-    color: "bg-blue-500/10 text-blue-600",
+    color: "bg-info/10 text-info",
   },
   {
     icon: Target,
     title: "Confidence-based assessments",
     description:
       "When answering questions, you'll rate your confidence. This helps Atlas identify what you truly know vs. lucky guesses.",
-    color: "bg-green-500/10 text-green-600",
+    color: "bg-success/10 text-success",
   },
   {
     icon: Brain,
@@ -105,7 +105,7 @@ export function WelcomeTour() {
             onClick={() => setStep((s) => s - 1)}
             disabled={step === 0}
           >
-            <ChevronLeft className="mr-1 h-3.5 w-3.5" />
+            <ChevronLeft className="mr-1 h-4 w-4" />
             Back
           </Button>
 
@@ -127,7 +127,7 @@ export function WelcomeTour() {
           ) : (
             <Button size="sm" variant="ghost" onClick={() => setStep((s) => s + 1)}>
               Next
-              <ChevronRight className="ml-1 h-3.5 w-3.5" />
+              <ChevronRight className="ml-1 h-4 w-4" />
             </Button>
           )}
         </div>

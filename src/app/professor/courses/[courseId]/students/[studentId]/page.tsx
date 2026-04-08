@@ -121,7 +121,7 @@ export default async function StudentDetailPage({
           href={`/professor/courses/${courseId}/students`}
           className="text-sm text-muted-foreground hover:text-foreground inline-flex items-center gap-1"
         >
-          <ArrowLeft className="h-3.5 w-3.5" />
+          <ArrowLeft className="h-4 w-4" />
           Back to students
         </Link>
       </div>
@@ -134,35 +134,35 @@ export default async function StudentDetailPage({
       {/* Stat cards */}
       <div className="grid grid-cols-2 gap-3 mb-6 lg:grid-cols-5">
         <Card>
-          <CardContent className="py-4">
+          <CardContent>
             <p className="text-xs text-muted-foreground mb-0.5">Average</p>
             <p className={`text-xl font-semibold ${
-              avgScore == null ? "" : avgScore >= 70 ? "text-green-600" : avgScore >= 50 ? "text-amber-600" : "text-red-600"
+              avgScore == null ? "" : avgScore >= 70 ? "text-success" : avgScore >= 50 ? "text-warning" : "text-destructive"
             }`}>
               {avgScore != null ? `${avgScore}%` : "\u2014"}
             </p>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="py-4">
+          <CardContent>
             <p className="text-xs text-muted-foreground mb-0.5">Assessments</p>
             <p className="text-xl font-semibold">{attempts.length}</p>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="py-4">
+          <CardContent>
             <p className="text-xs text-muted-foreground mb-0.5">Mastered</p>
             <p className="text-xl font-semibold">{masteredCount}/{conceptMastery.length}</p>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="py-4">
+          <CardContent>
             <p className="text-xs text-muted-foreground mb-0.5">Misconceptions</p>
-            <p className="text-xl font-semibold text-red-600">{misconceptionPct}%</p>
+            <p className="text-xl font-semibold text-destructive">{misconceptionPct}%</p>
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="py-4">
+          <CardContent>
             <p className="text-xs text-muted-foreground mb-0.5">Streak</p>
             <p className="text-xl font-semibold">{streak?.currentStreak ?? 0}d</p>
           </CardContent>
@@ -178,8 +178,8 @@ export default async function StudentDetailPage({
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         {/* Concept mastery */}
         <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-medium flex items-center gap-2">
+          <CardHeader>
+            <CardTitle className="font-medium flex items-center gap-2">
               <Target className="h-4 w-4" />
               Concept mastery
             </CardTitle>
@@ -208,8 +208,8 @@ export default async function StudentDetailPage({
 
         {/* Assessment history */}
         <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-medium flex items-center gap-2">
+          <CardHeader>
+            <CardTitle className="font-medium flex items-center gap-2">
               <ClipboardList className="h-4 w-4" />
               Assessment history
             </CardTitle>
@@ -235,10 +235,10 @@ export default async function StudentDetailPage({
                     <span
                       className={`text-sm font-semibold tabular-nums ${
                         (a.percentage ?? 0) >= 70
-                          ? "text-green-600"
+                          ? "text-success"
                           : (a.percentage ?? 0) >= 50
-                          ? "text-amber-600"
-                          : "text-red-600"
+                          ? "text-warning"
+                          : "text-destructive"
                       }`}
                     >
                       {a.percentage != null ? `${Math.round(a.percentage)}%` : "\u2014"}
@@ -253,8 +253,8 @@ export default async function StudentDetailPage({
         {/* Study plan status */}
         {studyPlan && (
           <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="text-base font-medium flex items-center gap-2">
+            <CardHeader>
+              <CardTitle className="font-medium flex items-center gap-2">
                 <BookMarked className="h-4 w-4" />
                 Study plan
               </CardTitle>
@@ -278,17 +278,17 @@ export default async function StudentDetailPage({
                 </div>
                 <div className="flex gap-2 flex-wrap text-xs text-muted-foreground">
                   {planMissions.filter((m) => m.type === "MISCONCEPTION_CORRECTION").length > 0 && (
-                    <span className="text-red-600">
+                    <span className="text-destructive">
                       {planMissions.filter((m) => m.type === "MISCONCEPTION_CORRECTION").length} misconception missions
                     </span>
                   )}
                   {planMissions.filter((m) => m.type === "PRACTICE_DRILL").length > 0 && (
-                    <span className="text-blue-600">
+                    <span className="text-info">
                       {planMissions.filter((m) => m.type === "PRACTICE_DRILL").length} practice missions
                     </span>
                   )}
                   {planMissions.filter((m) => m.type === "GAP_FILL").length > 0 && (
-                    <span className="text-amber-600">
+                    <span className="text-warning">
                       {planMissions.filter((m) => m.type === "GAP_FILL").length} gap fill missions
                     </span>
                   )}
@@ -300,9 +300,9 @@ export default async function StudentDetailPage({
 
         {/* Interventions */}
         <Card>
-          <CardHeader className="pb-3">
+          <CardHeader>
             <div className="flex items-center justify-between">
-              <CardTitle className="text-base font-medium flex items-center gap-2">
+              <CardTitle className="font-medium flex items-center gap-2">
                 <Send className="h-4 w-4" />
                 Interventions
               </CardTitle>

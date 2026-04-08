@@ -35,11 +35,11 @@ interface MasteryHeatmapProps {
 
 function getCellColor(level: string): string {
   switch (level) {
-    case "MASTERED": return "bg-emerald-500";
+    case "MASTERED": return "bg-success";
     case "PROFICIENT": return "bg-blue-400";
     case "DEVELOPING": return "bg-yellow-400";
     case "BEGINNING": return "bg-amber-400";
-    case "MISCONCEPTION": return "bg-red-500";
+    case "MISCONCEPTION": return "bg-destructive";
     case "NOT_STARTED": return "bg-zinc-200";
     default: return "bg-zinc-100 dark:bg-zinc-800";
   }

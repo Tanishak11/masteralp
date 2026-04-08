@@ -58,7 +58,7 @@ export function ConfidenceBreakdown({ data, courseWide }: Props) {
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         {summaryData.map(({ name, value, color, icon: Icon }) => (
           <Card key={name}>
-            <CardContent className="pt-6">
+            <CardContent>
               <div className="flex items-center justify-between mb-2">
                 <p className="text-xs text-muted-foreground uppercase tracking-wider">{name}</p>
                 <Icon className="h-4 w-4" style={{ color }} />
@@ -76,9 +76,9 @@ export function ConfidenceBreakdown({ data, courseWide }: Props) {
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-medium flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-red-500" />
+          <CardHeader>
+            <CardTitle className="font-medium flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-destructive" />
               Top misconception areas
             </CardTitle>
           </CardHeader>
@@ -109,9 +109,9 @@ export function ConfidenceBreakdown({ data, courseWide }: Props) {
         </Card>
 
         <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-medium flex items-center gap-2">
-              <HelpCircle className="h-4 w-4 text-yellow-500" />
+          <CardHeader>
+            <CardTitle className="font-medium flex items-center gap-2">
+              <HelpCircle className="h-4 w-4 text-warning" />
               Unstable understanding
             </CardTitle>
           </CardHeader>
@@ -144,8 +144,8 @@ export function ConfidenceBreakdown({ data, courseWide }: Props) {
 
       {data.length > 0 && (
         <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base font-medium">
+          <CardHeader>
+            <CardTitle className="font-medium">
               Confidence signals per concept
             </CardTitle>
           </CardHeader>

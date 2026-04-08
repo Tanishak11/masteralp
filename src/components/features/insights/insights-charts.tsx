@@ -44,7 +44,7 @@ export function InsightsCharts({ distributionData, topicData, assessmentData }: 
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
       <Card>
         <CardHeader>
-          <CardTitle className="text-base font-medium flex items-center gap-2">
+          <CardTitle className="font-medium flex items-center gap-2">
             <BarChart3 className="h-4 w-4" />
             Score Distribution
           </CardTitle>
@@ -80,7 +80,7 @@ export function InsightsCharts({ distributionData, topicData, assessmentData }: 
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-base font-medium flex items-center gap-2">
+          <CardTitle className="font-medium flex items-center gap-2">
             <BarChart3 className="h-4 w-4" />
             Assessment Averages
           </CardTitle>
@@ -121,7 +121,7 @@ export function InsightsCharts({ distributionData, topicData, assessmentData }: 
       {topicData.length > 0 && (
         <Card className="lg:col-span-2">
           <CardHeader>
-            <CardTitle className="text-base font-medium flex items-center gap-2">
+            <CardTitle className="font-medium flex items-center gap-2">
               <BarChart3 className="h-4 w-4" />
               Topic Mastery Overview
             </CardTitle>

@@ -114,7 +114,7 @@ export function BulkInterventionDialog({ courses }: Props) {
   return (
     <>
       <Button variant="outline" size="sm" onClick={() => setOpen(true)}>
-        <Users className="mr-2 h-3.5 w-3.5" />
+        <Users className="mr-2 h-4 w-4" />
         Bulk message
       </Button>
 

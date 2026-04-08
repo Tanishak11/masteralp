@@ -32,17 +32,17 @@ const TYPE_CONFIG: Record<string, { icon: typeof Zap; label: string; accent: str
   MISCONCEPTION_CORRECTION: {
     icon: Zap,
     label: "Priority",
-    accent: "text-red-600 bg-red-50 border-red-200",
+    accent: "text-destructive bg-destructive/10 border-destructive/30",
   },
   PRACTICE_DRILL: {
     icon: BookOpen,
     label: "Practice",
-    accent: "text-blue-600 bg-blue-50 border-blue-200",
+    accent: "text-info bg-info/10 border-info/30",
   },
   GAP_FILL: {
     icon: Target,
     label: "Learn",
-    accent: "text-amber-600 bg-amber-50 border-amber-200",
+    accent: "text-warning bg-warning/10 border-warning/30",
   },
   REVIEW: {
     icon: BookOpen,
@@ -52,7 +52,7 @@ const TYPE_CONFIG: Record<string, { icon: typeof Zap; label: string; accent: str
   REASSESSMENT: {
     icon: Target,
     label: "Reassess",
-    accent: "text-emerald-600 bg-emerald-50 border-emerald-200",
+    accent: "text-success bg-success/10 border-success/30",
   },
   TEACHER_ASSIGNED: {
     icon: BookOpen,
@@ -89,7 +89,7 @@ export function MissionCard({
 
   return (
     <Card className={cn("transition-colors", isCompleted && "opacity-60")}>
-      <CardContent className="py-5">
+      <CardContent>
         <div className="flex items-start gap-3">
           <div
             className={cn(
@@ -159,7 +159,7 @@ export function MissionCard({
                     size="sm"
                     onClick={() => setPracticeOpen(true)}
                   >
-                    <Play className="mr-1.5 h-3.5 w-3.5" />
+                    <Play className="mr-1.5 h-4 w-4" />
                     Practice now
                   </Button>
                 )}
@@ -169,7 +169,7 @@ export function MissionCard({
                     size="sm"
                     onClick={() => setExplainOpen(true)}
                   >
-                    <Sparkles className="mr-1.5 h-3.5 w-3.5 text-amber-500" />
+                    <Sparkles className="mr-1.5 h-4 w-4 text-warning" />
                     Explain
                   </Button>
                 )}

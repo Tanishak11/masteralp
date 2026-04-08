@@ -15,12 +15,12 @@ const STREAK_CONFIG: Record<
   WEAK_TOPIC_IMPROVEMENT: {
     icon: Target,
     label: "Improvement",
-    color: "text-emerald-500",
+    color: "text-success",
   },
   CALIBRATION: {
     icon: Brain,
     label: "Calibration",
-    color: "text-blue-500",
+    color: "text-info",
   },
   PRACTICE_COMPLETION: {
     icon: BookOpen,
