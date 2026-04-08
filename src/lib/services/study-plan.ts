@@ -1202,7 +1202,14 @@ export async function generateFullPracticeTest(
   difficulty: "EASY" | "MEDIUM" | "HARD" = "MEDIUM",
   questionCount = 10
 ): Promise<PracticeTestResult> {
-  const [conceptMastery, topicMastery] = await Promise.all([
+  // Load mastery data and the student's dominant error patterns in parallel.
+  // The error patterns are populated by the heuristic classifier on every
+  // wrong practice response, so we have ready-made signals about WHAT KIND
+  // of mistakes the student is making, not just which topics are weak.
+  const { getDominantErrorPatterns, describeErrorPattern } = await import(
+    "@/lib/services/error-targeting"
+  );
+  const [conceptMastery, topicMastery, errorPatterns] = await Promise.all([
     db.conceptMastery.findMany({
       where: { studentId, courseId },
       include: { concept: { select: { name: true } } },
@@ -1213,6 +1220,7 @@ export async function generateFullPracticeTest(
       include: { topic: { select: { name: true } } },
       orderBy: { score: "asc" },
     }),
+    getDominantErrorPatterns(studentId, courseId, { limit: 4, lookbackDays: 30 }),
   ]);
 
   const weakTopicNames = [
@@ -1306,6 +1314,17 @@ Return valid JSON:
 
 TOPICS TO COVER (prioritize weak areas):
 ${topicsForTest.map((t, i) => `${i + 1}. ${t}`).join("\n")}
+
+${
+  errorPatterns.length > 0
+    ? `\nKNOWN ERROR PATTERNS (target these specifically — the student keeps making these mistakes):\n${errorPatterns
+        .map((p, i) => {
+          const desc = describeErrorPattern(p);
+          return `${i + 1}. [${p.errorType}] ${desc.headline}\n   Practice focus: ${desc.practiceFocus}\n   Frequency: ${p.count} occurrences in last 30 days`;
+        })
+        .join("\n")}\n\nIMPORTANT: At least 30% of questions should specifically target these error patterns. Frame them so the student must CONFRONT and CORRECT the underlying mistake type, not just answer the topic.`
+    : ""
+}
 
 ${sourceCtx ? `SOURCE MATERIALS:\n${sourceCtx}` : "No uploaded materials available — generate based on the topic names using general academic knowledge."}`,
         },

@@ -17,6 +17,18 @@ export interface SmartStudyView {
   plans: SmartPlan[];
   topicMastery: TopicMasteryItem[];
   gamification: GamificationSummary;
+
+  /** Aggregated freshness signal across all plans — surfaces a refresh
+   *  banner on the main study plan page when any plan needs regeneration. */
+  freshness: FreshnessSummary;
+}
+
+export interface FreshnessSummary {
+  isStale: boolean;
+  reason: string | null;
+  staleSince: string | null; // ISO timestamp
+  /** Number of plans currently flagged as stale */
+  stalePlanCount: number;
 }
 
 export interface TopicMasteryItem {
@@ -400,6 +412,27 @@ export async function computeSmartStudyView(studentId: string): Promise<SmartStu
     })),
   };
 
+  // Aggregate freshness across plans — used by the UI to show a refresh
+  // banner when the plan is being regenerated based on new activity.
+  const { planFreshness } = await import("@/lib/services/study-plan-freshness");
+  let stalePlanCount = 0;
+  let earliestStale: { staleSince: Date; reason: string } | null = null;
+  for (const p of activePlans) {
+    const f = planFreshness(p.materialContext);
+    if (f.isStale && f.staleSince) {
+      stalePlanCount++;
+      if (!earliestStale || f.staleSince < earliestStale.staleSince) {
+        earliestStale = { staleSince: f.staleSince, reason: f.reason ?? "manual" };
+      }
+    }
+  }
+  const freshness: FreshnessSummary = {
+    isStale: stalePlanCount > 0,
+    reason: earliestStale?.reason ?? null,
+    staleSince: earliestStale?.staleSince.toISOString() ?? null,
+    stalePlanCount,
+  };
+
   return {
     greeting,
     statusMessage,
@@ -413,6 +446,7 @@ export async function computeSmartStudyView(studentId: string): Promise<SmartStu
     plans: smartPlans,
     topicMastery,
     gamification,
+    freshness,
   };
 }
 

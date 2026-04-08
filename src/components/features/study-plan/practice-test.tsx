@@ -56,6 +56,19 @@ interface UserAnswer {
   points?: number;
 }
 
+interface CalibrationVerdict {
+  verdict: "well_calibrated" | "overconfident" | "underconfident";
+  message: string;
+  tip: string | null;
+}
+
+interface CalibrationTrend {
+  recentScore: number;
+  lifetimeScore: number;
+  direction: "improving" | "declining" | "stable";
+  message: string;
+}
+
 const DIFFICULTY_CONFIG: Record<Difficulty, { label: string; desc: string; color: string; bg: string; ring: string }> = {
   EASY: {
     label: "Easy",
@@ -97,6 +110,53 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
   const [showExplanation, setShowExplanation] = useState(false);
   const [startTime, setStartTime] = useState<number>(0);
   const [endTime, setEndTime] = useState<number>(0);
+  // Per-question calibration feedback returned from /api/student/practice-score
+  const [calibrationFeedback, setCalibrationFeedback] = useState<
+    Map<number, CalibrationVerdict>
+  >(new Map());
+  const [calibrationTrend, setCalibrationTrend] = useState<CalibrationTrend | null>(null);
+
+  /**
+   * Persist a single response to the backend so it counts toward mastery,
+   * calibration, gamification, AND triggers the new error classifier. The
+   * response includes inline calibration feedback we surface immediately.
+   */
+  const recordAnswer = useCallback(
+    async (q: PracticeQuestion, isCorrect: boolean, confidence: number, answer: unknown) => {
+      try {
+        const res = await fetch("/api/student/practice-score", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            courseId,
+            questionPrompt: q.prompt,
+            questionType: q.type,
+            difficulty: q.difficulty?.toUpperCase() ?? "MEDIUM",
+            answer,
+            isCorrect,
+            confidenceLevel: confidence,
+            topicName: q.topic,
+            sourceReference: q.sourceReference,
+          }),
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.calibrationFeedback) {
+          setCalibrationFeedback((prev) => {
+            const next = new Map(prev);
+            next.set(q.id, data.calibrationFeedback);
+            return next;
+          });
+        }
+        if (data.calibrationTrend) {
+          setCalibrationTrend(data.calibrationTrend);
+        }
+      } catch {
+        // Fire-and-forget — don't block the UI on a failed persist
+      }
+    },
+    [courseId],
+  );
 
   const generateTest = useCallback(async () => {
     setPhase("loading");
@@ -142,6 +202,8 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
       return next;
     });
     setShowExplanation(true);
+    // Persist + fetch calibration feedback inline (fire-and-forget)
+    void recordAnswer(q, isCorrect, currentConfidence, selectedIndex);
   }
 
   function submitTextAnswer(questionId: number, text: string) {
@@ -590,7 +652,7 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
 
         {/* Explanation */}
         {showExp && question.explanation && (
-          <div className="rounded-lg border bg-info/50 dark:bg-blue-950/30 border-blue-100 dark:border-blue-900 p-3 space-y-1.5 text-sm">
+          <div className="rounded-lg border bg-muted/50 p-3 space-y-1.5 text-sm">
             <p className="font-medium text-foreground">Explanation</p>
             <p className="text-muted-foreground leading-relaxed">{question.explanation}</p>
             {question.sourceReference && (
@@ -600,6 +662,15 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
               </p>
             )}
           </div>
+        )}
+
+        {/* Calibration feedback — surfaces inline immediately after each
+            response so the student can recalibrate before the next question */}
+        {showExp && calibrationFeedback.has(question.id) && (
+          <CalibrationFeedbackPanel
+            verdict={calibrationFeedback.get(question.id)!}
+            trend={calibrationTrend}
+          />
         )}
 
         {/* Navigation */}
@@ -680,9 +751,74 @@ function TextAnswerInput({
         </Button>
       )}
       {answered && correctAnswer && (
-        <div className="rounded-lg border border-success/30 dark:border-emerald-800 bg-success/10 dark:bg-emerald-950 p-3 text-sm">
-          <p className="font-medium text-success dark:text-emerald-300 mb-1">Expected answer</p>
+        <div className="rounded-lg border border-success/30 bg-success/10 p-3 text-sm">
+          <p className="font-medium text-success mb-1">Expected answer</p>
           <p className="text-muted-foreground">{correctAnswer}</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── Calibration feedback panel ─────────────────────────────────────────────
+//
+// Shown inline immediately after each practice answer. Turns each response
+// into a teaching moment by surfacing the student's calibration verdict
+// and a coaching tip for next time.
+
+function CalibrationFeedbackPanel({
+  verdict,
+  trend,
+}: {
+  verdict: CalibrationVerdict;
+  trend: CalibrationTrend | null;
+}) {
+  const tone =
+    verdict.verdict === "well_calibrated"
+      ? {
+          border: "border-success/30",
+          bg: "bg-success/5",
+          icon: <Sparkles className="h-3.5 w-3.5 text-success" />,
+          label: "Calibrated",
+          labelClass: "text-success",
+        }
+      : verdict.verdict === "overconfident"
+      ? {
+          border: "border-destructive/30",
+          bg: "bg-destructive/5",
+          icon: <Target className="h-3.5 w-3.5 text-destructive" />,
+          label: "Overconfident",
+          labelClass: "text-destructive",
+        }
+      : {
+          border: "border-info/30",
+          bg: "bg-info/5",
+          icon: <Sparkles className="h-3.5 w-3.5 text-info" />,
+          label: "Underconfident",
+          labelClass: "text-info",
+        };
+
+  return (
+    <div className={cn("rounded-lg border p-3 space-y-2 text-sm", tone.border, tone.bg)}>
+      <div className="flex items-center gap-2">
+        {tone.icon}
+        <span className={cn("text-xs font-semibold uppercase tracking-wider", tone.labelClass)}>
+          {tone.label}
+        </span>
+      </div>
+      <p className="text-foreground/85 leading-relaxed">{verdict.message}</p>
+      {verdict.tip && (
+        <p className="text-xs text-muted-foreground leading-relaxed border-l-2 border-border pl-2.5">
+          <span className="font-medium text-foreground/70">Tip:</span> {verdict.tip}
+        </p>
+      )}
+      {trend && (
+        <div className="pt-1 mt-1 border-t border-border/60">
+          <p className="text-[11px] text-muted-foreground leading-relaxed">
+            {trend.direction === "improving" && "📈 "}
+            {trend.direction === "declining" && "📉 "}
+            {trend.message}
+          </p>
         </div>
       )}
     </div>

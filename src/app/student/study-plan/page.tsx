@@ -20,7 +20,7 @@ import {
   type QuickWin,
 } from "@/components/features/study-plan/quick-wins-panel";
 import { RecentImprovements } from "@/components/features/study-plan/recent-improvements";
-import { BookMarked, ArrowRight } from "lucide-react";
+import { BookMarked, ArrowRight, Sparkles } from "lucide-react";
 
 const LEVEL_COPY: Record<string, string> = {
   RETAKE_READY: "You're ready to retake — keep your edge sharp.",
@@ -76,6 +76,7 @@ export default function StudyPlanPage() {
     confidenceInsights,
     quickStudySuggestions,
     plans,
+    freshness,
   } = smartView;
 
   // ── Build the trail (top 3 missions, prefer in-progress + critical) ──
@@ -176,6 +177,15 @@ export default function StudyPlanPage() {
         </Button>
       </PageHeader>
 
+      {/* FRESHNESS BANNER — shows when the plan is being regenerated based
+          on the student's latest activity */}
+      {freshness?.isStale && (
+        <FreshnessBanner
+          reason={freshness.reason}
+          staleSince={freshness.staleSince}
+        />
+      )}
+
       {/* HERO — the single most important thing on the page */}
       {nextAction && (
         <NextStepHero
@@ -227,6 +237,51 @@ export default function StudyPlanPage() {
         {progressData.recentWins.length > 0 && (
           <RecentImprovements wins={progressData.recentWins} />
         )}
+      </div>
+    </div>
+  );
+}
+
+// ── Freshness banner ────────────────────────────────────────────────────────
+//
+// Shown when one or more of the student's plans is flagged stale by the
+// server. The plan is being regenerated in the background based on the
+// student's latest activity (a new assessment, a completed mission, etc.).
+
+const REASON_COPY: Record<string, string> = {
+  assessment_submitted: "your latest assessment results",
+  mission_completed: "missions you just completed",
+  mastery_shifted: "shifts in your topic mastery",
+  calibration_drifted: "changes in your confidence calibration",
+  misconception_detected: "a misconception we just detected",
+  manual: "your latest activity",
+};
+
+function FreshnessBanner({
+  reason,
+  staleSince,
+}: {
+  reason: string | null;
+  staleSince: string | null;
+}) {
+  const reasonCopy = REASON_COPY[reason ?? "manual"] ?? "your latest activity";
+  const ageMin = staleSince
+    ? Math.max(1, Math.round((Date.now() - new Date(staleSince).getTime()) / 60000))
+    : null;
+
+  return (
+    <div className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 flex items-center gap-3">
+      <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 shrink-0">
+        <Sparkles className="h-4 w-4 text-primary" />
+      </div>
+      <div className="flex-1 min-w-0">
+        <p className="text-sm font-medium leading-snug">
+          Your plan is refreshing based on {reasonCopy}.
+        </p>
+        <p className="text-xs text-muted-foreground leading-snug mt-0.5">
+          Recommendations will update on your next visit.
+          {ageMin !== null && ageMin < 60 && ` Updated ${ageMin}m ago.`}
+        </p>
       </div>
     </div>
   );
