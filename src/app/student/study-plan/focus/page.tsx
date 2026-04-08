@@ -4,17 +4,18 @@ import { useState, useRef, useCallback, useId, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent } from "@/components/ui/card";
-import { WeakAreaList } from "@/components/features/study-plan/weak-area-list";
 import { TopicCard } from "@/components/features/study-plan/topic-card";
-import { CollapsibleSection } from "@/components/features/study-plan/collapsible-section";
 import { PlanOverview } from "@/components/features/study-plan/plan-overview";
 import { ReadinessBadge } from "@/components/features/study-plan/readiness-indicator";
 import { MicroLessonGenerateButton } from "@/components/features/study-plan/micro-lesson-card";
+import { PageHeader } from "@/components/layout/page-header";
+import { StatCard } from "@/components/layout/stat-card";
+import { EmptyState } from "@/components/layout/empty-state";
 import { useStudyPlan } from "@/hooks/use-study-plan";
 import type { SmartMission } from "@/lib/services/study-plan-intelligence";
 import { toast } from "sonner";
 import {
-  AlertCircle,
+  AlertTriangle,
   Target,
   Sparkles,
   Zap,
@@ -53,13 +54,17 @@ export default function StudyPlanFocusPage() {
   if (isLoading) {
     return (
       <div className="space-y-6">
-        <div className="grid grid-cols-3 gap-3">
+        <div className="space-y-2 mb-8">
+          <Skeleton className="h-7 w-44" />
+          <Skeleton className="h-4 w-96" />
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <Skeleton className="h-20 rounded-xl" />
           <Skeleton className="h-20 rounded-xl" />
           <Skeleton className="h-20 rounded-xl" />
         </div>
         {Array.from({ length: 3 }).map((_, i) => (
-          <Skeleton key={i} className="h-24 rounded-xl" />
+          <Skeleton key={i} className="h-32 rounded-xl" />
         ))}
       </div>
     );
@@ -67,15 +72,23 @@ export default function StudyPlanFocusPage() {
 
   if (!smartView || smartView.plans.length === 0) {
     return (
-      <Card className="border-dashed">
-        <CardContent className="flex flex-col items-center justify-center py-16">
-          <Target className="h-10 w-10 text-muted-foreground/40 mb-3" />
-          <h3 className="text-base font-semibold">No focus areas yet</h3>
-          <p className="text-sm text-muted-foreground mt-1 max-w-md text-center">
-            Complete an assessment to discover your weak areas and get personalized focus recommendations.
-          </p>
-        </CardContent>
-      </Card>
+      <div className="space-y-6">
+        <PageHeader
+          title="Focus areas"
+          description="Every mission Atlas has lined up for you, ranked by what matters most."
+        />
+        <Card>
+          <CardContent>
+            <EmptyState
+              icon={Target}
+              title="No focus areas yet"
+              description="Complete an assessment so Atlas can analyze your performance and surface the topics that need attention."
+              action={{ label: "Browse assessments", href: "/student/assessments" }}
+              bordered
+            />
+          </CardContent>
+        </Card>
+      </div>
     );
   }
 
@@ -89,11 +102,31 @@ export default function StudyPlanFocusPage() {
 
   return (
     <div className="space-y-6">
+      <PageHeader
+        title="Focus areas"
+        description="Every mission Atlas has lined up for you, ranked by what matters most."
+      />
+
       {/* Priority summary */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <PriorityCard label="Critical" count={criticalCount} color="red" description="Misconceptions & deep gaps" />
-        <PriorityCard label="Important" count={importantCount} color="amber" description="Knowledge gaps to fill" />
-        <PriorityCard label="Strengthen" count={recommendedCount} color="blue" description="Reinforce & practice" />
+        <StatCard
+          label="Critical"
+          value={criticalCount}
+          icon={AlertTriangle}
+          iconClassName="bg-destructive/10"
+        />
+        <StatCard
+          label="Important"
+          value={importantCount}
+          icon={Target}
+          iconClassName="bg-warning/10"
+        />
+        <StatCard
+          label="Strengthen"
+          value={recommendedCount}
+          icon={Sparkles}
+          iconClassName="bg-info/10"
+        />
       </div>
 
       {/* Course filter */}
@@ -122,18 +155,6 @@ export default function StudyPlanFocusPage() {
             </button>
           ))}
         </div>
-      )}
-
-      {/* Weak areas overview */}
-      {filteredAreas.length > 0 && (
-        <CollapsibleSection
-          title="Areas That Need Attention"
-          icon={<AlertCircle className="h-4 w-4 text-warning" />}
-          count={filteredAreas.length}
-          defaultOpen
-        >
-          <WeakAreaList areas={filteredAreas} onAreaClick={() => {}} hideHeader />
-        </CollapsibleSection>
       )}
 
       {/* Per-course mission breakdown */}
@@ -187,9 +208,9 @@ export default function StudyPlanFocusPage() {
 
             {criticalMissions.length > 0 && (
               <MissionGroup
-                title="Critical — Fix Now"
-                subtitle="These issues will cause repeated mistakes"
-                accentClass="border-l-red-400 dark:border-l-red-600"
+                title="Critical — fix now"
+                subtitle="These issues will cause repeated mistakes if left alone"
+                accentClass="border-l-destructive/60"
                 icon={<Zap className="h-4 w-4 text-destructive" />}
                 missions={criticalMissions}
                 courseId={plan.course.id}
@@ -201,9 +222,9 @@ export default function StudyPlanFocusPage() {
 
             {importantMissions.length > 0 && (
               <MissionGroup
-                title="Important — Knowledge Gaps"
-                subtitle="Areas where understanding needs focused work"
-                accentClass="border-l-amber-400 dark:border-l-amber-600"
+                title="Important — knowledge gaps"
+                subtitle="Areas where your understanding needs focused work"
+                accentClass="border-l-warning/60"
                 icon={<Target className="h-4 w-4 text-warning" />}
                 missions={importantMissions}
                 courseId={plan.course.id}
@@ -215,9 +236,9 @@ export default function StudyPlanFocusPage() {
 
             {recommendedMissions.length > 0 && (
               <MissionGroup
-                title="Strengthen & Practice"
-                subtitle="Build fluency and confidence"
-                accentClass="border-l-blue-400 dark:border-l-blue-600"
+                title="Strengthen & practice"
+                subtitle="Build fluency and lock in what you already know"
+                accentClass="border-l-info/60"
                 icon={<Sparkles className="h-4 w-4 text-info" />}
                 missions={recommendedMissions}
                 courseId={plan.course.id}
@@ -235,21 +256,6 @@ export default function StudyPlanFocusPage() {
         );
       })}
     </div>
-  );
-}
-
-function PriorityCard({ label, count, color, description }: { label: string; count: number; color: "red" | "amber" | "blue"; description: string }) {
-  const border = { red: "border-destructive/60 dark:border-red-800/60", amber: "border-warning/60 dark:border-amber-800/60", blue: "border-info/60 dark:border-blue-800/60" };
-  const text = { red: "text-destructive dark:text-red-400", amber: "text-warning dark:text-amber-400", blue: "text-info dark:text-blue-400" };
-
-  return (
-    <Card className={cn("transition-colors", border[color])}>
-      <CardContent className="pt-4 pb-3">
-        <p className={cn("text-2xl font-bold tabular-nums", text[color])}>{count}</p>
-        <p className="text-sm font-medium mt-0.5">{label}</p>
-        <p className="text-xs text-muted-foreground">{description}</p>
-      </CardContent>
-    </Card>
   );
 }
 
