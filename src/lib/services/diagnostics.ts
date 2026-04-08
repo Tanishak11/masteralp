@@ -1,4 +1,8 @@
 import { db } from "@/lib/db";
+import { logger } from "@/lib/logger";
+import { updateAllMasteryForAttempt } from "@/lib/services/mastery";
+import { classifySignal } from "@/lib/types/mastery";
+import type { ConfidenceLevel } from "@/generated/prisma/enums";
 
 interface TagPerformance {
   id: string;
@@ -63,25 +67,23 @@ export async function generateDiagnosticProfile(attemptId: string) {
       objectivePerf.set(learningObjective.id, existing);
     }
 
-    if (
-      response.confidence === "HIGH" || response.confidence === "VERY_HIGH"
-    ) {
-      if (!isCorrect) {
-        signals.push({
-          type: "HIGH_CONFIDENCE_INCORRECT",
-          questionId: response.questionId,
-          prompt: response.question.prompt.slice(0, 100),
-        });
-      }
+    const signal = classifySignal(isCorrect, response.confidence as ConfidenceLevel | null);
+
+    if (signal === "MISCONCEPTION") {
+      signals.push({
+        type: "HIGH_CONFIDENCE_INCORRECT",
+        questionId: response.questionId,
+        prompt: response.question.prompt.slice(0, 100),
+        signal,
+      });
     }
 
-    if (
-      response.confidence === "LOW" && isCorrect
-    ) {
+    if (signal === "UNSTABLE") {
       signals.push({
         type: "LOW_CONFIDENCE_CORRECT",
         questionId: response.questionId,
         prompt: response.question.prompt.slice(0, 100),
+        signal,
       });
     }
 
@@ -123,6 +125,28 @@ export async function generateDiagnosticProfile(attemptId: string) {
   ].sort((a, b) => a.percentage - b.percentage);
 
   const summaryParts: string[] = [];
+
+  const assessmentId = attempt.responses[0]?.question?.assessmentId;
+  const genConfig = assessmentId
+    ? await db.assessmentGenerationConfig.findFirst({
+        where: { assessmentId },
+        select: { generationStatus: true, sourceAttribution: true, professorGuidance: true },
+      })
+    : null;
+
+  if (genConfig?.generationStatus === "COMPLETED") {
+    const sources = Array.isArray(genConfig.sourceAttribution) ? genConfig.sourceAttribution : [];
+    summaryParts.push(
+      `Assessment was AI-generated from ${sources.length} material(s)${sources.length > 0 ? `: ${(sources as string[]).join(", ")}` : ""}`
+    );
+    const guidance = genConfig.professorGuidance as Record<string, unknown> | null;
+    if (guidance?.importantTopics) {
+      summaryParts.push(
+        `Professor marked these as important: ${guidance.importantTopics}`
+      );
+    }
+  }
+
   if (weakTopics.length > 0) {
     summaryParts.push(
       `Struggled with ${weakTopics.map((t) => t.name).join(", ")}`
@@ -156,4 +180,10 @@ export async function generateDiagnosticProfile(attemptId: string) {
       ...diagnosticData,
     },
   });
+
+  try {
+    await updateAllMasteryForAttempt(attemptId);
+  } catch (err) {
+    logger.error("Failed to update mastery state", { error: err instanceof Error ? err.message : String(err) });
+  }
 }

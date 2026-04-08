@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { z } from "zod/v4";
 
+import { requireAuth, isErrorResponse } from "@/lib/api-utils";
 const startAttemptSchema = z.object({
   assessmentId: z.string(),
   attemptType: z.enum(["ORIGINAL", "RETAKE"]).default("ORIGINAL"),
@@ -10,10 +10,9 @@ const startAttemptSchema = z.object({
 });
 
 export async function POST(req: Request) {
-  const session = await auth();
-  if (!session?.user || session.user.role !== "STUDENT") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const authResult = await requireAuth("STUDENT");
+  if (isErrorResponse(authResult)) return authResult;
+  const { userId } = authResult;
 
   const body = await req.json();
   const parsed = startAttemptSchema.safeParse(body);
@@ -33,8 +32,12 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "Assessment not found" }, { status: 404 });
   }
 
+  if (assessment.closesAt && new Date() > assessment.closesAt) {
+    return NextResponse.json({ error: "This assessment has closed" }, { status: 403 });
+  }
+
   const isEnrolled = assessment.course.enrollments.some(
-    (e) => e.studentId === session.user.id
+    (e) => e.studentId === userId
   );
   if (!isEnrolled) {
     return NextResponse.json({ error: "Not enrolled in this course" }, { status: 403 });
@@ -44,7 +47,7 @@ export async function POST(req: Request) {
     const existingAttempt = await db.assessmentAttempt.findFirst({
       where: {
         assessmentId,
-        studentId: session.user.id,
+        studentId: userId,
         attemptType: "ORIGINAL",
       },
     });
@@ -56,7 +59,7 @@ export async function POST(req: Request) {
   const attempt = await db.assessmentAttempt.create({
     data: {
       assessmentId,
-      studentId: session.user.id,
+      studentId: userId,
       attemptType,
       parentAttemptId,
       maxPossible: assessment.totalPoints,

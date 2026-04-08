@@ -1,22 +1,35 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { requireAuth, isErrorResponse, apiError } from "@/lib/api-utils";
 
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ courseId: string; assessmentId: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const authResult = await requireAuth();
+  if (isErrorResponse(authResult)) return authResult;
+  const { userId } = authResult;
 
-  const { assessmentId } = await params;
+  const { courseId, assessmentId } = await params;
+
+  const isOwner = await db.course.findFirst({
+    where: { id: courseId, professorId: userId },
+    select: { id: true },
+  });
+  if (!isOwner) {
+    const enrollment = await db.enrollment.findFirst({
+      where: { courseId, studentId: userId! },
+    });
+    if (!enrollment) {
+      return apiError("Course not found", 404);
+    }
+  }
 
   const assessment = await db.assessment.findUnique({
     where: { id: assessmentId },
     include: {
       policy: true,
+      generationConfig: true,
       questions: {
         include: {
           topics: { include: { topic: true } },
@@ -30,8 +43,8 @@ export async function GET(
     },
   });
 
-  if (!assessment) {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  if (!assessment || assessment.courseId !== courseId) {
+    return apiError("Not found", 404);
   }
 
   return NextResponse.json({ assessment });
@@ -41,10 +54,8 @@ export async function DELETE(
   _req: Request,
   { params }: { params: Promise<{ courseId: string; assessmentId: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user || session.user.role !== "PROFESSOR") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const authResult = await requireAuth("PROFESSOR");
+  if (isErrorResponse(authResult)) return authResult;
 
   const { courseId, assessmentId } = await params;
 
@@ -84,23 +95,38 @@ export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ courseId: string; assessmentId: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user || session.user.role !== "PROFESSOR") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const authResult = await requireAuth("PROFESSOR");
+  if (isErrorResponse(authResult)) return authResult;
+  const { userId } = authResult;
+
+  const { courseId, assessmentId } = await params;
+
+  const assessment = await db.assessment.findFirst({
+    where: { id: assessmentId, courseId, course: { professorId: userId } },
+  });
+
+  if (!assessment) {
+    return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const { assessmentId } = await params;
   const body = await req.json();
+  const allowed: Record<string, unknown> = {};
 
-  const assessment = await db.assessment.update({
+  if (typeof body.title === "string" && body.title.trim()) allowed.title = body.title.trim();
+  if (typeof body.instructions === "string") allowed.instructions = body.instructions || null;
+  if (typeof body.timeLimit === "number") allowed.timeLimit = body.timeLimit > 0 ? body.timeLimit : null;
+  if (typeof body.closesAt === "string") allowed.closesAt = new Date(body.closesAt);
+  if (body.closesAt === null) allowed.closesAt = null;
+  if (typeof body.status === "string" && ["DRAFT", "PUBLISHED", "CLOSED", "ARCHIVED"].includes(body.status)) {
+    allowed.status = body.status;
+    if (body.status === "PUBLISHED" && !assessment.publishedAt) {
+      allowed.publishedAt = new Date();
+    }
+  }
+
+  const updated = await db.assessment.update({
     where: { id: assessmentId },
-    data: {
-      ...(body.title && { title: body.title }),
-      ...(body.instructions !== undefined && { instructions: body.instructions }),
-      ...(body.timeLimit !== undefined && { timeLimit: body.timeLimit }),
-      ...(body.status && { status: body.status }),
-      ...(body.status === "PUBLISHED" && { publishedAt: new Date() }),
-    },
+    data: allowed,
     include: { policy: true },
   });
 
@@ -115,5 +141,5 @@ export async function PATCH(
     });
   }
 
-  return NextResponse.json({ assessment });
+  return NextResponse.json({ assessment: updated });
 }

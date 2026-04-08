@@ -1,7 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { useParams } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -63,63 +64,76 @@ function parseTags(raw: string): string[] {
 
 export default function MaterialsPage() {
   const { courseId } = useParams<{ courseId: string }>();
-  const [materials, setMaterials] = useState<Material[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
+  const { data: materialsData, isLoading: loading } = useQuery({
+    queryKey: ["course-materials", courseId],
+    queryFn: async () => {
+      const res = await fetch(`/api/courses/${courseId}/materials`);
+      if (!res.ok) throw new Error("Failed to load materials");
+      return res.json() as Promise<{ materials: Material[] }>;
+    },
+  });
+  const materials = materialsData?.materials ?? [];
   const [dialogOpen, setDialogOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [typeValue, setTypeValue] = useState<string>(MATERIAL_TYPES[0].value);
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    const res = await fetch(`/api/courses/${courseId}/materials`);
-    if (res.ok) {
-      const data = await res.json();
-      setMaterials(data.materials ?? []);
-    } else {
-      toast.error("Could not load materials");
-    }
-    setLoading(false);
-  }, [courseId]);
-
-  useEffect(() => {
-    load();
-  }, [load]);
 
   async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setSubmitting(true);
     const form = e.currentTarget;
-    const fd = new FormData(form);
-    const title = String(fd.get("title") ?? "").trim();
-    const description = String(fd.get("description") ?? "").trim();
-    const source = String(fd.get("source") ?? "").trim();
-    const tagsRaw = String(fd.get("tags") ?? "");
-    const approvedForAi = fd.get("approvedForAi") === "on";
+    try {
+      const fd = new FormData(form);
+      const title = String(fd.get("title") ?? "").trim();
+      const description = String(fd.get("description") ?? "").trim();
+      const source = String(fd.get("source") ?? "").trim();
+      const tagsRaw = String(fd.get("tags") ?? "");
+      const approvedForAi = fd.get("approvedForAi") === "on";
 
-    const res = await fetch(`/api/courses/${courseId}/materials`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        title,
-        type: typeValue,
-        description: description || undefined,
-        source: source || undefined,
-        tags: parseTags(tagsRaw),
-        approvedForAi,
-      }),
-    });
+      const res = await fetch(`/api/courses/${courseId}/materials`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          title,
+          type: typeValue,
+          description: description || undefined,
+          source: source || undefined,
+          tags: parseTags(tagsRaw),
+          approvedForAi,
+        }),
+      });
 
-    if (res.ok) {
-      toast.success("Material added");
-      form.reset();
-      setTypeValue(MATERIAL_TYPES[0].value);
-      setDialogOpen(false);
-      await load();
-    } else {
-      const err = await res.json().catch(() => ({}));
-      toast.error(err.error ?? "Failed to add material");
+      const raw = await res.text();
+      let payload: { error?: string } = {};
+      try {
+        payload = raw ? (JSON.parse(raw) as { error?: string }) : {};
+      } catch {
+        toast.error(
+          res.status
+            ? `Failed to add material (${res.status}). The server did not return JSON.`
+            : "Failed to add material."
+        );
+        return;
+      }
+
+      if (res.ok) {
+        toast.success("Material added");
+        form.reset();
+        setTypeValue(MATERIAL_TYPES[0].value);
+        setDialogOpen(false);
+        queryClient.invalidateQueries({ queryKey: ["course-materials", courseId] });
+      } else {
+        toast.error(payload.error ?? "Failed to add material");
+      }
+    } catch (err) {
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : "Network error — could not reach the server.";
+      toast.error(message);
+    } finally {
+      setSubmitting(false);
     }
-    setSubmitting(false);
   }
 
   return (

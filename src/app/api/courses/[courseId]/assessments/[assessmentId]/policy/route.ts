@@ -1,17 +1,32 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { logger } from "@/lib/logger";
+import { requireAuth, isErrorResponse, apiError } from "@/lib/api-utils";
 
 export async function PATCH(
   req: Request,
   { params }: { params: Promise<{ courseId: string; assessmentId: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user || (session.user as Record<string, unknown>).role !== "PROFESSOR") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const authResult = await requireAuth("PROFESSOR");
+  if (isErrorResponse(authResult)) return authResult;
+  const { userId } = authResult;
+
+  const { courseId, assessmentId } = await params;
+
+  const course = await db.course.findFirst({
+    where: { id: courseId, professorId: userId },
+  });
+  if (!course) {
+    return apiError("Course not found", 404);
   }
 
-  const { assessmentId } = await params;
+  const assessment = await db.assessment.findFirst({
+    where: { id: assessmentId, courseId },
+  });
+  if (!assessment) {
+    return apiError("Assessment not found", 404);
+  }
+
   const body = await req.json();
 
   const {
@@ -71,7 +86,7 @@ export async function PATCH(
 
     return NextResponse.json({ policy });
   } catch (err) {
-    console.error("Failed to update policy:", err);
+    logger.error("Failed to update policy", { error: err instanceof Error ? err.message : String(err) });
     return NextResponse.json({ error: "Failed to update policy" }, { status: 500 });
   }
 }

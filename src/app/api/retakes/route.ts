@@ -1,9 +1,9 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { generateRetakeVersion } from "@/lib/services/retakes";
 import { z } from "zod/v4";
 
+import { requireAuth, isErrorResponse } from "@/lib/api-utils";
 const postBodySchema = z.object({
   attemptId: z.string().min(1),
 });
@@ -16,10 +16,9 @@ const retakeApprovalStatusEnum = z.enum([
 ]);
 
 export async function POST(req: Request) {
-  const session = await auth();
-  if (!session?.user || session.user.role !== "STUDENT") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const authResult = await requireAuth("STUDENT");
+  if (isErrorResponse(authResult)) return authResult;
+  const { userId } = authResult;
 
   let body: unknown;
   try {
@@ -43,7 +42,7 @@ export async function POST(req: Request) {
     select: { studentId: true },
   });
 
-  if (!attempt || attempt.studentId !== session.user.id) {
+  if (!attempt || attempt.studentId !== userId) {
     return NextResponse.json({ error: "Attempt not found" }, { status: 404 });
   }
 
@@ -57,10 +56,9 @@ export async function POST(req: Request) {
 }
 
 export async function GET(req: Request) {
-  const session = await auth();
-  if (!session?.user || session.user.role !== "PROFESSOR") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const authResult = await requireAuth("PROFESSOR");
+  if (isErrorResponse(authResult)) return authResult;
+  const { userId } = authResult;
 
   const { searchParams } = new URL(req.url);
   const statusRaw = searchParams.get("status");
@@ -80,7 +78,7 @@ export async function GET(req: Request) {
 
   const retakes = await db.retakeVersion.findMany({
     where: {
-      assessment: { course: { professorId: session.user.id } },
+      assessment: { course: { professorId: userId } },
       ...(approvalStatusFilter
         ? { approvalStatus: approvalStatusFilter }
         : {}),

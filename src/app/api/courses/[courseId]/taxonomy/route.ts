@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { z } from "zod/v4";
 
+import { requireAuth, isErrorResponse } from "@/lib/api-utils";
 const addItemSchema = z.object({
   type: z.enum(["topic", "concept", "chapter", "objective"]),
   name: z.string().min(1),
@@ -15,10 +15,8 @@ export async function GET(
   _req: Request,
   { params }: { params: Promise<{ courseId: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const authResult = await requireAuth();
+  if (isErrorResponse(authResult)) return authResult;
 
   const { courseId } = await params;
 
@@ -39,10 +37,8 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ courseId: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user || session.user.role !== "PROFESSOR") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const authResult = await requireAuth("PROFESSOR");
+  if (isErrorResponse(authResult)) return authResult;
 
   const { courseId } = await params;
   const body = await req.json();

@@ -1,21 +1,74 @@
-# Atlas — Professor Platform
+# Atlas — Adaptive Learning Platform
 
-An assessment and learning platform for professors and students. Professors can create courses, build assessments with varied question types, set retake/recovery policies, and view diagnostic analytics. Students take assessments and receive AI-powered diagnostics and remediation plans.
+An adaptive learning platform for professors and students. Professors create courses, build confidence-based assessments, generate personalized study plans, and receive AI-powered analytics with early intervention tools. Students take assessments, receive diagnostic mastery profiles, and progress through gamified, adaptive study missions.
 
 ## Tech Stack
 
-- **Framework**: Next.js 16 (App Router, Turbopack)
-- **Database**: PostgreSQL via Prisma
+- **Framework**: Next.js 16 (App Router, React 19, Turbopack)
+- **Language**: TypeScript (strict mode)
+- **Database**: PostgreSQL via Prisma 7 ORM
 - **Auth**: NextAuth v5 (credentials provider, JWT sessions)
-- **UI**: Tailwind CSS 4, Base UI, shadcn components
+- **UI**: Tailwind CSS 4, Base UI, shadcn components, Framer Motion
 - **State**: React Query, Zustand
+- **AI**: OpenAI (abstracted provider layer with fallback)
+- **Charts**: Recharts
+- **Validation**: Zod v4
+
+## Features
+
+### For Students
+- Confidence-based assessments (correct/incorrect + high/low confidence signals)
+- Adaptive mastery modeling per concept with diagnostic profiles
+- AI-generated personalized study plans with missions and items
+- Practice question generation powered by AI
+- AI concept explanations
+- Streak tracking and gamification (milestones, leaderboard)
+- Retake request workflow
+- Course join codes for self-enrollment
+- Personal data export (GDPR compliance)
+- Dark mode
+
+### For Professors
+- Course management with materials, chapters, topics, and concepts
+- Multi-step assessment creation wizard with question bank
+- Question import (JSON/CSV), inline editing, reordering
+- Per-student and per-concept mastery analytics
+- Confidence signal analytics (misconception detection)
+- AI-powered course summaries
+- Intervention system (individual + bulk messaging)
+- Student comparison view
+- Grade export and analytics reports (CSV)
+- Performance trend charts
+- Keyboard navigation shortcuts (G+1, G+2, etc.)
+
+### For Admins
+- Aggregate metrics dashboard
+- User management with role editing
+- Audit log viewer with pagination
+- Integration management
+- System health monitoring
+
+### Infrastructure
+- Dark mode with system preference detection
+- Mobile-responsive sidebars with hamburger menu
+- Global command palette (Cmd+K)
+- In-app notification bell
+- Breadcrumb navigation
+- Skip-to-content and ARIA landmarks
+- Security headers (CSP, HSTS, X-Frame-Options)
+- API rate limiting
+- Zod input validation
+- Structured JSON logging (production)
+- Health check endpoint (`/api/health`)
+- SEO (robots.txt, sitemap.xml, OpenGraph metadata)
 
 ## Getting Started
 
 ### Prerequisites
 
-- Node.js 18+
+- Node.js 20+
 - npm
+- PostgreSQL database (local, Supabase, or Neon)
 
 ### Setup
 
@@ -25,8 +78,12 @@ npm install
 
 # Copy environment variables
 cp .env.example .env
+# Edit .env with your database URL and secrets
 
-# Apply schema to your database (use DIRECT_URL for Supabase — see Deploy section)
+# Generate Prisma client
+npx prisma generate
+
+# Apply schema to your database
 npx prisma db push
 
 # Seed the database with demo data
@@ -38,73 +95,149 @@ npm run dev
 
 Open [http://localhost:3000](http://localhost:3000).
 
+### Docker (Local Development)
+
+```bash
+# Start PostgreSQL + app
+docker compose up
+
+# Or just PostgreSQL for local development
+docker compose up db
+```
+
+### Environment Variables
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `DATABASE_URL` | Yes | PostgreSQL connection string (pooled) |
+| `DIRECT_URL` | No | Direct PostgreSQL connection (for migrations) |
+| `NEXTAUTH_SECRET` | Yes | JWT signing secret (min 16 chars) |
+| `NEXTAUTH_URL` | No | Base URL (auto-detected on Vercel) |
+| `OPENAI_API_KEY` | No | OpenAI API key for AI features |
+| `LOG_LEVEL` | No | Minimum log level: debug, info, warn, error (default: info) |
+
+## Demo Accounts
+
+| Role | Email | Password |
+|-----------|-------------------------------|---------------|
+| Admin | admin@demo.edu | admin123 |
+| Professor | prof@demo.edu | prof123 |
+| Student | student1@demo.edu – student5@demo.edu | student123 |
+
+## Scripts
+
+| Command | Description |
+|---------------------|----------------------------------------------|
+| `npm run dev` | Start dev server with Turbopack |
+| `npm run build` | Production build |
+| `npm start` | Start production server |
+| `npm run lint` | Run ESLint |
+| `npm run db:seed` | Seed database with demo data |
+| `npm run db:migrate` | Create and apply migration (dev) |
+| `npm run db:deploy` | Apply pending migrations (production) |
+| `npm run db:status` | Show migration status |
+| `npm run db:reset` | Reset database and re-seed |
+| `npm run db:studio` | Open Prisma Studio (database browser) |
+
+## Project Structure
+
+```
+src/
+├── app/                    # Next.js App Router pages
+│   ├── (auth)/             # Login, register
+│   ├── admin/              # Admin dashboard, users, audit log
+│   ├── api/                # API route handlers
+│   ├── onboarding/         # Student onboarding flow
+│   ├── professor/          # Professor dashboard, courses, analytics
+│   └── student/            # Student dashboard, study plans, progress
+├── components/
+│   ├── features/           # Domain-specific components
+│   │   ├── analytics/      # Charts, trends, misconception alerts
+│   │   ├── assessments/    # Question cards, import, quick stats
+│   │   ├── confidence/     # Confidence input, signals
+│   │   ├── courses/        # Course actions, cards
+│   │   ├── integrations/   # Integration dialogs
+│   │   ├── interventions/  # Create, resolve, bulk intervention
+│   │   ├── mastery/        # Mastery cards, heatmap
+│   │   ├── questions/      # Question bank filters
+│   │   └── study-plan/     # Missions, streaks, practice, explain
+│   ├── layout/             # Sidebars, nav, breadcrumbs, pagination
+│   └── ui/                 # shadcn/ui base components
+├── lib/
+│   ├── ai/                 # AI provider abstraction
+│   ├── services/           # Domain services (mastery, streaks, etc.)
+│   ├── api-utils.ts        # API response helpers, auth, validation
+│   ├── db.ts               # Prisma client singleton
+│   ├── env.ts              # Environment variable validation
+│   ├── logger.ts           # Structured logging
+│   ├── rate-limit.ts       # In-memory rate limiter
+│   └── validations.ts      # Zod schemas
+├── generated/prisma/       # Generated Prisma client
+prisma/
+├── schema.prisma           # Database schema
+└── seed.ts                 # Seed script
+scripts/
+└── migrate.sh              # Database migration helper
+```
+
 ## Deploy to Vercel
 
-### 1. Database (Supabase)
+### 1. Database (Supabase/Neon)
 
-Create a project and copy the **Prisma** connection strings from **Connect → ORMs → Prisma**. You need both:
+Create a project and get the Prisma connection strings:
 
-- **Pooled** → use as `DATABASE_URL` (port `6543`, usually includes `pgbouncer=true`).
-- **Direct** → use as `DIRECT_URL` (port `5432` on the pooler host, or the URI Supabase labels for migrations).
+- **Pooled** → `DATABASE_URL` (port `6543`, includes `pgbouncer=true`)
+- **Direct** → `DIRECT_URL` (port `5432`, for migrations)
 
-Encode special characters in the password inside the URI (e.g. `*` → `%2A`). If you see TLS errors locally, add `&uselibpqcompat=true` to the query string (see `.env.example`).
+Encode special characters in the password (e.g. `*` → `%2A`).
 
-Sync schema and seed **once** against production (from your machine, with production URLs in `.env` or inline):
-
+Push schema and seed once:
 ```bash
 npx prisma db push
 npm run db:seed
 ```
 
-### 2. GitHub
+### 2. Vercel Project
 
-Push this repo to GitHub (Vercel imports from Git).
-
-### 3. Vercel project
-
-1. [vercel.com/new](https://vercel.com/new) → **Import** your repo.
-2. Framework: Next.js (auto-detected). **Build Command:** `npm run build` (default). **Install:** `npm install` (runs `postinstall` → `prisma generate`).
-3. **Environment Variables** (Production — add Preview too if you want preview deploys to work):
+1. Import from GitHub at [vercel.com/new](https://vercel.com/new)
+2. Set environment variables:
 
 | Name | Value |
 |------|--------|
-| `DATABASE_URL` | Same pooled Postgres URL as local |
-| `DIRECT_URL` | Same direct URL as local |
-| `NEXTAUTH_SECRET` | Long random string (e.g. `openssl rand -base64 32`) |
-| `NEXTAUTH_URL` | `https://YOUR-PROJECT.vercel.app` (use your real deployment URL) |
-| `AUTH_TRUST_HOST` | `true` (helps NextAuth behind Vercel) |
-| `OPENAI_API_KEY` | Optional |
+| `DATABASE_URL` | Pooled Postgres URL |
+| `DIRECT_URL` | Direct Postgres URL |
+| `NEXTAUTH_SECRET` | `openssl rand -base64 32` |
+| `NEXTAUTH_URL` | `https://YOUR-PROJECT.vercel.app` |
+| `AUTH_TRUST_HOST` | `true` |
+| `OPENAI_API_KEY` | Optional — enables AI features |
 
-4. **Deploy**. After the first deploy, confirm `NEXTAUTH_URL` matches the live URL exactly (including `https`), then **Redeploy** if you changed it.
+3. Deploy. Confirm `NEXTAUTH_URL` matches the live URL.
 
-### 4. CLI (optional)
-
-If you use the Vercel CLI (`npm i -g vercel`):
+### Docker Production
 
 ```bash
-vercel link
-vercel env pull .env.vercel.local   # optional: sync env for local prod-like runs
-vercel --prod
+docker build -t atlas .
+docker run -p 3000:3000 \
+  -e DATABASE_URL="..." \
+  -e NEXTAUTH_SECRET="..." \
+  atlas
 ```
 
-After deploy, log in with the seeded demo accounts if you ran `db:seed` against that database.
+## API Endpoints
 
-### Demo Accounts
+Key API routes:
 
-| Role      | Email                | Password      |
-|-----------|----------------------|---------------|
-| Professor | professor@atlas.edu  | password123   |
-| Student   | alex@atlas.edu       | password123   |
-| Student   | maria@atlas.edu      | password123   |
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | `/api/health` | Health check with DB connectivity |
+| POST | `/api/study-plans/generate` | Generate AI study plan |
+| POST | `/api/practice` | Generate practice questions |
+| POST | `/api/explain` | AI concept explanation |
+| GET | `/api/student/export` | GDPR data export |
+| GET | `/api/search` | Global search |
+| POST | `/api/courses/[id]/interventions/bulk` | Bulk interventions |
+| GET | `/api/courses/[id]/reports` | Analytics reports |
 
-All student accounts use `password123`.
+## License
 
-## Scripts
-
-| Command           | Description                              |
-|-------------------|------------------------------------------|
-| `npm run dev`     | Start dev server                         |
-| `npm run build`   | Production build                         |
-| `npm run db:seed` | Seed database with demo data             |
-| `npm run db:reset`| Reset database and re-seed               |
-| `npm run db:studio`| Open Prisma Studio (database browser)   |
+Private — All rights reserved.

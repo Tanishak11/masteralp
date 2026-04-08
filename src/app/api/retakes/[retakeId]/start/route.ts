@@ -1,15 +1,14 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 
+import { requireAuth, isErrorResponse } from "@/lib/api-utils";
 export async function POST(
   _req: Request,
   ctx: { params: Promise<{ retakeId: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user || session.user.role !== "STUDENT") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const authResult = await requireAuth("STUDENT");
+  if (isErrorResponse(authResult)) return authResult;
+  const { userId } = authResult;
 
   const { retakeId } = await ctx.params;
 
@@ -24,7 +23,7 @@ export async function POST(
     return NextResponse.json({ error: "Retake not found" }, { status: 404 });
   }
 
-  if (retake.sourceAttempt.studentId !== session.user.id) {
+  if (retake.sourceAttempt.studentId !== userId) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -48,7 +47,7 @@ export async function POST(
   const inProgress = await db.assessmentAttempt.findFirst({
     where: {
       assessmentId: retake.assessmentId,
-      studentId: session.user.id,
+      studentId: userId,
       attemptType: "RETAKE",
       parentAttemptId: retake.sourceAttemptId,
       status: "IN_PROGRESS",
@@ -62,7 +61,7 @@ export async function POST(
   const attempt = await db.assessmentAttempt.create({
     data: {
       assessmentId: retake.assessmentId,
-      studentId: session.user.id,
+      studentId: userId,
       attemptType: "RETAKE",
       parentAttemptId: retake.sourceAttemptId,
       status: "IN_PROGRESS",

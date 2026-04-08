@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { z } from "zod/v4";
 
+import { requireAuth, isErrorResponse } from "@/lib/api-utils";
 const bodySchema = z.object({
   action: z.enum(["APPROVED", "REJECTED"]),
 });
@@ -11,10 +11,9 @@ export async function POST(
   req: Request,
   ctx: { params: Promise<{ retakeId: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user || session.user.role !== "PROFESSOR") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const authResult = await requireAuth("PROFESSOR");
+  if (isErrorResponse(authResult)) return authResult;
+  const { userId } = authResult;
 
   const { retakeId } = await ctx.params;
 
@@ -44,7 +43,7 @@ export async function POST(
     return NextResponse.json({ error: "Retake not found" }, { status: 404 });
   }
 
-  if (retake.assessment.course.professorId !== session.user.id) {
+  if (retake.assessment.course.professorId !== userId) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
@@ -64,13 +63,13 @@ export async function POST(
       action === "APPROVED"
         ? {
             approvalStatus: "APPROVED",
-            approvedById: session.user.id,
+            approvedById: userId,
             approvedAt: now,
             releasedAt: now,
           }
         : {
             approvalStatus: "REJECTED",
-            approvedById: session.user.id,
+            approvedById: userId,
             approvedAt: now,
             releasedAt: null,
           },

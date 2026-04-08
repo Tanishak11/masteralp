@@ -1,11 +1,14 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
 import { useParams } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import {
   Dialog,
@@ -14,35 +17,83 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { Plus, Users, Loader2 } from "lucide-react";
+import { Textarea } from "@/components/ui/textarea";
+import { Plus, Users, Loader2, AlertTriangle, ArrowRight, Upload, Search, AlertCircle, RefreshCcw } from "lucide-react";
 import { toast } from "sonner";
+
+interface MasteryInfo {
+  conceptCount: number;
+  mastered: number;
+  misconceptions: number;
+  unstable: number;
+  avgScore: number | null;
+}
 
 interface Enrollment {
   id: string;
   student: { id: string; name: string; email: string };
   enrolledAt: string;
+  mastery?: MasteryInfo;
+  attemptAvg?: number | null;
 }
 
 export default function CourseStudentsPage() {
   const { courseId } = useParams<{ courseId: string }>();
-  const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [showAdd, setShowAdd] = useState(false);
+  const [showBulk, setShowBulk] = useState(false);
   const [email, setEmail] = useState("");
   const [adding, setAdding] = useState(false);
+  const [bulkEmails, setBulkEmails] = useState("");
+  const [bulkAdding, setBulkAdding] = useState(false);
+  const [searchQuery, setSearchQuery] = useState("");
 
-  const fetchStudents = useCallback(async () => {
-    const res = await fetch(`/api/courses/${courseId}/students`);
-    if (res.ok) {
-      const data = await res.json();
-      setEnrollments(data.enrollments);
-    }
-    setLoading(false);
-  }, [courseId]);
+  const { data: enrollments = [], isLoading: loading, isError, refetch } = useQuery<Enrollment[]>({
+    queryKey: ["course-students", courseId],
+    queryFn: async () => {
+      const [enrollRes, masteryRes] = await Promise.all([
+        fetch(`/api/courses/${courseId}/students`),
+        fetch(`/api/courses/${courseId}/mastery`),
+      ]);
 
-  useEffect(() => {
-    fetchStudents();
-  }, [fetchStudents]);
+      const mastery: Record<string, MasteryInfo> = {};
+      if (masteryRes.ok) {
+        const masteryData = await masteryRes.json();
+        if (masteryData.students) {
+          for (const s of masteryData.students) {
+            const concepts = s.concepts ?? [];
+            mastery[s.studentId] = {
+              conceptCount: concepts.length,
+              mastered: concepts.filter((c: { level: string }) =>
+                c.level === "MASTERED"
+              ).length,
+              misconceptions: concepts.filter((c: { hasMisconceptions: boolean }) =>
+                c.hasMisconceptions
+              ).length,
+              unstable: concepts.filter((c: { isUnstable: boolean; hasMisconceptions: boolean }) =>
+                c.isUnstable && !c.hasMisconceptions
+              ).length,
+              avgScore: concepts.length > 0
+                ? Math.round(
+                    concepts.reduce((s: number, c: { score: number }) => s + c.score, 0) /
+                      concepts.length
+                  )
+                : null,
+            };
+          }
+        }
+      }
+
+      if (!enrollRes.ok) {
+        throw new Error("Failed to load students");
+      }
+      const data = await enrollRes.json();
+      return (data.enrollments ?? []).map((e: Enrollment) => ({
+        ...e,
+        mastery: mastery[e.student.id],
+      }));
+    },
+  });
 
   async function handleEnroll(e: React.FormEvent) {
     e.preventDefault();
@@ -58,7 +109,7 @@ export default function CourseStudentsPage() {
       toast.success("Student enrolled");
       setEmail("");
       setShowAdd(false);
-      fetchStudents();
+      queryClient.invalidateQueries({ queryKey: ["course-students", courseId] });
     } else {
       const data = await res.json();
       toast.error(data.error || "Failed to enroll student");
@@ -66,10 +117,73 @@ export default function CourseStudentsPage() {
     setAdding(false);
   }
 
+  async function handleBulkEnroll(e: React.FormEvent) {
+    e.preventDefault();
+    setBulkAdding(true);
+
+    const emails = bulkEmails
+      .split(/[\n,;]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+
+    if (emails.length === 0) {
+      toast.error("Enter at least one email");
+      setBulkAdding(false);
+      return;
+    }
+
+    const res = await fetch(`/api/courses/${courseId}/students/bulk`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ emails }),
+    });
+
+    if (res.ok) {
+      const result = await res.json();
+      toast.success(
+        `${result.enrolled} enrolled, ${result.alreadyEnrolled} already enrolled${
+          result.notFound.length > 0 ? `, ${result.notFound.length} not found` : ""
+        }`
+      );
+      setBulkEmails("");
+      setShowBulk(false);
+      queryClient.invalidateQueries({ queryKey: ["course-students", courseId] });
+    } else {
+      toast.error("Bulk enrollment failed");
+    }
+    setBulkAdding(false);
+  }
+
+  const filtered = searchQuery
+    ? enrollments.filter(
+        (e) =>
+          e.student.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          e.student.email.toLowerCase().includes(searchQuery.toLowerCase())
+      )
+    : enrollments;
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
+
+  if (isError) {
+    return (
+      <div className="flex flex-col items-center justify-center py-20 text-center space-y-4">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-destructive/10">
+          <AlertCircle className="h-6 w-6 text-destructive" />
+        </div>
+        <div>
+          <h3 className="font-medium mb-1">Failed to load students</h3>
+          <p className="text-sm text-muted-foreground">Something went wrong. Please try again.</p>
+        </div>
+        <Button variant="outline" onClick={() => refetch()}>
+          <RefreshCcw className="mr-2 h-4 w-4" />
+          Retry
+        </Button>
       </div>
     );
   }
@@ -83,16 +197,34 @@ export default function CourseStudentsPage() {
             {enrollments.length} enrolled
           </p>
         </div>
-        <Button onClick={() => setShowAdd(true)}>
-          <Plus className="mr-2 h-4 w-4" />
-          Enroll Student
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => setShowBulk(true)}>
+            <Upload className="mr-2 h-4 w-4" />
+            Bulk import
+          </Button>
+          <Button onClick={() => setShowAdd(true)}>
+            <Plus className="mr-2 h-4 w-4" />
+            Enroll student
+          </Button>
+        </div>
       </div>
 
-      {enrollments.length === 0 ? (
+      {enrollments.length > 5 && (
+        <div className="relative mb-4">
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            placeholder="Search by name or email..."
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            className="pl-9 h-10"
+          />
+        </div>
+      )}
+
+      {filtered.length === 0 && enrollments.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center py-16">
-            <div className="h-12 w-12 rounded-xl bg-zinc-100 flex items-center justify-center mb-4">
+            <div className="h-12 w-12 rounded-xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center mb-4">
               <Users className="h-6 w-6 text-zinc-400" />
             </div>
             <h3 className="font-medium mb-1">No students enrolled</h3>
@@ -106,33 +238,82 @@ export default function CourseStudentsPage() {
           </CardContent>
         </Card>
       ) : (
-        <Card>
-          <CardContent className="divide-y pt-2">
-            {enrollments.map((e) => (
-              <div key={e.id} className="flex items-center gap-3 py-3">
-                <Avatar className="h-9 w-9">
-                  <AvatarFallback className="text-xs">
-                    {e.student.name
-                      .split(" ")
-                      .map((n) => n[0])
-                      .join("")
-                      .toUpperCase()
-                      .slice(0, 2)}
-                  </AvatarFallback>
-                </Avatar>
-                <div className="flex-1">
-                  <p className="text-sm font-medium">{e.student.name}</p>
-                  <p className="text-xs text-muted-foreground">
-                    {e.student.email}
-                  </p>
-                </div>
-                <p className="text-xs text-muted-foreground">
-                  Enrolled {new Date(e.enrolledAt).toLocaleDateString()}
-                </p>
-              </div>
-            ))}
-          </CardContent>
-        </Card>
+        <div className="space-y-2">
+          {filtered.length === 0 && searchQuery && (
+            <p className="text-sm text-muted-foreground text-center py-8">
+              No students match &quot;{searchQuery}&quot;
+            </p>
+          )}
+          {filtered.map((e) => {
+            const m = e.mastery;
+            return (
+              <Link
+                key={e.id}
+                href={`/professor/courses/${courseId}/students/${e.student.id}`}
+                className="block"
+              >
+                <Card className="transition-colors hover:bg-muted/20">
+                  <CardContent className="py-3">
+                    <div className="flex items-center gap-3">
+                      <Avatar className="h-9 w-9">
+                        <AvatarFallback className="text-xs">
+                          {e.student.name
+                            .split(" ")
+                            .map((n) => n[0])
+                            .join("")
+                            .toUpperCase()
+                            .slice(0, 2)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-medium">{e.student.name}</p>
+                          {m?.misconceptions ? (
+                            <Badge variant="destructive" className="text-xs">
+                              <AlertTriangle className="mr-1 h-3 w-3" />
+                              {m.misconceptions} misconception{m.misconceptions !== 1 ? "s" : ""}
+                            </Badge>
+                          ) : null}
+                          {m?.unstable ? (
+                            <Badge variant="secondary" className="text-xs">
+                              {m.unstable} unstable
+                            </Badge>
+                          ) : null}
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {e.student.email}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3 shrink-0">
+                        {m?.avgScore != null && (
+                          <div className="text-right">
+                            <p className="text-sm font-semibold tabular-nums">
+                              {m.avgScore}%
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              mastery
+                            </p>
+                          </div>
+                        )}
+                        {m?.conceptCount ? (
+                          <div className="text-right">
+                            <p className="text-sm font-semibold tabular-nums">
+                              {m.mastered}/{m.conceptCount}
+                            </p>
+                            <p className="text-xs text-muted-foreground">
+                              mastered
+                            </p>
+                          </div>
+                        ) : null}
+                        <ArrowRight className="h-4 w-4 text-muted-foreground" />
+                      </div>
+                    </div>
+                  </CardContent>
+                </Card>
+              </Link>
+            );
+          })}
+        </div>
       )}
 
       <Dialog open={showAdd} onOpenChange={setShowAdd}>
@@ -163,6 +344,40 @@ export default function CourseStudentsPage() {
               <Button type="submit" disabled={adding}>
                 {adding ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                 Enroll
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showBulk} onOpenChange={setShowBulk}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Bulk enroll students</DialogTitle>
+            <DialogDescription>
+              Paste student emails separated by commas, semicolons, or newlines.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleBulkEnroll} className="space-y-4">
+            <div className="space-y-2">
+              <Label>Student emails</Label>
+              <Textarea
+                value={bulkEmails}
+                onChange={(e) => setBulkEmails(e.target.value)}
+                placeholder={"student1@university.edu\nstudent2@university.edu\nstudent3@university.edu"}
+                rows={6}
+              />
+              <p className="text-xs text-muted-foreground">
+                Students must already have registered accounts.
+              </p>
+            </div>
+            <div className="flex justify-end gap-3">
+              <Button variant="ghost" type="button" onClick={() => setShowBulk(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={bulkAdding}>
+                {bulkAdding ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                Enroll all
               </Button>
             </div>
           </form>

@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { redirect, notFound } from "next/navigation";
 import { CourseSubNav } from "@/components/features/courses/course-sub-nav";
+import { Breadcrumbs } from "@/components/layout/breadcrumbs";
 
 export default async function CourseLayout({
   children,
@@ -25,13 +26,12 @@ export default async function CourseLayout({
   return (
     <div>
       <div className="mb-6">
-        <div className="flex items-center gap-2 text-sm text-muted-foreground mb-1">
-          <a href="/professor/courses" className="hover:text-foreground transition-colors">
-            Courses
-          </a>
-          <span>/</span>
-          <span className="text-foreground">{course.code}</span>
-        </div>
+        <Breadcrumbs
+          items={[
+            { label: "Courses", href: "/professor/courses" },
+            { label: course.code },
+          ]}
+        />
         <h1 className="text-2xl font-semibold tracking-tight">{course.title}</h1>
         <p className="text-muted-foreground text-sm mt-0.5">{course.term}</p>
       </div>

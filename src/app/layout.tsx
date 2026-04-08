@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import { Inter } from "next/font/google";
 import "./globals.css";
 import { Providers } from "@/components/providers";
+import { SkipToContent } from "@/components/layout/skip-to-content";
+import { SRAnnouncerProvider } from "@/components/layout/sr-announcer";
+import { ServiceWorkerRegister } from "@/components/pwa/sw-register";
 
 const inter = Inter({
   variable: "--font-sans",
@@ -9,9 +12,21 @@ const inter = Inter({
 });
 
 export const metadata: Metadata = {
-  title: "Atlas | Assessment Recovery & Learning Analytics",
+  title: {
+    default: "Atlas | Assessment Recovery & Learning Analytics",
+    template: "%s | Atlas",
+  },
   description:
     "AI-powered assessment recovery and mastery learning platform for higher education",
+  metadataBase: new URL(
+    process.env.NEXTAUTH_URL || "http://localhost:3000"
+  ),
+  openGraph: {
+    title: "Atlas — Adaptive Learning Platform",
+    description:
+      "Diagnose learning gaps, deliver personalized remediation, and enable score recovery.",
+    type: "website",
+  },
 };
 
 export default function RootLayout({
@@ -20,9 +35,23 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} h-full antialiased`}>
+    <html lang="en" className={`${inter.variable} h-full antialiased`} suppressHydrationWarning>
+      <head>
+        <meta name="application-name" content="Atlas" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
+        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+        <meta name="apple-mobile-web-app-title" content="Atlas" />
+        <meta name="mobile-web-app-capable" content="yes" />
+        <meta name="theme-color" content="#09090b" />
+        <link rel="apple-touch-icon" href="/icon-192.png" />
+      </head>
       <body className="min-h-full font-sans bg-background text-foreground">
-        <Providers>{children}</Providers>
+        <SkipToContent />
+        <Providers>
+          {children}
+          <SRAnnouncerProvider />
+        </Providers>
+        <ServiceWorkerRegister />
       </body>
     </html>
   );

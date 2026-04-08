@@ -93,10 +93,165 @@ enum MaterialType {
 }
 
 enum ConfidenceLevel {
+  VERY_LOW
   LOW
   MEDIUM
   HIGH
   VERY_HIGH
+}
+
+enum StreakType {
+  DAILY_STUDY
+  WEAK_TOPIC_IMPROVEMENT
+  CALIBRATION
+  PRACTICE_COMPLETION
+  RETAKE_PREP
+}
+
+enum BadgeCategory {
+  CALIBRATION
+  RECOVERY
+  CONSISTENCY
+  MASTERY
+  RETAKE
+  MATERIAL
+}
+
+enum MicroLessonType {
+  CONCEPT_BREAKDOWN
+  MISTAKE_CORRECTION
+  FORMULA_BOOST
+  ANALOGY_EXPLANATION
+  TEST_REVIEW
+  FAST_REVIEW
+  WRONG_ANSWER_FIX
+}
+
+enum TopicMasteryState {
+  NOT_STARTED
+  LEARNING
+  UNSTABLE
+  STRONG
+  MASTERED
+}
+
+enum MasteryLevel {
+  NOT_STARTED
+  MISCONCEPTION
+  BEGINNING
+  DEVELOPING
+  PROFICIENT
+  MASTERED
+}
+
+enum StudyPlanStatus {
+  ACTIVE
+  PAUSED
+  COMPLETED
+  ARCHIVED
+}
+
+enum MissionType {
+  MISCONCEPTION_CORRECTION
+  PRACTICE_DRILL
+  GAP_FILL
+  REVIEW
+  REASSESSMENT
+  TEACHER_ASSIGNED
+}
+
+enum MissionStatus {
+  PENDING
+  IN_PROGRESS
+  COMPLETED
+  SKIPPED
+}
+
+enum MissionItemType {
+  READ_EXPLANATION
+  ANSWER_QUESTION
+  REVIEW_MATERIAL
+  CONFIDENCE_CHECK
+  REFLECTION
+  CUSTOM
+}
+
+enum LearningEventType {
+  ASSESSMENT_STARTED
+  ASSESSMENT_SUBMITTED
+  RESPONSE_ANSWERED
+  CONFIDENCE_SUBMITTED
+  MASTERY_UPDATED
+  STUDY_PLAN_GENERATED
+  MISSION_COMPLETED
+  MISSION_ITEM_COMPLETED
+  STREAK_EXTENDED
+  STREAK_BROKEN
+  REMEDIATION_STARTED
+  REMEDIATION_COMPLETED
+  RETAKE_REQUESTED
+  RETAKE_COMPLETED
+  INTERVENTION_CREATED
+  INTERVENTION_ACKNOWLEDGED
+  INTERVENTION_RESOLVED
+  ONBOARDING_COMPLETED
+  INTEGRATION_CONNECTED
+  INTEGRATION_SYNCED
+  XP_EARNED
+  BADGE_UNLOCKED
+  QUEST_COMPLETED
+  BOSS_ROUND_COMPLETED
+  MICRO_LESSON_COMPLETED
+  PRACTICE_SCORED
+  CALIBRATION_UPDATED
+  READINESS_UPDATED
+}
+
+enum InterventionType {
+  REVIEW_TOPIC
+  PRACTICE_CONCEPT
+  OFFICE_HOURS
+  GENERAL_MESSAGE
+  NOTE
+  MEETING_REQUEST
+  CUSTOM_MISSION
+  RESOURCE_SHARE
+  ALERT_ACKNOWLEDGMENT
+}
+
+enum InterventionStatus {
+  ACTIVE
+  ACKNOWLEDGED
+  RESOLVED
+  DISMISSED
+}
+
+enum IntegrationType {
+  LMS_CANVAS
+  LMS_BLACKBOARD
+  LMS_MOODLE
+  SIS_ROSTER
+  QUESTION_BANK
+  CONTENT_PROVIDER
+  SSO_SAML
+  SSO_OIDC
+  ANALYTICS_EXPORT
+  MCP_SERVER
+  CUSTOM_API
+}
+
+enum IntegrationConnectionStatus {
+  PENDING
+  CONNECTED
+  ERROR
+  DISABLED
+}
+
+enum SyncJobStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  FAILED
 }
 
 // ─── UNIVERSITY ──────────────────────────────────────────────────────────────
@@ -109,8 +264,11 @@ model University {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  users   User[]
-  courses Course[]
+  users        User[]
+  courses      Course[]
+  integrations Integration[]
+  settings     Json?
+  ssoEnabled   Boolean       @default(false)
 
   @@map("universities")
 }
@@ -125,6 +283,8 @@ model User {
   role           UserRole
   universityId   String?
   avatarUrl      String?
+  onboardedAt    DateTime?
+  preferences    Json?
   createdAt      DateTime   @default(now())
   updatedAt      DateTime   @updatedAt
 
@@ -137,6 +297,29 @@ model User {
   remediations   RemediationPlan[]
   approvedRetakes RetakeVersion[]  @relation("RetakeApprover")
   gradeRecoveries GradeRecoveryRecord[]
+
+  conceptMastery       ConceptMastery[]
+  topicMastery         TopicMastery[]
+  studyPlans           StudyPlan[]
+  streaks              StudentStreak[]
+  teacherInterventions Intervention[]   @relation("InterventionTeacher")
+  studentInterventions Intervention[]   @relation("InterventionStudent")
+
+  materials            Material[]
+  materialFolders      MaterialFolder[]
+  generatedContents    GeneratedContent[]
+
+  xpEvents             XpEvent[]
+  xpTotals             StudentXp[]
+  badges               StudentBadge[]
+  practiceResponses    PracticeResponse[]
+  calibrationScores    CalibrationScore[]
+  topicReadiness       TopicReadiness[]
+  overallReadiness     OverallReadiness[]
+  gamificationStreaks  GamificationStreak[]
+  bossRoundAttempts    BossRoundAttempt[]
+  microLessonViews     MicroLessonView[]
+  questProgress        QuestProgress[]
 
   @@index([universityId])
   @@index([role])
@@ -153,6 +336,7 @@ model Course {
   code         String
   term         String
   description  String?
+  joinCode     String?  @unique
   isActive     Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
@@ -168,6 +352,13 @@ model Course {
   assessments        Assessment[]
   questionBanks      QuestionBank[]
   materials          CourseMaterial[]
+
+  studyPlans      StudyPlan[]
+  conceptMastery  ConceptMastery[]
+  topicMastery    TopicMastery[]
+  streaks         StudentStreak[]
+  interventions   Intervention[]
+  reports         Report[]
 
   @@unique([code, term, universityId])
   @@index([professorId])
@@ -185,6 +376,7 @@ model Enrollment {
   student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@unique([courseId, studentId])
+  @@index([studentId])
   @@map("enrollments")
 }
 
@@ -198,6 +390,7 @@ model Topic {
 
   course    Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
   questions QuestionTopic[]
+  mastery   TopicMastery[]
 
   @@unique([courseId, name])
   @@map("topics")
@@ -211,6 +404,7 @@ model Concept {
 
   course    Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
   questions QuestionConcept[]
+  mastery   ConceptMastery[]
 
   @@unique([courseId, name])
   @@map("concepts")
@@ -260,15 +454,45 @@ model Assessment {
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
 
-  course   Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  policy   AssessmentPolicy?
-  questions Question[]
-  attempts  AssessmentAttempt[]
-  retakes   RetakeVersion[]
+  course       Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  policy       AssessmentPolicy?
+  questions    Question[]
+  attempts     AssessmentAttempt[]
+  retakes      RetakeVersion[]
+  generationConfig AssessmentGenerationConfig?
 
   @@index([courseId])
+  @@index([courseId, status])
   @@index([status])
   @@map("assessments")
+}
+
+enum GenerationStatus {
+  PENDING
+  GENERATING
+  COMPLETED
+  FAILED
+}
+
+model AssessmentGenerationConfig {
+  id               String           @id @default(cuid())
+  assessmentId     String           @unique
+  materialIds      Json
+  professorGuidance Json
+  policyRules      Json
+  generationStatus GenerationStatus @default(PENDING)
+  generationResult Json?
+  sourceAttribution Json?
+  coverageAnalysis Json?
+  generationPrompt String?          @db.Text
+  errorMessage     String?
+  generatedAt      DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+
+  @@map("assessment_generation_configs")
 }
 
 model AssessmentPolicy {
@@ -427,7 +651,9 @@ model AssessmentAttempt {
 
   @@index([assessmentId])
   @@index([studentId])
+  @@index([studentId, assessmentId])
   @@index([status])
+  @@index([startedAt])
   @@map("assessment_attempts")
 }
 
@@ -451,6 +677,7 @@ model AttemptResponse {
   question Question          @relation(fields: [questionId], references: [id])
 
   @@unique([attemptId, questionId])
+  @@index([questionId])
   @@map("attempt_responses")
 }
 
@@ -540,7 +767,7 @@ model GradeRecoveryRecord {
   @@map("grade_recovery_records")
 }
 
-// ─── COURSE MATERIALS ────────────────────────────────────────────────────────
+// ─── COURSE MATERIALS (legacy) ───────────────────────────────────────────────
 
 model CourseMaterial {
   id           String       @id @default(cuid())
@@ -559,4 +786,813 @@ model CourseMaterial {
 
   @@index([courseId])
   @@map("course_materials")
+}
+
+// ─── MATERIALS SYSTEM ───────────────────────────────────────────────────────
+
+enum MaterialProcessingStatus {
+  PENDING
+  PROCESSING
+  READY
+  FAILED
+}
+
+enum MaterialAnalysisStatus {
+  PENDING
+  ANALYZING
+  COMPLETED
+  FAILED
+}
+
+enum ContentDifficulty {
+  INTRODUCTORY
+  INTERMEDIATE
+  ADVANCED
+  MIXED
+}
+
+enum RecommendedUse {
+  LECTURE_COMPANION
+  PRE_EXAM_REVIEW
+  REMEDIATION
+  DEEP_DIVE
+  QUICK_REFERENCE
+  PRACTICE
+  FOUNDATIONAL
+  SUPPLEMENTARY
+}
+
+model MaterialFolder {
+  id        String   @id @default(cuid())
+  userId    String
+  courseId  String?
+  name      String
+  color     String?
+  parentId  String?
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent    MaterialFolder?  @relation("FolderTree", fields: [parentId], references: [id])
+  children  MaterialFolder[] @relation("FolderTree")
+  materials Material[]
+
+  @@unique([userId, name, parentId])
+  @@index([userId])
+  @@index([courseId])
+  @@map("material_folders")
+}
+
+model Material {
+  id                String                   @id @default(cuid())
+  userId            String
+  folderId          String?
+  courseId          String?
+  title             String
+  description       String?
+  materialType      MaterialType             @default(OTHER)
+  originalFileName  String
+  mimeType          String
+  fileSize          Int
+  storagePath       String
+  extractedText     String?
+  summary           String?
+  topicsCovered     Json?
+  processingStatus  MaterialProcessingStatus @default(PENDING)
+  parsingMetadata   Json?
+  pageCount         Int?
+  wordCount         Int?
+  tags              Json?
+  createdAt         DateTime                 @default(now())
+  updatedAt         DateTime                 @updatedAt
+
+  analysisStatus    MaterialAnalysisStatus  @default(PENDING)
+  analysisVersion   Int                     @default(0)
+
+  difficulty          ContentDifficulty?
+  estimatedStudyMins  Int?
+  qualityScore        Float?
+  recommendedUses     Json?
+  learningObjectives  Json?
+  prerequisiteTopics  Json?
+  assessmentRelevance Json?
+  moduleOrUnit        String?
+  chapterRef          String?
+
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  folder         MaterialFolder?   @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  chunks         MaterialChunk[]
+  processingJobs MaterialProcessingJob[]
+  generatedContents GeneratedContentSource[]
+  insight        MaterialInsight?
+  materialTopics MaterialTopicEntry[]
+  materialConcepts MaterialConceptEntry[]
+  relatedFrom    MaterialRelationship[] @relation("MaterialRelFrom")
+  relatedTo      MaterialRelationship[] @relation("MaterialRelTo")
+
+  @@index([userId])
+  @@index([userId, processingStatus])
+  @@index([folderId])
+  @@index([courseId])
+  @@index([difficulty])
+  @@index([materialType])
+  @@index([moduleOrUnit])
+  @@map("materials")
+}
+
+model MaterialChunk {
+  id            String  @id @default(cuid())
+  materialId    String
+  chunkIndex    Int
+  text          String
+  tokenCount    Int     @default(0)
+  pageNumber    Int?
+  sectionTitle  String?
+  headingPath   String?
+  semanticLabel String?
+  createdAt     DateTime @default(now())
+
+  material Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+
+  @@unique([materialId, chunkIndex])
+  @@index([materialId])
+  @@map("material_chunks")
+}
+
+model MaterialProcessingJob {
+  id              String                   @id @default(cuid())
+  materialId      String
+  status          MaterialProcessingStatus @default(PENDING)
+  parserUsed      String?
+  chunksCreated   Int?
+  totalTokens     Int?
+  extractionTime  Int?
+  errorMessage    String?
+  startedAt       DateTime?
+  completedAt     DateTime?
+  createdAt       DateTime                 @default(now())
+
+  material Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+
+  @@index([materialId])
+  @@map("material_processing_jobs")
+}
+
+model MaterialRelationship {
+  id             String @id @default(cuid())
+  fromMaterialId String
+  toMaterialId   String
+  relationType   String
+  strength       Float  @default(0.5)
+  reason         String?
+  createdAt      DateTime @default(now())
+
+  fromMaterial Material @relation("MaterialRelFrom", fields: [fromMaterialId], references: [id], onDelete: Cascade)
+  toMaterial   Material @relation("MaterialRelTo", fields: [toMaterialId], references: [id], onDelete: Cascade)
+
+  @@unique([fromMaterialId, toMaterialId, relationType])
+  @@index([fromMaterialId])
+  @@index([toMaterialId])
+  @@map("material_relationships")
+}
+
+model GeneratedContent {
+  id               String   @id @default(cuid())
+  userId           String
+  type             String
+  title            String
+  content          Json
+  coverageLevel    String?
+  confidenceLevel  String?
+  completenessNotes String?
+  generationNotes  String?
+  topicBreakdown   Json?
+  createdAt        DateTime @default(now())
+
+  user    User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  sources GeneratedContentSource[]
+
+  @@index([userId])
+  @@index([userId, type])
+  @@map("generated_contents")
+}
+
+model GeneratedContentSource {
+  id                 String @id @default(cuid())
+  generatedContentId String
+  materialId         String
+  chunksUsed         Json?
+  relevanceScore     Float?
+
+  generatedContent GeneratedContent @relation(fields: [generatedContentId], references: [id], onDelete: Cascade)
+  material         Material         @relation(fields: [materialId], references: [id], onDelete: Cascade)
+
+  @@unique([generatedContentId, materialId])
+  @@map("generated_content_sources")
+}
+
+// ─── MATERIAL INTELLIGENCE ──────────────────────────────────────────────────
+
+model MaterialInsight {
+  id                   String  @id @default(cuid())
+  materialId           String  @unique
+  shortSummary         String
+  detailedSummary      String
+  keyTakeaways         Json
+  topicsJson           Json
+  conceptsJson         Json
+  factsAndFormulas     Json?
+  likelyTestablePoints Json
+  studyPriority        String?
+  difficultyLevel      String
+  confidenceScore      Float
+  completenessScore    Float
+  completenessWarnings Json?
+  contentCategory      String?
+  contentTags          Json?
+
+  learningObjectives   Json?
+  recommendedUses      Json?
+  prerequisiteTopics   Json?
+  assessmentRelevance  Json?
+  estimatedStudyMins   Int?
+  moduleDetected       String?
+  chapterDetected      String?
+  keyQuestions          Json?
+
+  modelUsed            String
+  version              Int     @default(1)
+  generatedAt          DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  material Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+
+  @@map("material_insights")
+}
+
+model MaterialTopicEntry {
+  id            String  @id @default(cuid())
+  materialId    String
+  courseTopicId  String?
+  name          String
+  description   String?
+  parentTopic   String?
+  importance    String  @default("MEDIUM")
+  isInferred    Boolean @default(false)
+  sourceChunks  Json?
+  sortOrder     Int     @default(0)
+
+  material Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+
+  @@unique([materialId, name])
+  @@index([materialId])
+  @@index([courseTopicId])
+  @@index([name])
+  @@map("material_topic_entries")
+}
+
+model MaterialConceptEntry {
+  id             String  @id @default(cuid())
+  materialId     String
+  courseConceptId String?
+  name           String
+  definition     String?
+  category       String?
+  relatedTopics  Json?
+  isInferred     Boolean @default(false)
+  sourceChunks   Json?
+
+  material Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+
+  @@unique([materialId, name])
+  @@index([materialId])
+  @@index([courseConceptId])
+  @@index([name])
+  @@map("material_concept_entries")
+}
+
+// ─── MASTERY STATE ──────────────────────────────────────────────────────────
+
+model ConceptMastery {
+  id                String       @id @default(cuid())
+  studentId         String
+  conceptId         String
+  courseId           String
+  score             Float        @default(0)
+  level             MasteryLevel @default(NOT_STARTED)
+  hasMisconceptions Boolean      @default(false)
+  isUnstable        Boolean      @default(false)
+  responseCount     Int          @default(0)
+  lastAssessedAt    DateTime?
+  history           Json?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  student User    @relation(fields: [studentId], references: [id])
+  concept Concept @relation(fields: [conceptId], references: [id])
+  course  Course  @relation(fields: [courseId], references: [id])
+
+  @@unique([studentId, conceptId])
+  @@index([studentId, courseId])
+  @@index([courseId, level])
+  @@map("concept_mastery")
+}
+
+model TopicMastery {
+  id                String       @id @default(cuid())
+  studentId         String
+  topicId           String
+  courseId           String
+  score             Float        @default(0)
+  level             MasteryLevel @default(NOT_STARTED)
+  hasMisconceptions Boolean      @default(false)
+  isUnstable        Boolean      @default(false)
+  responseCount     Int          @default(0)
+  lastAssessedAt    DateTime?
+  history           Json?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  student User   @relation(fields: [studentId], references: [id])
+  topic   Topic  @relation(fields: [topicId], references: [id])
+  course  Course @relation(fields: [courseId], references: [id])
+
+  @@unique([studentId, topicId])
+  @@index([studentId, courseId])
+  @@index([courseId, level])
+  @@map("topic_mastery")
+}
+
+// ─── STUDY PLAN ─────────────────────────────────────────────────────────────
+
+model StudyPlan {
+  id                String          @id @default(cuid())
+  studentId         String
+  courseId           String
+  status            StudyPlanStatus @default(ACTIVE)
+  progressState     String?
+  overview          String?
+  materialContext   Json?
+  assessmentContext Json?
+  readinessScore    Float?
+  readinessLevel    String?
+  version           Int             @default(1)
+  generatedAt       DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  student  User           @relation(fields: [studentId], references: [id])
+  course   Course         @relation(fields: [courseId], references: [id])
+  missions StudyMission[]
+
+  @@unique([studentId, courseId])
+  @@map("study_plans")
+}
+
+model StudyMission {
+  id               String        @id @default(cuid())
+  planId           String
+  conceptId        String?
+  topicId          String?
+  type             MissionType
+  title            String
+  description      String?
+  explanation      String?
+  sourceAttribution Json?
+  difficulty       String?
+  estimatedMinutes Int?
+  priority         Int           @default(0)
+  rationale        String?
+  practiceQuestions Json?
+  readinessStatus  String?
+  masteryScore     Float?
+  targetDate       DateTime?
+  sortOrder        Int           @default(0)
+  status           MissionStatus @default(PENDING)
+  assignedBy       String?
+  completedAt      DateTime?
+  createdAt        DateTime      @default(now())
+
+  plan  StudyPlan        @relation(fields: [planId], references: [id], onDelete: Cascade)
+  items StudyMissionItem[]
+
+  @@index([planId, targetDate])
+  @@index([planId, status])
+  @@map("study_missions")
+}
+
+model StudyMissionItem {
+  id          String          @id @default(cuid())
+  missionId   String
+  type        MissionItemType
+  title       String
+  content     Json?
+  materialId  String?
+  questionId  String?
+  isCompleted Boolean         @default(false)
+  completedAt DateTime?
+  sortOrder   Int             @default(0)
+
+  mission StudyMission @relation(fields: [missionId], references: [id], onDelete: Cascade)
+
+  @@index([missionId])
+  @@map("study_mission_items")
+}
+
+// ─── STREAKS ────────────────────────────────────────────────────────────────
+
+model StudentStreak {
+  id                      String    @id @default(cuid())
+  studentId               String
+  courseId                 String
+  currentStreak           Int       @default(0)
+  longestStreak           Int       @default(0)
+  lastActivityDate        DateTime?
+  totalMissionsCompleted  Int       @default(0)
+  weeklyMissionsCompleted Int       @default(0)
+  weekStartDate           DateTime?
+  updatedAt               DateTime  @updatedAt
+
+  student User   @relation(fields: [studentId], references: [id])
+  course  Course @relation(fields: [courseId], references: [id])
+
+  @@unique([studentId, courseId])
+  @@map("student_streaks")
+}
+
+// ─── TEACHER INTERVENTIONS ──────────────────────────────────────────────────
+
+model Intervention {
+  id          String             @id @default(cuid())
+  teacherId   String
+  studentId   String
+  courseId     String
+  type        InterventionType
+  title       String
+  message     String?
+  status      InterventionStatus @default(ACTIVE)
+  conceptId   String?
+  topicId     String?
+  createdAt   DateTime           @default(now())
+  resolvedAt  DateTime?
+
+  teacher User   @relation("InterventionTeacher", fields: [teacherId], references: [id])
+  student User   @relation("InterventionStudent", fields: [studentId], references: [id])
+  course  Course @relation(fields: [courseId], references: [id])
+
+  @@index([studentId, courseId])
+  @@index([studentId, status])
+  @@index([teacherId])
+  @@index([courseId])
+  @@map("interventions")
+}
+
+// ─── EVENTS / ANALYTICS ────────────────────────────────────────────────────
+
+model LearningEvent {
+  id             String            @id @default(cuid())
+  type           LearningEventType
+  userId         String
+  organizationId String?
+  courseId        String?
+  assessmentId   String?
+  conceptId      String?
+  topicId        String?
+  payload        Json?
+  createdAt      DateTime          @default(now())
+
+  @@index([userId, type])
+  @@index([courseId, type])
+  @@index([createdAt])
+  @@map("learning_events")
+}
+
+// ─── INTEGRATIONS ───────────────────────────────────────────────────────────
+
+model Integration {
+  id         String                     @id @default(cuid())
+  orgId      String
+  type       IntegrationType
+  name       String
+  config     Json
+  status     IntegrationConnectionStatus @default(PENDING)
+  lastSyncAt DateTime?
+  createdAt  DateTime                    @default(now())
+  updatedAt  DateTime                    @updatedAt
+
+  organization University @relation(fields: [orgId], references: [id])
+  syncJobs     SyncJob[]
+
+  @@unique([orgId, type])
+  @@map("integrations")
+}
+
+model SyncJob {
+  id            String        @id @default(cuid())
+  integrationId String
+  type          String
+  status        SyncJobStatus @default(PENDING)
+  result        Json?
+  startedAt     DateTime?
+  completedAt   DateTime?
+  error         String?
+  createdAt     DateTime      @default(now())
+
+  integration Integration @relation(fields: [integrationId], references: [id])
+
+  @@index([integrationId])
+  @@map("sync_jobs")
+}
+
+// ─── REPORTS ────────────────────────────────────────────────────────────────
+
+model Report {
+  id          String   @id @default(cuid())
+  courseId     String
+  generatedBy String
+  type        String
+  data        Json
+  createdAt   DateTime @default(now())
+
+  course Course @relation(fields: [courseId], references: [id])
+
+  @@index([courseId])
+  @@map("reports")
+}
+
+// ─── GAMIFICATION: XP SYSTEM ────────────────────────────────────────────────
+
+model XpEvent {
+  id          String   @id @default(cuid())
+  studentId   String
+  courseId     String?
+  amount      Int
+  reason      String
+  sourceType  String?
+  sourceId    String?
+  metadata    Json?
+  createdAt   DateTime @default(now())
+
+  student User @relation(fields: [studentId], references: [id])
+
+  @@index([studentId, createdAt])
+  @@index([studentId, courseId])
+  @@map("xp_events")
+}
+
+model StudentXp {
+  id          String @id @default(cuid())
+  studentId   String
+  courseId     String?
+  totalXp     Int    @default(0)
+  weeklyXp    Int    @default(0)
+  level       Int    @default(1)
+  weekStartDate DateTime?
+  updatedAt   DateTime @updatedAt
+
+  student User @relation(fields: [studentId], references: [id])
+
+  @@unique([studentId, courseId])
+  @@map("student_xp")
+}
+
+// ─── GAMIFICATION: BADGES ───────────────────────────────────────────────────
+
+model Badge {
+  id          String        @id @default(cuid())
+  slug        String        @unique
+  name        String
+  description String
+  category    BadgeCategory
+  iconName    String?
+  threshold   Json?
+  createdAt   DateTime      @default(now())
+
+  studentBadges StudentBadge[]
+
+  @@map("badges")
+}
+
+model StudentBadge {
+  id          String   @id @default(cuid())
+  studentId   String
+  badgeId     String
+  courseId     String?
+  unlockedAt  DateTime @default(now())
+  metadata    Json?
+
+  student User  @relation(fields: [studentId], references: [id])
+  badge   Badge @relation(fields: [badgeId], references: [id])
+
+  @@unique([studentId, badgeId, courseId])
+  @@index([studentId])
+  @@map("student_badges")
+}
+
+// ─── GAMIFICATION: PRACTICE SCORING ─────────────────────────────────────────
+
+model PracticeResponse {
+  id              String          @id @default(cuid())
+  studentId       String
+  courseId         String
+  missionId       String?
+  questionPrompt  String
+  questionType    String
+  difficulty      DifficultyLevel @default(MEDIUM)
+  answer          Json?
+  isCorrect       Boolean
+  confidence      Int
+  pointsAwarded   Int
+  difficultyMultiplier Float     @default(1.0)
+  topicName       String?
+  conceptName     String?
+  sourceReference String?
+  createdAt       DateTime        @default(now())
+
+  student User @relation(fields: [studentId], references: [id])
+
+  @@index([studentId, courseId])
+  @@index([studentId, createdAt])
+  @@index([courseId, topicName])
+  @@map("practice_responses")
+}
+
+// ─── GAMIFICATION: CALIBRATION ──────────────────────────────────────────────
+
+model CalibrationScore {
+  id                    String   @id @default(cuid())
+  studentId             String
+  courseId               String
+  score                 Float    @default(0.5)
+  totalResponses        Int      @default(0)
+  wellCalibratedCount   Int      @default(0)
+  overconfidentCount    Int      @default(0)
+  underconfidentCount   Int      @default(0)
+  calibrationHistory    Json?
+  updatedAt             DateTime @updatedAt
+
+  student User @relation(fields: [studentId], references: [id])
+
+  @@unique([studentId, courseId])
+  @@index([courseId])
+  @@map("calibration_scores")
+}
+
+// ─── GAMIFICATION: READINESS ────────────────────────────────────────────────
+
+model TopicReadiness {
+  id                String          @id @default(cuid())
+  studentId         String
+  courseId           String
+  topicName         String
+  masteryState      TopicMasteryState @default(NOT_STARTED)
+  readinessScore    Float           @default(0)
+  readinessLabel    String          @default("NOT_READY")
+  practiceAccuracy  Float           @default(0)
+  calibrationScore  Float           @default(0.5)
+  improvementTrend  Float           @default(0)
+  practiceCount     Int             @default(0)
+  lastPracticedAt   DateTime?
+  history           Json?
+  updatedAt         DateTime        @updatedAt
+
+  student User @relation(fields: [studentId], references: [id])
+
+  @@unique([studentId, courseId, topicName])
+  @@index([studentId, courseId])
+  @@map("topic_readiness")
+}
+
+model OverallReadiness {
+  id                      String   @id @default(cuid())
+  studentId               String
+  courseId                 String
+  readinessScore          Float    @default(0)
+  readinessLabel          String   @default("NOT_READY")
+  practiceAccuracyWeight  Float    @default(0)
+  calibrationWeight       Float    @default(0)
+  weakTopicWeight         Float    @default(0)
+  studyPlanWeight         Float    @default(0)
+  recencyWeight           Float    @default(0)
+  updatedAt               DateTime @updatedAt
+
+  student User @relation(fields: [studentId], references: [id])
+
+  @@unique([studentId, courseId])
+  @@map("overall_readiness")
+}
+
+// ─── GAMIFICATION: ENHANCED STREAKS ─────────────────────────────────────────
+
+model GamificationStreak {
+  id                String     @id @default(cuid())
+  studentId         String
+  courseId           String?
+  type              StreakType
+  currentStreak     Int        @default(0)
+  longestStreak     Int        @default(0)
+  lastActivityDate  DateTime?
+  updatedAt         DateTime   @updatedAt
+
+  student User @relation(fields: [studentId], references: [id])
+
+  @@unique([studentId, courseId, type])
+  @@index([studentId])
+  @@map("gamification_streaks")
+}
+
+// ─── GAMIFICATION: QUESTS ───────────────────────────────────────────────────
+
+model QuestProgress {
+  id          String   @id @default(cuid())
+  studentId   String
+  courseId     String
+  questType   String
+  title       String
+  description String?
+  target      Int      @default(1)
+  current     Int      @default(0)
+  xpReward    Int      @default(0)
+  isCompleted Boolean  @default(false)
+  expiresAt   DateTime?
+  completedAt DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  student User @relation(fields: [studentId], references: [id])
+
+  @@index([studentId, courseId])
+  @@index([studentId, isCompleted])
+  @@map("quest_progress")
+}
+
+// ─── GAMIFICATION: BOSS ROUNDS ──────────────────────────────────────────────
+
+model BossRoundAttempt {
+  id              String   @id @default(cuid())
+  studentId       String
+  courseId         String
+  assessmentId    String?
+  difficulty      DifficultyLevel @default(HARD)
+  questions       Json
+  responses       Json?
+  totalQuestions   Int
+  correctCount    Int      @default(0)
+  totalPoints     Int      @default(0)
+  calibrationScore Float?
+  passed          Boolean  @default(false)
+  readinessBefore Float?
+  readinessAfter  Float?
+  completedAt     DateTime?
+  createdAt       DateTime @default(now())
+
+  student User @relation(fields: [studentId], references: [id])
+
+  @@index([studentId, courseId])
+  @@map("boss_round_attempts")
+}
+
+// ─── AI: MICRO-LESSONS ──────────────────────────────────────────────────────
+
+model MicroLesson {
+  id               String          @id @default(cuid())
+  courseId          String
+  topicName        String
+  lessonType       MicroLessonType
+  title            String
+  hook             String
+  whyItMatters     String
+  teachingBeats    Json
+  analogy          String?
+  commonMistake    String?
+  recap            String
+  conceptCheck     Json?
+  sourceReferences Json?
+  difficulty       DifficultyLevel @default(MEDIUM)
+  generatedFor     String?
+  createdAt        DateTime        @default(now())
+
+  views MicroLessonView[]
+
+  @@index([courseId, topicName])
+  @@index([generatedFor])
+  @@map("micro_lessons")
+}
+
+model MicroLessonView {
+  id            String   @id @default(cuid())
+  lessonId      String
+  studentId     String
+  reaction      String?
+  clickedAction String?
+  timeSpentSecs Int?
+  completedAt   DateTime?
+  createdAt     DateTime @default(now())
+
+  lesson  MicroLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  student User        @relation(fields: [studentId], references: [id])
+
+  @@index([studentId])
+  @@index([lessonId])
+  @@map("micro_lesson_views")
 }

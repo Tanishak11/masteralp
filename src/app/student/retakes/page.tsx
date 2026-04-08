@@ -107,7 +107,7 @@ export default async function StudentRetakesPage() {
       {empty ? (
         <Card className="border-zinc-200/80 shadow-sm">
           <CardContent className="flex flex-col items-center justify-center py-16">
-            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-100">
+            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-100 dark:bg-zinc-800">
               <RefreshCcw className="h-6 w-6 text-zinc-400" />
             </div>
             <h3 className="mb-1 text-lg font-medium">No retakes yet</h3>

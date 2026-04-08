@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { logger } from "@/lib/logger";
 import { z } from "zod/v4";
 
+import { requireAuth, isErrorResponse } from "@/lib/api-utils";
 const createCourseSchema = z.object({
   title: z.string().min(1),
   code: z.string().min(1),
@@ -11,17 +12,16 @@ const createCourseSchema = z.object({
 });
 
 export async function GET() {
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const authResult = await requireAuth();
+  if (isErrorResponse(authResult)) return authResult;
+  const { session, userId } = authResult;
 
   const courses = await db.course.findMany({
     where:
       session.user.role === "PROFESSOR"
-        ? { professorId: session.user.id }
+        ? { professorId: userId }
         : session.user.role === "STUDENT"
-        ? { enrollments: { some: { studentId: session.user.id } } }
+        ? { enrollments: { some: { studentId: userId } } }
         : {},
     include: {
       _count: { select: { enrollments: true, assessments: true } },
@@ -34,10 +34,9 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const session = await auth();
-  if (!session?.user || session.user.role !== "PROFESSOR") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const authResult = await requireAuth("PROFESSOR");
+  if (isErrorResponse(authResult)) return authResult;
+  const { session, userId } = authResult;
 
   const body = await req.json();
   const parsed = createCourseSchema.safeParse(body);
@@ -61,7 +60,7 @@ export async function POST(req: Request) {
     const course = await db.course.create({
       data: {
         ...parsed.data,
-        professorId: session.user.id,
+        professorId: userId,
         universityId,
       },
     });
@@ -81,7 +80,7 @@ export async function POST(req: Request) {
         { status: 409 }
       );
     }
-    console.error("Failed to create course:", err);
+    logger.error("Failed to create course", { error: err instanceof Error ? err.message : String(err) });
     return NextResponse.json(
       { error: "Failed to create course" },
       { status: 500 }

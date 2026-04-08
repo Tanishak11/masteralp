@@ -20,8 +20,8 @@ export function RetakeActions({ retakeId }: { retakeId: string }) {
       if (!res.ok) throw new Error((await res.json()).error);
       toast.success(`Retake ${action.toLowerCase()}`);
       router.refresh();
-    } catch (err: any) {
-      toast.error(err.message || "Failed to process retake");
+    } catch (err: unknown) {
+      toast.error(err instanceof Error ? err.message : "Failed to process retake");
     } finally {
       setLoading(false);
     }

@@ -61,12 +61,18 @@ export default function PolicyPage() {
 
   useEffect(() => {
     fetch(`/api/courses/${courseId}/assessments/${assessmentId}`)
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        return r.json();
+      })
       .then((data) => {
         const p = data.assessment?.policy || data.policy;
         if (p) {
           setPolicy({ ...defaultPolicy, ...p });
         }
+      })
+      .catch((err) => {
+        console.error("Failed to load policy:", err);
       })
       .finally(() => setLoading(false));
   }, [courseId, assessmentId]);

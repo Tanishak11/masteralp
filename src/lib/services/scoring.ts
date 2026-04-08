@@ -1,13 +1,16 @@
 import { db } from "@/lib/db";
+import { logger } from "@/lib/logger";
 import { generateDiagnosticProfile } from "@/lib/services/diagnostics";
 import { generateRemediationPlan } from "@/lib/services/remediation";
+import { generateStudyPlan } from "@/lib/services/study-plan";
+import { logEvent } from "@/lib/services/events";
 
 export async function scoreAttempt(attemptId: string) {
   const attempt = await db.assessmentAttempt.findUnique({
     where: { id: attemptId },
     include: {
       responses: { include: { question: true } },
-      assessment: { include: { questions: true } },
+      assessment: { include: { questions: true, course: { select: { id: true } } } },
     },
   });
 
@@ -76,15 +79,19 @@ export async function scoreAttempt(attemptId: string) {
         break;
       }
       case "LONG_ANSWER": {
-        // AI scoring deferred — award partial credit based on non-empty response
         if (answer) {
           const studentText =
             typeof answer === "object" && answer !== null
               ? (answer as { text?: string }).text || ""
               : String(answer);
           if (studentText.trim().length > 0) {
-            awardedPoints = question.points * 0.7;
-            isCorrect = false;
+            if (response.aiScore != null) {
+              awardedPoints = response.aiScore;
+              isCorrect = response.aiScore >= question.points * 0.7;
+            } else {
+              awardedPoints = 0;
+              isCorrect = false;
+            }
           }
         }
         break;
@@ -118,10 +125,32 @@ export async function scoreAttempt(attemptId: string) {
     },
   });
 
+  await logEvent({
+    type: "ASSESSMENT_SUBMITTED",
+    userId: attempt.studentId,
+    assessmentId: attempt.assessmentId,
+    courseId: attempt.assessment.course?.id,
+    payload: {
+      attemptId,
+      totalScore: totalAwarded,
+      maxPossible,
+      percentage,
+    },
+  });
+
   try {
     await generateDiagnosticProfile(attemptId);
     await generateRemediationPlan(attemptId);
   } catch (err) {
-    console.error("Failed to generate diagnostic/remediation:", err);
+    logger.error("Failed to generate diagnostic/remediation", { error: err instanceof Error ? err.message : String(err) });
+  }
+
+  try {
+    const courseId = attempt.assessment.course?.id;
+    if (courseId) {
+      await generateStudyPlan(attempt.studentId, courseId);
+    }
+  } catch (err) {
+    logger.error("Failed to generate study plan", { error: err instanceof Error ? err.message : String(err) });
   }
 }

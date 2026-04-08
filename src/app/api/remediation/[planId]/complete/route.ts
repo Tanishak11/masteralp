@@ -1,17 +1,16 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 
+import { requireAuth, isErrorResponse } from "@/lib/api-utils";
 export async function POST(_req: Request, { params }: { params: Promise<{ planId: string }> }) {
-  const session = await auth();
-  if (!session?.user) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const authResult = await requireAuth();
+  if (isErrorResponse(authResult)) return authResult;
+  const { userId } = authResult;
 
   const { planId } = await params;
 
   const updated = await db.remediationPlan.updateMany({
-    where: { id: planId, studentId: session.user.id },
+    where: { id: planId, studentId: userId },
     data: { status: "COMPLETED", completedAt: new Date() },
   });
 

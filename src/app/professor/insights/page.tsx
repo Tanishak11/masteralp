@@ -6,7 +6,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import {
-  BarChart3,
   Users,
   TrendingUp,
   TrendingDown,
@@ -31,7 +30,7 @@ export default async function InsightsPage() {
   const [
     totalStudents,
     totalAssessments,
-    totalAttempts,
+    ,
     allAttempts,
     retakeVersions,
   ] = await Promise.all([
@@ -154,6 +153,18 @@ export default async function InsightsPage() {
     .filter((s) => s.avg < 60)
     .sort((a, b) => a.avg - b.avg);
 
+  const confidenceSignals = { mastery: 0, unstable: 0, misconception: 0, knowledgeGap: 0 };
+  for (const attempt of allAttempts) {
+    for (const response of attempt.responses) {
+      const isHighConf = response.confidence === "HIGH" || response.confidence === "VERY_HIGH";
+      if (response.isCorrect && isHighConf) confidenceSignals.mastery++;
+      else if (response.isCorrect && !isHighConf) confidenceSignals.unstable++;
+      else if (!response.isCorrect && isHighConf) confidenceSignals.misconception++;
+      else confidenceSignals.knowledgeGap++;
+    }
+  }
+  const totalSignals = confidenceSignals.mastery + confidenceSignals.unstable + confidenceSignals.misconception + confidenceSignals.knowledgeGap;
+
   return (
     <>
       <PageHeader
@@ -261,6 +272,42 @@ export default async function InsightsPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Confidence signals */}
+      {totalSignals > 0 && (
+        <Card className="mt-6">
+          <CardHeader>
+            <CardTitle className="text-base font-medium flex items-center gap-2">
+              <Target className="h-4 w-4" />
+              Confidence Signal Breakdown (all courses)
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+              {([
+                { label: "Confident + Correct", value: confidenceSignals.mastery, color: "text-green-600" },
+                { label: "Correct + Unsure", value: confidenceSignals.unstable, color: "text-yellow-600" },
+                { label: "Confident + Wrong", value: confidenceSignals.misconception, color: "text-red-600" },
+                { label: "Unsure + Wrong", value: confidenceSignals.knowledgeGap, color: "text-zinc-500" },
+              ] as const).map((item) => (
+                <div key={item.label} className="space-y-2">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-muted-foreground">{item.label}</span>
+                    <span className={`font-semibold ${item.color}`}>
+                      {Math.round((item.value / totalSignals) * 100)}%
+                    </span>
+                  </div>
+                  <Progress
+                    value={(item.value / totalSignals) * 100}
+                    className="h-2"
+                  />
+                  <p className="text-xs text-muted-foreground">{item.value} responses</p>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </>
   );
 }

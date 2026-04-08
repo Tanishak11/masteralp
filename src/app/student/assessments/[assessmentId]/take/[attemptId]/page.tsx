@@ -11,13 +11,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { ConfidenceInput } from "@/components/features/confidence/confidence-input";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -28,7 +22,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Loader2, ChevronLeft, ChevronRight, Send } from "lucide-react";
+import { Loader2, ChevronLeft, ChevronRight, Send, Clock } from "lucide-react";
 import { toast } from "sonner";
 
 interface Question {
@@ -42,10 +36,18 @@ interface Question {
 
 interface ResponseData {
   answer: unknown;
-  confidence: string | null;
+  confidence: string | number | null;
   timeSpent: number;
   startTime: number;
 }
+
+const CONFIDENCE_NUM_TO_ENUM: Record<number, string> = {
+  1: "VERY_LOW",
+  2: "LOW",
+  3: "MEDIUM",
+  4: "HIGH",
+  5: "VERY_HIGH",
+};
 
 export default function TakeAssessmentPage() {
   const { assessmentId, attemptId } = useParams<{
@@ -62,13 +64,18 @@ export default function TakeAssessmentPage() {
   );
   const [submitting, setSubmitting] = useState(false);
   const [showSubmitDialog, setShowSubmitDialog] = useState(false);
+  const [, setTimeLimit] = useState<number | null>(null);
+  const [timeRemaining, setTimeRemaining] = useState<number | null>(null);
+  const [, setAttemptStartTime] = useState<number | null>(null);
 
   const fetchQuestions = useCallback(async () => {
-    const res = await fetch(
-      `/api/student/assessments/${assessmentId}/questions`
-    );
-    if (res.ok) {
-      const data = await res.json();
+    const [qRes, aRes] = await Promise.all([
+      fetch(`/api/student/assessments/${assessmentId}/questions`),
+      fetch(`/api/student/assessments/${assessmentId}`),
+    ]);
+
+    if (qRes.ok) {
+      const data = await qRes.json();
       setQuestions(data.questions);
       const initial = new Map<string, ResponseData>();
       for (const q of data.questions) {
@@ -81,12 +88,46 @@ export default function TakeAssessmentPage() {
       }
       setResponses(initial);
     }
+
+    if (aRes.ok) {
+      const aData = await aRes.json();
+      const assessment = aData.assessment;
+      if (assessment?.timeLimit && assessment.timeLimit > 0) {
+        setTimeLimit(assessment.timeLimit);
+        const startedAt = aData.attempt?.createdAt
+          ? new Date(aData.attempt.createdAt).getTime()
+          : Date.now();
+        setAttemptStartTime(startedAt);
+        const elapsed = Math.floor((Date.now() - startedAt) / 1000);
+        const remaining = Math.max(0, assessment.timeLimit * 60 - elapsed);
+        setTimeRemaining(remaining);
+      }
+    }
+
     setLoading(false);
   }, [assessmentId]);
 
   useEffect(() => {
     fetchQuestions();
   }, [fetchQuestions]);
+
+  useEffect(() => {
+    if (timeRemaining == null || timeRemaining <= 0) return;
+    const interval = setInterval(() => {
+      setTimeRemaining((prev) => {
+        if (prev == null) return null;
+        const next = prev - 1;
+        if (next <= 0) {
+          clearInterval(interval);
+          handleSubmit();
+          return 0;
+        }
+        return next;
+      });
+    }, 1000);
+    return () => clearInterval(interval);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeRemaining != null && timeRemaining > 0]);
 
   function getResponse(questionId: string): ResponseData {
     return responses.get(questionId) || {
@@ -176,15 +217,32 @@ export default function TakeAssessmentPage() {
 
   return (
     <div className="max-w-3xl mx-auto">
-      <div className="flex items-center justify-between mb-4">
-        <div className="text-sm text-muted-foreground">
-          Question {currentIndex + 1} of {questions.length}
-        </div>
-        <div className="flex items-center gap-3">
+      <div className="flex items-center justify-between mb-3">
+        <div className="flex items-center gap-2">
+          <span className="text-sm font-semibold">
+            Question {currentIndex + 1}
+          </span>
           <span className="text-sm text-muted-foreground">
+            of {questions.length}
+          </span>
+        </div>
+        <div className="flex items-center gap-2.5">
+          {timeRemaining != null && (
+            <Badge
+              variant={timeRemaining < 300 ? "destructive" : "outline"}
+              className="gap-1 tabular-nums font-mono"
+              role="timer"
+              aria-live={timeRemaining < 300 ? "assertive" : "off"}
+              aria-label={`${Math.floor(timeRemaining / 60)} minutes ${timeRemaining % 60} seconds remaining`}
+            >
+              <Clock className="h-3 w-3" />
+              {Math.floor(timeRemaining / 60)}:{String(timeRemaining % 60).padStart(2, "0")}
+            </Badge>
+          )}
+          <span className="text-xs text-muted-foreground tabular-nums">
             {answeredCount}/{questions.length} answered
           </span>
-          <Badge variant="outline">{question.points} pts</Badge>
+          <Badge variant="secondary" className="text-xs">{question.points} pts</Badge>
         </div>
       </div>
 
@@ -332,43 +390,28 @@ export default function TakeAssessmentPage() {
           )}
 
           <div className="mt-6 pt-4 border-t">
-            <Label className="text-sm text-muted-foreground mb-2 block">
-              How confident are you?
-            </Label>
-            <Select
-              value={response.confidence || ""}
-              onValueChange={(val) =>
-                updateResponse(question.id, { confidence: val })
+            <ConfidenceInput
+              value={typeof response.confidence === "number" ? response.confidence : null}
+              onChange={(val: number) =>
+                updateResponse(question.id, { confidence: CONFIDENCE_NUM_TO_ENUM[val] ?? "MEDIUM" })
               }
-            >
-              <SelectTrigger className="w-48">
-                <SelectValue placeholder="Select confidence" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="LOW">Low</SelectItem>
-                <SelectItem value="MEDIUM">Medium</SelectItem>
-                <SelectItem value="HIGH">High</SelectItem>
-                <SelectItem value="VERY_HIGH">Very High</SelectItem>
-              </SelectContent>
-            </Select>
+            />
           </div>
         </CardContent>
       </Card>
 
-      <div className="flex items-center justify-between">
-        <Button
-          variant="outline"
-          onClick={() => handleNavigate(-1)}
-          disabled={currentIndex === 0}
-        >
-          <ChevronLeft className="mr-1 h-4 w-4" />
-          Previous
-        </Button>
-
-        <div className="flex gap-1.5">
-          {questions.map((_, i) => (
+      {/* Question navigator */}
+      <nav aria-label="Question navigation" className="flex flex-wrap justify-center gap-1.5 mb-5" role="tablist">
+        {questions.map((_, i) => {
+          const isAnswered = responses.get(questions[i].id)?.answer != null;
+          const isCurrent = i === currentIndex;
+          return (
             <button
               key={i}
+              role="tab"
+              aria-selected={isCurrent}
+              aria-label={`Question ${i + 1}${isAnswered ? ", answered" : ", unanswered"}${isCurrent ? ", current" : ""}`}
+              tabIndex={isCurrent ? 0 : -1}
               onClick={() => {
                 const current = questions[currentIndex];
                 if (current) {
@@ -380,31 +423,55 @@ export default function TakeAssessmentPage() {
                 }
                 setCurrentIndex(i);
               }}
-              className={`h-8 w-8 rounded-md text-xs font-medium transition-colors ${
-                i === currentIndex
-                  ? "bg-primary text-primary-foreground"
-                  : responses.get(questions[i].id)?.answer != null
-                  ? "bg-zinc-200 text-zinc-700"
-                  : "bg-zinc-100 text-zinc-400"
+              onKeyDown={(e) => {
+                let next = i;
+                if (e.key === "ArrowRight" || e.key === "ArrowDown") next = Math.min(questions.length - 1, i + 1);
+                else if (e.key === "ArrowLeft" || e.key === "ArrowUp") next = Math.max(0, i - 1);
+                else if (e.key === "Home") next = 0;
+                else if (e.key === "End") next = questions.length - 1;
+                else return;
+                e.preventDefault();
+                const target = e.currentTarget.parentElement?.children[next] as HTMLElement | undefined;
+                target?.focus();
+                target?.click();
+              }}
+              className={`h-8 w-8 rounded-lg text-xs font-medium transition-all duration-150 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:outline-none ${
+                isCurrent
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : isAnswered
+                  ? "bg-primary/15 text-primary"
+                  : "bg-muted text-muted-foreground hover:bg-muted/80"
               }`}
             >
               {i + 1}
             </button>
-          ))}
-        </div>
+          );
+        })}
+      </nav>
+
+      <div className="flex items-center justify-between">
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => handleNavigate(-1)}
+          disabled={currentIndex === 0}
+        >
+          <ChevronLeft className="mr-1 h-3.5 w-3.5" />
+          Previous
+        </Button>
 
         {currentIndex < questions.length - 1 ? (
-          <Button onClick={() => handleNavigate(1)}>
+          <Button size="sm" onClick={() => handleNavigate(1)}>
             Next
-            <ChevronRight className="ml-1 h-4 w-4" />
+            <ChevronRight className="ml-1 h-3.5 w-3.5" />
           </Button>
         ) : (
           <Button
+            size="sm"
             onClick={() => setShowSubmitDialog(true)}
-            variant="default"
           >
-            <Send className="mr-2 h-4 w-4" />
-            Submit
+            <Send className="mr-2 h-3.5 w-3.5" />
+            Submit assessment
           </Button>
         )}
       </div>

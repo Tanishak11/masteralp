@@ -6,6 +6,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
 import {
   Clock,
   HelpCircle,
@@ -14,6 +15,7 @@ import {
   BarChart3,
   BookOpen,
   RefreshCcw,
+  AlertCircle,
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
@@ -24,6 +26,7 @@ interface Assessment {
   type: string;
   instructions: string | null;
   timeLimit: number | null;
+  closesAt: string | null;
   totalPoints: number;
   _count: { questions: number };
   course: { title: string; code: string };
@@ -50,17 +53,24 @@ export default function StudentAssessmentPage() {
   const [assessment, setAssessment] = useState<Assessment | null>(null);
   const [attempts, setAttempts] = useState<PastAttempt[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(false);
   const [starting, setStarting] = useState(false);
   const [requestingRetake, setRequestingRetake] = useState(false);
 
   const load = useCallback(async () => {
-    const res = await fetch(`/api/student/assessments/${assessmentId}`);
-    if (res.ok) {
+    setLoading(true);
+    setError(false);
+    try {
+      const res = await fetch(`/api/student/assessments/${assessmentId}`);
+      if (!res.ok) throw new Error("Failed to load");
       const data = await res.json();
       setAssessment(data.assessment);
       setAttempts(data.attempts || []);
+    } catch {
+      setError(true);
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   }, [assessmentId]);
 
   useEffect(() => {
@@ -104,14 +114,48 @@ export default function StudentAssessmentPage() {
     }
   }
 
-  if (loading || !assessment) {
+  if (loading) {
     return (
-      <div className="flex items-center justify-center py-20">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
+      <div className="max-w-2xl mx-auto mt-8 space-y-6">
+        <Card>
+          <CardHeader className="text-center pb-2">
+            <Skeleton className="h-4 w-40 mx-auto mb-2" />
+            <Skeleton className="h-8 w-64 mx-auto" />
+            <Skeleton className="h-5 w-16 mx-auto mt-2" />
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="flex items-center justify-center gap-8">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="h-4 w-16" />
+              <Skeleton className="h-4 w-24" />
+            </div>
+            <Separator />
+            <Skeleton className="h-12 w-48 mx-auto" />
+          </CardContent>
+        </Card>
       </div>
     );
   }
 
+  if (error || !assessment) {
+    return (
+      <div className="max-w-md mx-auto mt-16 text-center space-y-4">
+        <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-destructive/10 mx-auto">
+          <AlertCircle className="h-6 w-6 text-destructive" />
+        </div>
+        <h2 className="text-lg font-semibold">Unable to load assessment</h2>
+        <p className="text-sm text-muted-foreground">
+          Something went wrong while loading this assessment. Please try again.
+        </p>
+        <Button variant="outline" onClick={load}>
+          <RefreshCcw className="mr-2 h-4 w-4" />
+          Retry
+        </Button>
+      </div>
+    );
+  }
+
+  const isClosed = assessment.closesAt ? new Date(assessment.closesAt) < new Date() : false;
   const gradedAttempts = attempts.filter((a) => a.status === "GRADED");
   const hasOriginalGraded = gradedAttempts.some((a) => a.attemptType === "ORIGINAL");
   const canRetake =
@@ -149,6 +193,14 @@ export default function StudentAssessmentPage() {
             )}
           </div>
 
+          {assessment.closesAt && (
+            <p className={`text-center text-sm ${isClosed ? "text-destructive font-medium" : "text-muted-foreground"}`}>
+              {isClosed
+                ? "This assessment has closed."
+                : `Closes ${new Date(assessment.closesAt).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric", hour: "numeric", minute: "2-digit" })}`}
+            </p>
+          )}
+
           {assessment.instructions && (
             <>
               <Separator />
@@ -165,7 +217,7 @@ export default function StudentAssessmentPage() {
             <>
               <Separator />
               <div className="text-center">
-                <Button size="lg" onClick={handleStart} disabled={starting} className="h-12 px-8">
+                <Button size="lg" onClick={handleStart} disabled={starting || isClosed} className="h-12 px-8">
                   {starting ? (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   ) : (

@@ -1,22 +1,21 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { scoreAttempt } from "@/lib/services/scoring";
 
+import { requireAuth, isErrorResponse } from "@/lib/api-utils";
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ attemptId: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user || session.user.role !== "STUDENT") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const authResult = await requireAuth("STUDENT");
+  if (isErrorResponse(authResult)) return authResult;
+  const { userId } = authResult;
 
   const { attemptId } = await params;
   const { responses } = await req.json();
 
   const attempt = await db.assessmentAttempt.findUnique({
-    where: { id: attemptId, studentId: session.user.id },
+    where: { id: attemptId, studentId: userId },
     include: { assessment: { include: { questions: true } } },
   });
 

@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ClipboardList, ArrowRight } from "lucide-react";
+import type { AssessmentStatus } from "@/generated/prisma/client";
 
 function statusVariant(
   status: string
@@ -24,12 +25,36 @@ function statusVariant(
   }
 }
 
-export default async function AllAssessmentsPage() {
+const STATUS_FILTERS = [
+  { value: "all", label: "All" },
+  { value: "DRAFT", label: "Draft" },
+  { value: "PUBLISHED", label: "Published" },
+  { value: "CLOSED", label: "Closed" },
+  { value: "ARCHIVED", label: "Archived" },
+] as const;
+
+export default async function AllAssessmentsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const session = await auth();
   if (!session?.user) redirect("/login");
 
+  const sp = await searchParams;
+  const statusFilter = typeof sp.status === "string" ? sp.status : "all";
+  const q = typeof sp.q === "string" ? sp.q.trim() : "";
+
+  const whereClause = {
+    course: { professorId: session.user.id },
+    ...(statusFilter !== "all" && { status: statusFilter as AssessmentStatus }),
+    ...(q.length >= 2 && {
+      title: { contains: q, mode: "insensitive" as const },
+    }),
+  };
+
   const assessments = await db.assessment.findMany({
-    where: { course: { professorId: session.user.id } },
+    where: whereClause,
     include: {
       course: { select: { id: true, title: true, code: true } },
       _count: { select: { questions: true, attempts: true } },
@@ -37,12 +62,58 @@ export default async function AllAssessmentsPage() {
     orderBy: [{ updatedAt: "desc" }],
   });
 
+  const totalCount = await db.assessment.count({
+    where: { course: { professorId: session.user.id } },
+  });
+
+  const statusCounts = await db.assessment.groupBy({
+    by: ["status"],
+    where: { course: { professorId: session.user.id } },
+    _count: { id: true },
+  });
+
+  const counts: Record<string, number> = { all: totalCount };
+  for (const row of statusCounts) {
+    counts[row.status] = row._count.id;
+  }
+
   return (
     <>
       <PageHeader
         title="All Assessments"
-        description="Every assessment across your courses with volume and status."
+        description={`${totalCount} assessment${totalCount !== 1 ? "s" : ""} across your courses.`}
       />
+
+      {totalCount > 0 && (
+        <div className="flex flex-wrap gap-2 mb-6">
+          {STATUS_FILTERS.map((f) => (
+            <Link
+              key={f.value}
+              href={
+                f.value === "all"
+                  ? "/professor/assessments"
+                  : `/professor/assessments?status=${f.value}`
+              }
+              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors ${
+                statusFilter === f.value
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-muted text-muted-foreground hover:bg-muted/80"
+              }`}
+            >
+              {f.label}
+              <span
+                className={`text-xs tabular-nums ${
+                  statusFilter === f.value
+                    ? "text-primary-foreground/70"
+                    : "text-muted-foreground/60"
+                }`}
+              >
+                {counts[f.value] ?? 0}
+              </span>
+            </Link>
+          ))}
+        </div>
+      )}
 
       {assessments.length === 0 ? (
         <Card>
@@ -50,10 +121,15 @@ export default async function AllAssessmentsPage() {
             <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-100 dark:bg-zinc-800">
               <ClipboardList className="h-6 w-6 text-zinc-400" />
             </div>
-            <h3 className="mb-1 text-lg font-medium">No assessments yet</h3>
+            <h3 className="mb-1 text-lg font-medium">
+              {statusFilter !== "all"
+                ? `No ${statusFilter.toLowerCase()} assessments`
+                : "No assessments yet"}
+            </h3>
             <p className="max-w-sm text-center text-sm text-muted-foreground">
-              Create assessments from a course to see them listed here with
-              question and attempt counts.
+              {statusFilter !== "all"
+                ? "Try a different filter."
+                : "Create assessments from a course to see them listed here."}
             </p>
           </CardContent>
         </Card>
@@ -67,7 +143,10 @@ export default async function AllAssessmentsPage() {
               <Card className="group h-full cursor-pointer border-border/80 shadow-sm transition-all hover:border-border hover:shadow-md">
                 <CardContent className="pt-6">
                   <div className="mb-3 flex items-start justify-between gap-2">
-                    <Badge variant="secondary" className="text-xs capitalize">
+                    <Badge
+                      variant="secondary"
+                      className="text-xs capitalize"
+                    >
                       {a.type.toLowerCase().replace("_", " ")}
                     </Badge>
                     <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />

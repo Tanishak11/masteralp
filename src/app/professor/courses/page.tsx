@@ -42,7 +42,7 @@ export default async function CoursesPage() {
       {courses.length === 0 ? (
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-16">
-            <div className="h-12 w-12 rounded-xl bg-zinc-100 flex items-center justify-center mb-4">
+            <div className="h-12 w-12 rounded-xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center mb-4">
               <BookOpen className="h-6 w-6 text-zinc-400" />
             </div>
             <h3 className="text-lg font-medium mb-1">No courses yet</h3>

@@ -6,6 +6,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { BookOpen, ArrowRight, BarChart3 } from "lucide-react";
+import { EmptyState } from "@/components/layout/empty-state";
 
 export default async function StudentCoursesPage() {
   const session = await auth();
@@ -57,16 +58,14 @@ export default async function StudentCoursesPage() {
       />
 
       {enrollments.length === 0 ? (
-        <Card className="border-zinc-200/80 shadow-sm">
-          <CardContent className="flex flex-col items-center justify-center py-16">
-            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-100">
-              <BookOpen className="h-6 w-6 text-zinc-400" />
-            </div>
-            <h3 className="mb-1 text-lg font-medium">No enrollments yet</h3>
-            <p className="max-w-sm text-center text-sm text-muted-foreground">
-              When your instructor enrolls you in a course, it will appear here
-              with assessment counts and your average score.
-            </p>
+        <Card className="border-border/80 shadow-sm">
+          <CardContent>
+            <EmptyState
+              icon={BookOpen}
+              title="No enrollments yet"
+              description="When your instructor enrolls you in a course, it will appear here with assessment counts and your average score."
+              action={{ label: "Join a course", href: "/student/join" }}
+            />
           </CardContent>
         </Card>
       ) : (
@@ -79,7 +78,7 @@ export default async function StudentCoursesPage() {
 
             return (
               <Link key={e.id} href={`/student/courses/${e.course.id}`}>
-                <Card className="group h-full border-zinc-200/80 shadow-sm transition-all hover:border-zinc-300 hover:shadow-md">
+                <Card className="group h-full border-border/80 shadow-sm transition-all hover:border-border hover:shadow-md">
                   <CardHeader className="pb-2">
                     <div className="flex items-start justify-between gap-2">
                       <Badge variant="secondary" className="text-xs font-normal">
@@ -100,11 +99,11 @@ export default async function StudentCoursesPage() {
                       {e.course.professor.name}
                     </p>
                     <div className="flex flex-wrap gap-3 text-sm">
-                      <span className="inline-flex items-center gap-1.5 rounded-md bg-zinc-50 px-2.5 py-1 text-muted-foreground">
+                      <span className="inline-flex items-center gap-1.5 rounded-md bg-zinc-50 dark:bg-zinc-800 px-2.5 py-1 text-muted-foreground">
                         <BarChart3 className="h-3.5 w-3.5" />
                         {nAssess} assessment{nAssess === 1 ? "" : "s"}
                       </span>
-                      <span className="inline-flex items-center gap-1.5 rounded-md bg-zinc-50 px-2.5 py-1 tabular-nums text-muted-foreground">
+                      <span className="inline-flex items-center gap-1.5 rounded-md bg-zinc-50 dark:bg-zinc-800 px-2.5 py-1 tabular-nums text-muted-foreground">
                         Avg. score:{" "}
                         <span className="font-medium text-foreground">
                           {avg != null ? `${avg}%` : "—"}

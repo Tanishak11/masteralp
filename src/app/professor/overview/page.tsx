@@ -3,26 +3,33 @@ import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { BookOpen, ClipboardList, Users, TrendingUp } from "lucide-react";
+import { StatCard } from "@/components/layout/stat-card";
+import { BookOpen, ClipboardList, Users, TrendingUp, AlertTriangle, Sparkles, GraduationCap, BarChart3, FileText, ArrowRight, Plus } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
+import { MisconceptionAlertList } from "@/components/features/analytics/misconception-alert";
 
 export default async function ProfessorOverviewPage() {
   const session = await auth();
   if (!session?.user) redirect("/login");
 
-  const [courseCount, assessmentCount, studentCount, recentAttempts] =
+  const courses = await db.course.findMany({
+    where: { professorId: session.user.id },
+    select: { id: true, title: true, code: true },
+  });
+  const courseIds = courses.map((c) => c.id);
+
+  const [assessmentCount, studentCount, recentAttempts, misconceptions, avgScoreResult, materialCount] =
     await Promise.all([
-      db.course.count({ where: { professorId: session.user.id } }),
       db.assessment.count({
-        where: { course: { professorId: session.user.id } },
+        where: { courseId: { in: courseIds } },
       }),
       db.enrollment.count({
-        where: { course: { professorId: session.user.id } },
+        where: { courseId: { in: courseIds } },
       }),
       db.assessmentAttempt.findMany({
         where: {
-          assessment: { course: { professorId: session.user.id } },
+          assessment: { courseId: { in: courseIds } },
           status: "GRADED",
         },
         include: {
@@ -32,78 +39,192 @@ export default async function ProfessorOverviewPage() {
         orderBy: { submittedAt: "desc" },
         take: 5,
       }),
+      db.conceptMastery.findMany({
+        where: {
+          courseId: { in: courseIds },
+          hasMisconceptions: true,
+        },
+        include: {
+          concept: { select: { name: true } },
+          student: { select: { id: true, name: true } },
+          course: { select: { id: true, title: true } },
+        },
+      }),
+      db.assessmentAttempt.aggregate({
+        where: {
+          assessment: { courseId: { in: courseIds } },
+          status: "GRADED",
+          percentage: { not: null },
+        },
+        _avg: { percentage: true },
+      }),
+      db.material
+        ? db.material.count({ where: { userId: session.user.id } }).catch(() => 0)
+        : Promise.resolve(0),
     ]);
+
+  const courseCount = courses.length;
+  const avgScore = avgScoreResult._avg.percentage;
+
+  const alertMap = new Map<
+    string,
+    {
+      conceptName: string;
+      courseId: string;
+      courseName: string;
+      students: { id: string; name: string }[];
+    }
+  >();
+  for (const m of misconceptions) {
+    const key = `${m.conceptId}-${m.courseId}`;
+    if (!alertMap.has(key)) {
+      alertMap.set(key, {
+        conceptName: m.concept.name,
+        courseId: m.course.id,
+        courseName: m.course.title,
+        students: [],
+      });
+    }
+    alertMap.get(key)!.students.push({ id: m.student.id, name: m.student.name });
+  }
+  const misconceptionAlerts = Array.from(alertMap.values())
+    .map((a) => ({ ...a, studentCount: a.students.length }))
+    .sort((a, b) => b.studentCount - a.studentCount)
+    .slice(0, 5);
 
   const stats = [
     { label: "Courses", value: courseCount, icon: BookOpen, href: "/professor/courses" },
     { label: "Assessments", value: assessmentCount, icon: ClipboardList, href: "/professor/assessments" },
     { label: "Students", value: studentCount, icon: Users, href: "/professor/students" },
-    { label: "Avg. Score", value: "—", icon: TrendingUp, href: "/professor/insights" },
+    { label: "Avg. Score", value: avgScore != null ? `${Math.round(avgScore)}%` : "—", icon: TrendingUp, href: "/professor/insights" },
   ];
 
+  if (courseCount === 0) {
+    return (
+      <div className="flex flex-col items-center justify-center min-h-[60vh] text-center">
+        <div className="mb-6 flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10">
+          <GraduationCap className="h-8 w-8 text-primary" />
+        </div>
+        <h1 className="text-2xl font-semibold mb-2">
+          Welcome to Atlas, {session.user.name?.split(" ")[0]}
+        </h1>
+        <p className="text-muted-foreground max-w-md mb-8 text-sm">
+          Create your first course to start building assessments, tracking mastery,
+          and helping your students succeed.
+        </p>
+
+        <Button asChild size="lg">
+          <Link href="/professor/courses/new">
+            <Plus className="mr-2 h-4 w-4" />
+            Create your first course
+          </Link>
+        </Button>
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 mt-14 max-w-2xl">
+          {[
+            { icon: ClipboardList, title: "Build assessments", desc: "Create quizzes and exams with confidence-based questions" },
+            { icon: Sparkles, title: "AI-powered insights", desc: "Automatic diagnostic profiles, study plans, and practice generation" },
+            { icon: BarChart3, title: "Track mastery", desc: "Per-concept mastery modeling with misconception detection" },
+          ].map((feature) => (
+            <div key={feature.title} className="text-center">
+              <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-muted">
+                <feature.icon className="h-5 w-5 text-muted-foreground" />
+              </div>
+              <p className="text-sm font-medium">{feature.title}</p>
+              <p className="text-xs text-muted-foreground mt-1">{feature.desc}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader
         title={`Welcome back, ${session.user.name?.split(" ")[0]}`}
-        description="Here's what's happening across your courses."
+        description="Here\u2019s what\u2019s happening across your courses."
       >
-        <Button asChild>
-          <Link href="/professor/courses/new">New Course</Link>
+        <Button asChild size="sm">
+          <Link href="/professor/courses/new">
+            <Plus className="mr-2 h-3.5 w-3.5" />
+            New Course
+          </Link>
         </Button>
       </PageHeader>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-8">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((stat) => (
-          <Link key={stat.label} href={stat.href}>
-            <Card className="hover:shadow-md transition-shadow cursor-pointer">
-              <CardContent className="pt-6">
-                <div className="flex items-center justify-between">
-                  <div>
-                    <p className="text-sm text-muted-foreground">{stat.label}</p>
-                    <p className="text-3xl font-semibold mt-1">{stat.value}</p>
-                  </div>
-                  <div className="h-10 w-10 rounded-lg bg-zinc-100 flex items-center justify-center">
-                    <stat.icon className="h-5 w-5 text-zinc-600" />
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
-          </Link>
+          <StatCard
+            key={stat.label}
+            label={stat.label}
+            value={stat.value}
+            icon={stat.icon}
+            href={stat.href}
+          />
         ))}
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {misconceptionAlerts.length > 0 && (
         <Card>
+          <div className="h-1 bg-gradient-to-r from-destructive/80 via-destructive/30 to-transparent" />
           <CardHeader>
-            <CardTitle className="text-base font-medium">Recent Submissions</CardTitle>
+            <CardTitle className="text-sm font-semibold flex items-center gap-2">
+              <div className="flex h-6 w-6 items-center justify-center rounded-md bg-destructive/10">
+                <AlertTriangle className="h-3.5 w-3.5 text-destructive" />
+              </div>
+              Attention needed
+            </CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Students showing high-confidence incorrect answers &mdash; possible misconceptions
+            </p>
+          </CardHeader>
+          <CardContent>
+            <MisconceptionAlertList alerts={misconceptionAlerts} />
+          </CardContent>
+        </Card>
+      )}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        <Card>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-semibold">Recent Submissions</CardTitle>
           </CardHeader>
           <CardContent>
             {recentAttempts.length === 0 ? (
-              <div className="text-center py-8">
-                <p className="text-muted-foreground text-sm">
-                  No submissions yet. Create an assessment and share it with students.
+              <div className="text-center py-10">
+                <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-muted">
+                  <ClipboardList className="h-5 w-5 text-muted-foreground" />
+                </div>
+                <p className="text-sm font-medium">No submissions yet</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Create an assessment and share it with students to see results here.
                 </p>
               </div>
             ) : (
-              <div className="space-y-3">
+              <div className="divide-y divide-border">
                 {recentAttempts.map((attempt) => (
                   <div
                     key={attempt.id}
-                    className="flex items-center justify-between py-2 border-b border-border last:border-0"
+                    className="flex items-center justify-between py-2.5"
                   >
-                    <div>
-                      <p className="text-sm font-medium">{attempt.student.name}</p>
-                      <p className="text-xs text-muted-foreground">
+                    <div className="min-w-0">
+                      <p className="text-sm font-medium truncate">{attempt.student.name}</p>
+                      <p className="text-xs text-muted-foreground truncate">
                         {attempt.assessment.title}
                       </p>
                     </div>
-                    <div className="text-right">
-                      <p className="text-sm font-semibold">
+                    <div className="text-right shrink-0 ml-3">
+                      <p className={`text-sm font-semibold tabular-nums ${
+                        attempt.percentage != null
+                          ? attempt.percentage >= 70 ? "text-success" : attempt.percentage >= 50 ? "text-warning" : "text-destructive"
+                          : ""
+                      }`}>
                         {attempt.percentage != null
                           ? `${Math.round(attempt.percentage)}%`
-                          : "—"}
+                          : "\u2014"}
                       </p>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-[11px] text-muted-foreground">
                         {attempt.submittedAt
                           ? new Date(attempt.submittedAt).toLocaleDateString()
                           : ""}
@@ -117,49 +238,37 @@ export default async function ProfessorOverviewPage() {
         </Card>
 
         <Card>
-          <CardHeader>
-            <CardTitle className="text-base font-medium">Quick Actions</CardTitle>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-sm font-semibold">Quick Actions</CardTitle>
           </CardHeader>
-          <CardContent className="space-y-2">
-            <Link
-              href="/professor/courses/new"
-              className="flex items-center gap-3 p-3 rounded-lg border border-border hover:bg-zinc-50 transition-colors"
-            >
-              <BookOpen className="h-4.5 w-4.5 text-zinc-600" />
-              <div>
-                <p className="text-sm font-medium">Create a course</p>
-                <p className="text-xs text-muted-foreground">
-                  Set up a new course with topics and objectives
-                </p>
-              </div>
-            </Link>
-            <Link
-              href="/professor/assessments"
-              className="flex items-center gap-3 p-3 rounded-lg border border-border hover:bg-zinc-50 transition-colors"
-            >
-              <ClipboardList className="h-4.5 w-4.5 text-zinc-600" />
-              <div>
-                <p className="text-sm font-medium">Build an assessment</p>
-                <p className="text-xs text-muted-foreground">
-                  Create a quiz or exam with tagged questions
-                </p>
-              </div>
-            </Link>
-            <Link
-              href="/professor/insights"
-              className="flex items-center gap-3 p-3 rounded-lg border border-border hover:bg-zinc-50 transition-colors"
-            >
-              <TrendingUp className="h-4.5 w-4.5 text-zinc-600" />
-              <div>
-                <p className="text-sm font-medium">View analytics</p>
-                <p className="text-xs text-muted-foreground">
-                  Explore performance data and learning gaps
-                </p>
-              </div>
-            </Link>
+          <CardContent className="space-y-1.5">
+            {[
+              { href: "/professor/courses/new", icon: BookOpen, title: "Create a course", desc: "Set up a new course with topics and objectives" },
+              { href: "/professor/assessments", icon: ClipboardList, title: "Build an assessment", desc: "Create a quiz or exam with tagged questions" },
+              { href: "/professor/insights", icon: BarChart3, title: "View analytics", desc: "Explore performance data and learning gaps" },
+              { href: "/professor/materials", icon: FileText, title: materialCount > 0 ? `Manage materials (${materialCount})` : "Upload materials", desc: "Power student study plans with your course content" },
+              { href: "/professor/interventions", icon: AlertTriangle, title: "Send interventions", desc: "Reach out to struggling students proactively" },
+            ].map((action) => (
+              <Link
+                key={action.href}
+                href={action.href}
+                className="flex items-center gap-3 p-3 rounded-lg border border-transparent hover:border-border hover:bg-muted/40 transition-all duration-150 group"
+              >
+                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-muted group-hover:bg-primary/10 transition-colors shrink-0">
+                  <action.icon className="h-4 w-4 text-muted-foreground group-hover:text-primary transition-colors" />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <p className="text-sm font-medium">{action.title}</p>
+                  <p className="text-xs text-muted-foreground truncate">
+                    {action.desc}
+                  </p>
+                </div>
+                <ArrowRight className="h-3.5 w-3.5 text-muted-foreground/50 group-hover:text-primary/60 transition-colors shrink-0" />
+              </Link>
+            ))}
           </CardContent>
         </Card>
       </div>
-    </>
+    </div>
   );
 }

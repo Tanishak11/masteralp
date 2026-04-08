@@ -1,7 +1,8 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState } from "react";
 import { useParams } from "next/navigation";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -33,28 +34,20 @@ const sections = [
 
 export default function TaxonomyPage() {
   const { courseId } = useParams<{ courseId: string }>();
-  const [data, setData] = useState<TaxonomyData>({
-    topics: [],
-    concepts: [],
-    chapters: [],
-    objectives: [],
-  });
-  const [loading, setLoading] = useState(true);
+  const queryClient = useQueryClient();
   const [addingTo, setAddingTo] = useState<string | null>(null);
   const [newItemName, setNewItemName] = useState("");
   const [saving, setSaving] = useState(false);
 
-  const fetchData = useCallback(async () => {
-    const res = await fetch(`/api/courses/${courseId}/taxonomy`);
-    if (res.ok) {
-      setData(await res.json());
-    }
-    setLoading(false);
-  }, [courseId]);
-
-  useEffect(() => {
-    fetchData();
-  }, [fetchData]);
+  const defaultTaxonomy: TaxonomyData = { topics: [], concepts: [], chapters: [], objectives: [] };
+  const { data = defaultTaxonomy, isLoading: loading } = useQuery({
+    queryKey: ["course-taxonomy", courseId],
+    queryFn: async () => {
+      const res = await fetch(`/api/courses/${courseId}/taxonomy`);
+      if (!res.ok) return defaultTaxonomy;
+      return res.json() as Promise<TaxonomyData>;
+    },
+  });
 
   async function handleAdd(type: string) {
     if (!newItemName.trim()) return;
@@ -77,7 +70,7 @@ export default function TaxonomyPage() {
       toast.success("Added successfully");
       setNewItemName("");
       setAddingTo(null);
-      fetchData();
+      queryClient.invalidateQueries({ queryKey: ["course-taxonomy", courseId] });
     } else {
       const err = await res.json();
       toast.error(err.error || "Failed to add");

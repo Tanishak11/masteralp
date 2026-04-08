@@ -15,6 +15,7 @@ import {
   RefreshCcw,
 } from "lucide-react";
 import { InsightsCharts } from "@/components/features/insights/insights-charts";
+import { AnalyticsDownloadButtons } from "@/components/features/analytics/analytics-download-buttons";
 
 export default async function CourseAnalyticsPage({
   params,
@@ -203,6 +204,10 @@ export default async function CourseAnalyticsPage({
         title="Course analytics"
         description={`${course.code} · ${course.term} — performance for this cohort only.`}
       />
+
+      <div className="flex gap-2 mb-6">
+        <AnalyticsDownloadButtons courseId={courseId} />
+      </div>
 
       <div className="mb-8 grid grid-cols-2 gap-4 lg:grid-cols-5">
         {[

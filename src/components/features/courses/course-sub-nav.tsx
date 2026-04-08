@@ -1,5 +1,6 @@
 "use client";
 
+import { useRef, useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
@@ -8,42 +9,78 @@ const tabs = [
   { name: "Overview", segment: "" },
   { name: "Assessments", segment: "/assessments" },
   { name: "Students", segment: "/students" },
+  { name: "Mastery", segment: "/mastery" },
+  { name: "Confidence", segment: "/confidence" },
   { name: "Taxonomy", segment: "/taxonomy" },
   { name: "Materials", segment: "/materials" },
   { name: "Analytics", segment: "/analytics" },
+  { name: "Compare", segment: "/compare" },
   { name: "Settings", segment: "/settings" },
 ];
 
 export function CourseSubNav({ courseId }: { courseId: string }) {
   const pathname = usePathname();
   const base = `/professor/courses/${courseId}`;
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const checkScroll = useCallback(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 2);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+  }, []);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+    checkScroll();
+    el.addEventListener("scroll", checkScroll, { passive: true });
+    const ro = new ResizeObserver(checkScroll);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener("scroll", checkScroll);
+      ro.disconnect();
+    };
+  }, [checkScroll]);
 
   return (
-    <div className="border-b border-border">
-      <nav className="flex gap-0 -mb-px">
-        {tabs.map((tab) => {
-          const href = `${base}${tab.segment}`;
-          const isActive =
-            tab.segment === ""
-              ? pathname === base || pathname === `${base}/`
-              : pathname.startsWith(href);
+    <div className="relative border-b border-border">
+      {canScrollLeft && (
+        <div className="pointer-events-none absolute left-0 top-0 bottom-0 w-8 bg-gradient-to-r from-background to-transparent z-10" />
+      )}
+      {canScrollRight && (
+        <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-background to-transparent z-10" />
+      )}
+      <div ref={scrollRef} className="overflow-x-auto scrollbar-none">
+        <nav className="flex gap-0 -mb-px min-w-max" role="tablist">
+          {tabs.map((tab) => {
+            const href = `${base}${tab.segment}`;
+            const isActive =
+              tab.segment === ""
+                ? pathname === base || pathname === `${base}/`
+                : pathname.startsWith(href);
 
-          return (
-            <Link
-              key={tab.name}
-              href={href}
-              className={cn(
-                "px-4 py-2.5 text-sm font-medium border-b-2 transition-colors whitespace-nowrap",
-                isActive
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground hover:border-border"
-              )}
-            >
-              {tab.name}
-            </Link>
-          );
-        })}
-      </nav>
+            return (
+              <Link
+                key={tab.name}
+                href={href}
+                role="tab"
+                aria-selected={isActive}
+                className={cn(
+                  "px-4 py-2.5 text-[13px] font-medium border-b-2 transition-all duration-150 whitespace-nowrap",
+                  isActive
+                    ? "border-primary text-primary"
+                    : "border-transparent text-muted-foreground hover:text-foreground hover:border-border/60"
+                )}
+              >
+                {tab.name}
+              </Link>
+            );
+          })}
+        </nav>
+      </div>
     </div>
   );
 }

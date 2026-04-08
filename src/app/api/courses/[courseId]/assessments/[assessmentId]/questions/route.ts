@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
-import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { z } from "zod/v4";
 
+import { requireAuth, isErrorResponse } from "@/lib/api-utils";
 const createQuestionSchema = z.object({
   type: z.enum([
     "MULTIPLE_CHOICE",
@@ -31,10 +31,8 @@ export async function POST(
     params,
   }: { params: Promise<{ courseId: string; assessmentId: string }> }
 ) {
-  const session = await auth();
-  if (!session?.user || session.user.role !== "PROFESSOR") {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  const authResult = await requireAuth("PROFESSOR");
+  if (isErrorResponse(authResult)) return authResult;
 
   const { assessmentId } = await params;
   const body = await req.json();
