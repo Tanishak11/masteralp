@@ -11,6 +11,9 @@ import {
   Sparkles,
   Users,
   CheckCircle2,
+  Target,
+  Network,
+  Layers,
 } from "lucide-react";
 
 export default function HomePage() {
@@ -172,6 +175,99 @@ export default function HomePage() {
                   </li>
                 ))}
               </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Differentiators — what makes Atlas different from a typical LMS */}
+      <section className="border-t border-border/60 bg-muted/30">
+        <div className="max-w-6xl mx-auto px-6 py-20">
+          <div className="text-center mb-12">
+            <div className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-background px-3 py-1 text-sm text-muted-foreground mb-4">
+              <Sparkles className="h-3.5 w-3.5" />
+              How Atlas is different
+            </div>
+            <h2 className="text-3xl font-bold tracking-tight mb-3">
+              An adaptive learning engine,
+              <br />
+              not another file bucket.
+            </h2>
+            <p className="text-muted-foreground max-w-xl mx-auto">
+              Atlas turns assessments and uploaded materials into a living
+              knowledge graph that drives every recommendation, every
+              practice question, and every study plan.
+            </p>
+          </div>
+
+          <div className="grid md:grid-cols-2 gap-6">
+            {/* Confidence-aware */}
+            <div className="rounded-xl border border-border/60 bg-background p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="h-10 w-10 rounded-lg bg-primary/10 flex items-center justify-center">
+                  <Target className="h-5 w-5 text-primary" />
+                </div>
+                <h3 className="text-lg font-semibold">Confidence-aware grading</h3>
+              </div>
+              <p className="text-sm text-muted-foreground leading-relaxed">
+                Every answer carries a confidence rating. Atlas detects when a
+                student is overconfident and wrong (a misconception) vs.
+                underconfident and right (knowledge that needs trust). The
+                system surfaces the difference — and coaches the student in
+                real time after each response.
+              </p>
+            </div>
+
+            {/* Misconception taxonomy */}
+            <div className="rounded-xl border border-border/60 bg-background p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="h-10 w-10 rounded-lg bg-warning/10 flex items-center justify-center">
+                  <Brain className="h-5 w-5 text-warning" />
+                </div>
+                <h3 className="text-lg font-semibold">Misconception taxonomy</h3>
+              </div>
+              <p className="text-sm text-muted-foreground leading-relaxed">
+                Wrong answers are classified — conceptual, procedural,
+                computational, careless, prerequisite gap. The next practice
+                question targets the actual mistake type, not just the topic.
+                Generic remediation is replaced with surgical correction.
+              </p>
+            </div>
+
+            {/* Materials knowledge graph */}
+            <div className="rounded-xl border border-border/60 bg-background p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="h-10 w-10 rounded-lg bg-info/10 flex items-center justify-center">
+                  <Network className="h-5 w-5 text-info" />
+                </div>
+                <h3 className="text-lg font-semibold">
+                  Materials become a knowledge graph
+                </h3>
+              </div>
+              <p className="text-sm text-muted-foreground leading-relaxed">
+                Upload a PDF, slide deck, or notes — Atlas extracts topics,
+                concepts, formulas, and learning objectives, then wires them
+                into your course curriculum. Every assessment can trace back
+                to the source chunks that built it.
+              </p>
+            </div>
+
+            {/* Adaptive plan */}
+            <div className="rounded-xl border border-border/60 bg-background p-6">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="h-10 w-10 rounded-lg bg-success/10 flex items-center justify-center">
+                  <Layers className="h-5 w-5 text-success" />
+                </div>
+                <h3 className="text-lg font-semibold">
+                  Plans that adapt to the student
+                </h3>
+              </div>
+              <p className="text-sm text-muted-foreground leading-relaxed">
+                Study plans regenerate after every assessment, mission, and
+                mastery shift. Recency decay down-weights stale recommendations.
+                Calibration drift triggers personalized recalibration drills.
+                The plan is never out of date.
+              </p>
             </div>
           </div>
         </div>
