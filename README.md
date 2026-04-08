@@ -61,6 +61,7 @@ An adaptive learning platform for professors and students. Professors create cou
 - Structured JSON logging (production)
 - Health check endpoint (`/api/health`)
 - SEO (robots.txt, sitemap.xml, OpenGraph metadata)
+- **Canvas LMS integration** — OAuth2 connect, roster sync, grade passback (see [PRODUCTION.md](PRODUCTION.md#canvas-lms-integration))
 
 ## Getting Started
 

@@ -80,6 +80,27 @@ All cron endpoints fail closed — they return 500 if `CRON_SECRET` is not confi
 - [ ] Verify SPF/DKIM/DMARC for sending domain
 - [ ] Test email delivery in staging
 
+## Canvas LMS Integration
+
+Atlas integrates with Canvas LMS for OAuth2-based connection, roster sync, and grade passback. The feature is fully implemented (`src/lib/services/lms.ts`, `src/app/api/integrations/lms/`) and exposed via the admin Integrations page.
+
+- [x] OAuth2 authorize / token exchange / refresh flow
+- [x] Roster sync (fetch Canvas enrollments → create or match Atlas users)
+- [x] Grade passback (`pushGrades`) for Atlas assessments
+- [x] Token storage with auto-refresh on expiry
+- [x] Admin UI: connect dialog and sync panel
+- [x] Integration test (`src/__tests__/lms-sync-api.test.ts`)
+- [ ] Register Atlas as a Developer Key in your Canvas instance: **Canvas Admin → Developer Keys → + Developer Key → API Key**
+  - Redirect URI: `https://your-domain/api/integrations/lms/callback`
+  - Required scopes: `url:GET|/api/v1/courses`, `url:GET|/api/v1/courses/:course_id/enrollments`, `url:POST|/api/v1/courses/:course_id/assignments/:id/submissions/:user_id`
+- [ ] Set production env vars (uncomment in `.env.example`):
+  ```
+  CANVAS_URL="https://your-school.instructure.com"
+  CANVAS_CLIENT_ID="<from Canvas Developer Key>"
+  CANVAS_CLIENT_SECRET="<from Canvas Developer Key>"
+  ```
+- [ ] Test the OAuth round-trip in staging before enabling for professors
+
 ## Storage
 
 - [x] Storage abstraction layer (`src/lib/storage.ts`)
