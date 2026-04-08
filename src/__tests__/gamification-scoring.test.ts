@@ -1,23 +1,12 @@
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 
-// The module under test transitively imports services/events → services/event-bus,
-// which has a dynamic import of @google-cloud/pubsub that vite tries to statically
-// resolve. Stub the side-effect modules so only the pure functions load.
-vi.mock("@/lib/db", () => ({ db: {} }));
-vi.mock("@/lib/services/events", () => ({
-  logEvent: vi.fn(),
-  logEventsBatch: vi.fn(),
-}));
-vi.mock("@/lib/services/event-bus", () => ({
-  publishEvents: vi.fn(),
-}));
-
+// Pure helpers — no DB or event-bus side effects to mock.
 import {
   calculatePoints,
   isWellCalibrated,
   isOverconfident,
   isUnderconfident,
-} from "@/lib/services/gamification-scoring";
+} from "@/lib/services/gamification/calculations";
 import { DEFAULT_SCORING } from "@/lib/types/gamification";
 
 describe("calculatePoints", () => {

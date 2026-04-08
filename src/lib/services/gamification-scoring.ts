@@ -3,55 +3,26 @@ import { logEvent } from "@/lib/services/events";
 import {
   DEFAULT_SCORING,
   DEFAULT_READINESS_WEIGHTS,
-  type ScoringConfig,
   type ReadinessWeights,
 } from "@/lib/types/gamification";
 import {
   readinessLabelFromScore,
   topicMasteryStateFromMetrics,
 } from "@/lib/types/mastery";
+import {
+  calculatePoints,
+  isWellCalibrated,
+  isOverconfident,
+  isUnderconfident,
+} from "@/lib/services/gamification/calculations";
 
-// ── Confidence-Based Scoring Engine ──
-
-export function calculatePoints(
-  isCorrect: boolean,
-  confidenceLevel: number,
-  difficulty: string = "MEDIUM",
-  config: ScoringConfig = DEFAULT_SCORING
-): number {
-  const clampedConfidence = Math.max(1, Math.min(5, confidenceLevel));
-  const basePoints = isCorrect
-    ? config.correct[clampedConfidence]
-    : config.wrong[clampedConfidence];
-  const multiplier =
-    config.difficultyMultiplier[difficulty] ??
-    config.difficultyMultiplier["MEDIUM"];
-  return Math.round(basePoints * multiplier);
-}
-
-export function isWellCalibrated(
-  isCorrect: boolean,
-  confidenceLevel: number
-): boolean {
-  if (isCorrect && confidenceLevel >= 4) return true;
-  if (isCorrect && confidenceLevel === 3) return true;
-  if (!isCorrect && confidenceLevel <= 2) return true;
-  return false;
-}
-
-export function isOverconfident(
-  isCorrect: boolean,
-  confidenceLevel: number
-): boolean {
-  return !isCorrect && confidenceLevel >= 4;
-}
-
-export function isUnderconfident(
-  isCorrect: boolean,
-  confidenceLevel: number
-): boolean {
-  return isCorrect && confidenceLevel <= 2;
-}
+// Re-export pure scoring helpers so existing import paths keep working.
+export {
+  calculatePoints,
+  isWellCalibrated,
+  isOverconfident,
+  isUnderconfident,
+};
 
 // ── Record a practice response with scoring ──
 
