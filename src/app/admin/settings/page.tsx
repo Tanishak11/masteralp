@@ -44,7 +44,7 @@ export default async function AdminSettingsPage() {
   const emailNotifications = (settings.emailNotifications as boolean) ?? true;
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader
         title="Settings"
         description="Institution configuration and preferences."
@@ -209,6 +209,6 @@ export default async function AdminSettingsPage() {
           </CardContent>
         </Card>
       </div>
-    </>
+    </div>
   );
 }

@@ -52,14 +52,14 @@ export default async function IntegrationsPage() {
     : [];
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader
         title="Integrations"
         description="Connect external systems for roster sync, content import, and analytics."
       />
 
       {integrations.length > 0 && (
-        <div className="space-y-4 mb-8">
+        <div className="space-y-4">
           <h2 className="text-sm font-semibold uppercase tracking-wider text-muted-foreground">
             Active connections
           </h2>
@@ -74,8 +74,8 @@ export default async function IntegrationsPage() {
               <Card key={integration.id}>
                 <CardContent>
                   <div className="flex items-start gap-4">
-                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-zinc-100 dark:bg-zinc-800">
-                      <TypeIcon className="h-5 w-5 text-zinc-600" />
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted">
+                      <TypeIcon className="h-5 w-5 text-muted-foreground" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2 mb-1">
@@ -118,6 +118,6 @@ export default async function IntegrationsPage() {
           Integration connections are configured per-institution. Contact support for custom integration setup.
         </p>
       </div>
-    </>
+    </div>
   );
 }

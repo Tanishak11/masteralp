@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
+import { EmptyState } from "@/components/layout/empty-state";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Library } from "lucide-react";
@@ -98,7 +99,7 @@ export default async function QuestionBankPage({
   );
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader
         title="Question Bank"
         description={`${totalCount} question${totalCount !== 1 ? "s" : ""} across ${courses.length} course${courses.length !== 1 ? "s" : ""}.`}
@@ -109,21 +110,17 @@ export default async function QuestionBankPage({
       />
 
       {courseBlocks.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-16">
-            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-100 dark:bg-zinc-800">
-              <Library className="h-6 w-6 text-zinc-400" />
-            </div>
-            <h3 className="mb-1 text-lg font-medium">
-              {q || difficultyFilter ? "No matching questions" : "No questions yet"}
-            </h3>
-            <p className="max-w-sm text-center text-sm text-muted-foreground">
-              {q || difficultyFilter
-                ? "Try adjusting your search or filters."
-                : "Add assessments and questions inside a course to populate this view."}
-            </p>
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={Library}
+          title={q || difficultyFilter ? "No matching questions" : "No questions yet"}
+          description={
+            q || difficultyFilter
+              ? "Try adjusting your search or filters."
+              : "Add assessments and questions inside a course to populate this view."
+          }
+          bordered
+          compact
+        />
       ) : (
         <div className="space-y-6">
           {courseBlocks.map(({ course, questions: qs }) => (
@@ -211,6 +208,6 @@ export default async function QuestionBankPage({
           )}
         </div>
       )}
-    </>
+    </div>
   );
 }

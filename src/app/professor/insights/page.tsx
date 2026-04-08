@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
+import { StatCard } from "@/components/layout/stat-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -166,32 +167,18 @@ export default async function InsightsPage() {
   const totalSignals = confidenceSignals.mastery + confidenceSignals.unstable + confidenceSignals.misconception + confidenceSignals.knowledgeGap;
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader
         title="Insights"
         description="Cross-course performance analytics and learning patterns."
       />
 
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 mb-8">
-        {[
-          { label: "Courses", value: courses.length, icon: BookOpen },
-          { label: "Students", value: totalStudents, icon: Users },
-          { label: "Assessments", value: totalAssessments, icon: Target },
-          { label: "Avg. Score", value: avgScore != null ? `${avgScore}%` : "—", icon: TrendingUp },
-          { label: "Retakes", value: retakeVersions, icon: RefreshCcw },
-        ].map((stat) => (
-          <Card key={stat.label}>
-            <CardContent>
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground">{stat.label}</p>
-                  <p className="text-2xl font-semibold mt-1">{stat.value}</p>
-                </div>
-                <stat.icon className="h-5 w-5 text-muted-foreground" />
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+        <StatCard label="Courses" value={courses.length} icon={BookOpen} />
+        <StatCard label="Students" value={totalStudents} icon={Users} />
+        <StatCard label="Assessments" value={totalAssessments} icon={Target} />
+        <StatCard label="Avg. Score" value={avgScore != null ? `${avgScore}%` : "—"} icon={TrendingUp} />
+        <StatCard label="Retakes" value={retakeVersions} icon={RefreshCcw} />
       </div>
 
       <InsightsCharts
@@ -200,7 +187,7 @@ export default async function InsightsPage() {
         assessmentData={assessmentData}
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card>
           <CardHeader>
             <CardTitle className="font-medium flex items-center gap-2">
@@ -252,11 +239,11 @@ export default async function InsightsPage() {
                 No students flagged as at-risk. Great job!
               </p>
             ) : (
-              <div className="space-y-3">
+              <ul className="divide-y divide-border">
                 {atRiskStudents.map((student) => (
-                  <div
+                  <li
                     key={student.name}
-                    className="flex items-center justify-between py-2 border-b last:border-0"
+                    className="flex items-center justify-between py-2.5"
                   >
                     <div>
                       <p className="text-sm font-medium">{student.name}</p>
@@ -265,9 +252,9 @@ export default async function InsightsPage() {
                       </p>
                     </div>
                     <Badge variant="destructive">{student.avg}% avg</Badge>
-                  </div>
+                  </li>
                 ))}
-              </div>
+              </ul>
             )}
           </CardContent>
         </Card>
@@ -275,7 +262,7 @@ export default async function InsightsPage() {
 
       {/* Confidence signals */}
       {totalSignals > 0 && (
-        <Card className="mt-6">
+        <Card>
           <CardHeader>
             <CardTitle className="font-medium flex items-center gap-2">
               <Target className="h-4 w-4" />
@@ -288,7 +275,7 @@ export default async function InsightsPage() {
                 { label: "Confident + Correct", value: confidenceSignals.mastery, color: "text-success" },
                 { label: "Correct + Unsure", value: confidenceSignals.unstable, color: "text-warning" },
                 { label: "Confident + Wrong", value: confidenceSignals.misconception, color: "text-destructive" },
-                { label: "Unsure + Wrong", value: confidenceSignals.knowledgeGap, color: "text-zinc-500" },
+                { label: "Unsure + Wrong", value: confidenceSignals.knowledgeGap, color: "text-muted-foreground" },
               ] as const).map((item) => (
                 <div key={item.label} className="space-y-2">
                   <div className="flex items-center justify-between text-sm">
@@ -308,6 +295,6 @@ export default async function InsightsPage() {
           </CardContent>
         </Card>
       )}
-    </>
+    </div>
   );
 }

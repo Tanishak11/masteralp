@@ -51,23 +51,21 @@ export default async function StudentCoursesPage() {
   }
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader
         title="My courses"
         description="Enrollments, workload, and how you are performing in each class."
       />
 
       {enrollments.length === 0 ? (
-        <Card className="border-border/80 shadow-sm">
-          <CardContent>
-            <EmptyState
-              icon={BookOpen}
-              title="No enrollments yet"
-              description="When your instructor enrolls you in a course, it will appear here with assessment counts and your average score."
-              action={{ label: "Join a course", href: "/student/join" }}
-            />
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={BookOpen}
+          title="No enrollments yet"
+          description="When your instructor enrolls you in a course, it will appear here with assessment counts and your average score."
+          action={{ label: "Join a course", href: "/student/join" }}
+          bordered
+          compact
+        />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
           {enrollments.map((e) => {
@@ -99,11 +97,11 @@ export default async function StudentCoursesPage() {
                       {e.course.professor.name}
                     </p>
                     <div className="flex flex-wrap gap-3 text-sm">
-                      <span className="inline-flex items-center gap-1.5 rounded-md bg-zinc-50 dark:bg-zinc-800 px-2.5 py-1 text-muted-foreground">
+                      <span className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2.5 py-1 text-muted-foreground">
                         <BarChart3 className="h-4 w-4" />
                         {nAssess} assessment{nAssess === 1 ? "" : "s"}
                       </span>
-                      <span className="inline-flex items-center gap-1.5 rounded-md bg-zinc-50 dark:bg-zinc-800 px-2.5 py-1 tabular-nums text-muted-foreground">
+                      <span className="inline-flex items-center gap-1.5 rounded-md bg-muted px-2.5 py-1 tabular-nums text-muted-foreground">
                         Avg. score:{" "}
                         <span className="font-medium text-foreground">
                           {avg != null ? `${avg}%` : "—"}
@@ -117,6 +115,6 @@ export default async function StudentCoursesPage() {
           })}
         </div>
       )}
-    </>
+    </div>
   );
 }

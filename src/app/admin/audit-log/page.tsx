@@ -2,11 +2,12 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
+import { StatCard } from "@/components/layout/stat-card";
 import { Pagination } from "@/components/layout/pagination";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { format } from "date-fns";
-import { ScrollText, Activity, Shield } from "lucide-react";
+import { ScrollText, Activity, Shield, FileText } from "lucide-react";
 
 const EVENT_LABELS: Record<string, { label: string; color: string }> = {
   ASSESSMENT_SUBMITTED: { label: "Assessment submitted", color: "text-info" },
@@ -77,61 +78,21 @@ export default async function AuditLogPage({
   const uniqueUserCount = new Set(rawEvents.map((e) => e.userId)).size;
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader
         title="Audit Log"
         description="System-wide event log for compliance and monitoring."
       />
 
-      <div className="grid grid-cols-2 gap-4 mb-6 lg:grid-cols-4">
-        <Card>
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Total events</p>
-                <p className="text-2xl font-semibold mt-1">{totalEvents}</p>
-              </div>
-              <Activity className="h-5 w-5 text-muted-foreground" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Event types</p>
-                <p className="text-2xl font-semibold mt-1">{eventCounts.length}</p>
-              </div>
-              <ScrollText className="h-5 w-5 text-muted-foreground" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Users (this page)</p>
-                <p className="text-2xl font-semibold mt-1">{uniqueUserCount}</p>
-              </div>
-              <Shield className="h-5 w-5 text-muted-foreground" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Page</p>
-                <p className="text-2xl font-semibold mt-1">{page} / {totalPages}</p>
-              </div>
-              <Activity className="h-5 w-5 text-muted-foreground" />
-            </div>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard label="Total events" value={totalEvents} icon={Activity} />
+        <StatCard label="Event types" value={eventCounts.length} icon={ScrollText} />
+        <StatCard label="Users (this page)" value={uniqueUserCount} icon={Shield} />
+        <StatCard label="Page" value={`${page} / ${totalPages}`} icon={FileText} />
       </div>
 
       {page === 1 && (
-        <Card className="mb-6">
+        <Card>
           <CardHeader>
             <CardTitle className="font-medium">Event breakdown</CardTitle>
           </CardHeader>
@@ -143,7 +104,7 @@ export default async function AuditLogPage({
                   const config = EVENT_LABELS[ec.type];
                   return (
                     <Badge key={ec.type} variant="outline" className="text-xs font-normal py-1">
-                      <span className={config?.color ?? "text-zinc-600"}>
+                      <span className={config?.color ?? "text-muted-foreground"}>
                         {config?.label ?? ec.type}
                       </span>
                       <span className="ml-1.5 font-semibold">{ec._count.id}</span>
@@ -167,19 +128,19 @@ export default async function AuditLogPage({
               No events recorded yet.
             </p>
           ) : (
-            <div className="space-y-1">
+            <ul className="divide-y divide-border">
               {events.map((event) => {
                 const config = EVENT_LABELS[event.type];
                 return (
-                  <div
+                  <li
                     key={event.id}
-                    className="flex items-center gap-3 py-2 border-b last:border-0 text-sm"
+                    className="flex items-center gap-3 py-2.5 text-sm"
                   >
                     <span className="text-xs text-muted-foreground tabular-nums shrink-0 w-36">
                       {format(event.createdAt, "MMM d, HH:mm:ss")}
                     </span>
                     <Badge variant="outline" className="text-xs font-normal shrink-0">
-                      <span className={config?.color ?? "text-zinc-600"}>
+                      <span className={config?.color ?? "text-muted-foreground"}>
                         {config?.label ?? event.type}
                       </span>
                     </Badge>
@@ -194,15 +155,15 @@ export default async function AuditLogPage({
                         {event.course.code}
                       </span>
                     )}
-                  </div>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           )}
         </CardContent>
       </Card>
 
       <Pagination currentPage={page} totalPages={totalPages} baseHref="/admin/audit-log" />
-    </>
+    </div>
   );
 }

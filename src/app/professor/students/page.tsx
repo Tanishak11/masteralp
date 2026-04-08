@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { format } from "date-fns";
 import { PageHeader } from "@/components/layout/page-header";
+import { EmptyState } from "@/components/layout/empty-state";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Users, BookOpen, Calendar } from "lucide-react";
@@ -111,25 +112,20 @@ export default async function AllStudentsPage() {
     .sort((a, b) => a.student.name.localeCompare(b.student.name));
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader
         title="All Students"
         description="Cross-course roster with enrollments and performance at a glance."
       />
 
       {rows.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-16">
-            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-100 dark:bg-zinc-800">
-              <Users className="h-6 w-6 text-zinc-400" />
-            </div>
-            <h3 className="mb-1 text-lg font-medium">No students yet</h3>
-            <p className="max-w-sm text-center text-sm text-muted-foreground">
-              When learners enroll in your courses, they will appear here with
-              enrollment dates and scores.
-            </p>
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={Users}
+          title="No students yet"
+          description="When learners enroll in your courses, they will appear here with enrollment dates and scores."
+          bordered
+          compact
+        />
       ) : (
         <div className="space-y-4">
           {rows.map(({ student, rows: courseRows, overallAvg }) => (
@@ -207,6 +203,6 @@ export default async function AllStudentsPage() {
           ))}
         </div>
       )}
-    </>
+    </div>
   );
 }

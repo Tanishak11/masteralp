@@ -57,7 +57,7 @@ export default function StudentMessagesPage() {
   }
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader
         title="Messages"
         description="Guidance and recommendations from your professors."
@@ -70,6 +70,6 @@ export default function StudentMessagesPage() {
         interventions={interventions}
         onAcknowledge={handleRefresh}
       />
-    </>
+    </div>
   );
 }

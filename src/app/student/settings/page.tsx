@@ -61,7 +61,7 @@ export default function StudentSettingsPage() {
   }
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader
         title="Settings"
         description="Your profile and study preferences."
@@ -268,6 +268,6 @@ export default function StudentSettingsPage() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </>
+    </div>
   );
 }

@@ -204,7 +204,7 @@ export default function ProfessorMaterialsPage() {
   }
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader
         title="Content Library"
         description="Your intelligent academic content system. Upload materials and Atlas organizes them by topic, concept, difficulty, and relevance."
@@ -369,7 +369,7 @@ export default function ProfessorMaterialsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
+    </div>
   );
 }
 

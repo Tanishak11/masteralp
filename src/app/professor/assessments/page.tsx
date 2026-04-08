@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
+import { EmptyState } from "@/components/layout/empty-state";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ClipboardList, ArrowRight } from "lucide-react";
@@ -78,14 +79,14 @@ export default async function AllAssessmentsPage({
   }
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader
         title="All Assessments"
         description={`${totalCount} assessment${totalCount !== 1 ? "s" : ""} across your courses.`}
       />
 
       {totalCount > 0 && (
-        <div className="flex flex-wrap gap-2 mb-6">
+        <div className="flex flex-wrap gap-2">
           {STATUS_FILTERS.map((f) => (
             <Link
               key={f.value}
@@ -116,23 +117,21 @@ export default async function AllAssessmentsPage({
       )}
 
       {assessments.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-16">
-            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-100 dark:bg-zinc-800">
-              <ClipboardList className="h-6 w-6 text-zinc-400" />
-            </div>
-            <h3 className="mb-1 text-lg font-medium">
-              {statusFilter !== "all"
-                ? `No ${statusFilter.toLowerCase()} assessments`
-                : "No assessments yet"}
-            </h3>
-            <p className="max-w-sm text-center text-sm text-muted-foreground">
-              {statusFilter !== "all"
-                ? "Try a different filter."
-                : "Create assessments from a course to see them listed here."}
-            </p>
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={ClipboardList}
+          title={
+            statusFilter !== "all"
+              ? `No ${statusFilter.toLowerCase()} assessments`
+              : "No assessments yet"
+          }
+          description={
+            statusFilter !== "all"
+              ? "Try a different filter."
+              : "Create assessments from a course to see them listed here."
+          }
+          bordered
+          compact
+        />
       ) : (
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
           {assessments.map((a) => (
@@ -182,6 +181,6 @@ export default async function AllAssessmentsPage({
           ))}
         </div>
       )}
-    </>
+    </div>
   );
 }

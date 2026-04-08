@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
+import { StatCard } from "@/components/layout/stat-card";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -87,77 +88,40 @@ export default async function CompliancePage() {
   const totalCount = complianceChecks.length;
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader
         title="Compliance & Security"
         description="Data governance, privacy controls, and regulatory compliance status."
       />
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3 mb-8">
-        <Card>
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Compliance score</p>
-                <p className="text-2xl font-semibold mt-1">
-                  {Math.round((enabledCount / totalCount) * 100)}%
-                </p>
-              </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-zinc-100 dark:bg-zinc-800">
-                <Shield className="h-5 w-5 text-muted-foreground" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Audit events</p>
-                <p className="text-2xl font-semibold mt-1">
-                  {auditEventCount.toLocaleString()}
-                </p>
-              </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-zinc-100 dark:bg-zinc-800">
-                <ScrollText className="h-5 w-5 text-muted-foreground" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Data retention</p>
-                <p className="text-2xl font-semibold mt-1">{dataRetentionDays} days</p>
-              </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-zinc-100 dark:bg-zinc-800">
-                <Clock className="h-5 w-5 text-muted-foreground" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard label="Compliance score" value={`${Math.round((enabledCount / totalCount) * 100)}%`} icon={Shield} />
+        <StatCard label="Audit events" value={auditEventCount.toLocaleString()} icon={ScrollText} />
+        <StatCard label="Data retention" value={`${dataRetentionDays} days`} icon={Clock} />
+        <StatCard label="Checks active" value={`${enabledCount}/${totalCount}`} icon={CheckCircle2} />
       </div>
 
       <Card>
         <CardHeader>
           <CardTitle className="font-medium flex items-center gap-2">
-            <Shield className="h-4 w-4" />
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
+              <Shield className="h-4 w-4 text-primary" />
+            </div>
             Security checklist
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="space-y-1">
+          <ul className="divide-y divide-border">
             {complianceChecks.map((check) => {
               const Icon = check.icon;
               const isEnabled = check.status === "enabled";
               return (
-                <div
+                <li
                   key={check.name}
-                  className="flex items-center gap-4 py-3 border-b last:border-0"
+                  className="flex items-center gap-4 py-2.5"
                 >
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-zinc-100 dark:bg-zinc-800">
-                    <Icon className="h-4 w-4 text-zinc-600" />
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted">
+                    <Icon className="h-4 w-4 text-muted-foreground" />
                   </div>
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium">{check.name}</p>
@@ -174,14 +138,14 @@ export default async function CompliancePage() {
                       Not configured
                     </Badge>
                   )}
-                </div>
+                </li>
               );
             })}
-          </div>
+          </ul>
         </CardContent>
       </Card>
 
-      <div className="mt-6">
+      <div>
         <Link
           href="/admin/audit-log"
           className="text-sm text-primary hover:underline"
@@ -189,6 +153,6 @@ export default async function CompliancePage() {
           View full audit log &rarr;
         </Link>
       </div>
-    </>
+    </div>
   );
 }

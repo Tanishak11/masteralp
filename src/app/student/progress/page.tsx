@@ -2,12 +2,13 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
+import { StatCard } from "@/components/layout/stat-card";
+import { EmptyState } from "@/components/layout/empty-state";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { MasteryCard } from "@/components/features/mastery/mastery-card";
-import { StreakBadge } from "@/components/features/study-plan/streak-badge";
 import { PerformanceTrend } from "@/components/features/analytics/performance-trend";
-import { BarChart3, Target, ArrowRight } from "lucide-react";
+import { BarChart3, Target, ArrowRight, Flame, GraduationCap } from "lucide-react";
 import Link from "next/link";
 
 export default async function StudentProgressPage() {
@@ -89,7 +90,7 @@ export default async function StudentProgressPage() {
   }
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader
         title="Mastery Progress"
         description="See where you stand across all your courses."
@@ -103,81 +104,25 @@ export default async function StudentProgressPage() {
         </Link>
       </PageHeader>
 
-      <div className="mb-8 grid grid-cols-1 gap-4 sm:grid-cols-4">
-        <Card className="border-destructive/60">
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Misconceptions</p>
-                <p className="mt-1 text-3xl font-semibold tracking-tight text-destructive">
-                  {misconceptions.length}
-                </p>
-              </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-destructive/10">
-                <Target className="h-5 w-5 text-destructive" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-warning/60">
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Unstable</p>
-                <p className="mt-1 text-3xl font-semibold tracking-tight text-warning">
-                  {unstable.length}
-                </p>
-              </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-warning/10">
-                <BarChart3 className="h-5 w-5 text-warning" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-success/60">
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Mastered</p>
-                <p className="mt-1 text-3xl font-semibold tracking-tight text-success">
-                  {mastered.length}
-                </p>
-              </div>
-              <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-success/10">
-                <Target className="h-5 w-5 text-success" />
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-        <Card className="border-orange-200/60">
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Best streak</p>
-                <p className="mt-1 text-3xl font-semibold tracking-tight text-orange-600">
-                  {bestStreak}d
-                </p>
-              </div>
-              <StreakBadge streak={bestStreak} />
-            </div>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard label="Misconceptions" value={misconceptions.length} icon={Target} />
+        <StatCard label="Unstable" value={unstable.length} icon={BarChart3} />
+        <StatCard label="Mastered" value={mastered.length} icon={Target} />
+        <StatCard label="Best streak" value={`${bestStreak}d`} icon={Flame} />
       </div>
 
       {trendData.length >= 2 && (
-        <div className="mb-8">
-          <PerformanceTrend data={trendData} title="Overall score trend" />
-        </div>
+        <PerformanceTrend data={trendData} title="Overall score trend" />
       )}
 
       {enrollments.length === 0 ? (
-        <Card>
-          <CardContent className="py-16 text-center">
-            <p className="text-sm text-muted-foreground">
-              Enroll in a course and complete assessments to see your mastery progress.
-            </p>
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={GraduationCap}
+          title="No mastery data yet"
+          description="Enroll in a course and complete assessments to see your mastery progress."
+          bordered
+          compact
+        />
       ) : (
         <div className="space-y-6">
           {enrollments.map((enrollment) => {
@@ -252,6 +197,6 @@ export default async function StudentProgressPage() {
           })}
         </div>
       )}
-    </>
+    </div>
   );
 }

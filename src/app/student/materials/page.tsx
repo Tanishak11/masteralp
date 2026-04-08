@@ -189,7 +189,7 @@ export default function StudentMaterialsPage() {
   }
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader title="Study Materials" description="Your intelligent content library. Materials are organized by what's inside them — not just filenames.">
         <Button variant="outline" size="sm" onClick={() => router.push("/student/materials/generate")}>
           <Sparkles className="mr-2 h-4 w-4" />Generate
@@ -382,7 +382,7 @@ export default function StudentMaterialsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
+    </div>
   );
 }
 

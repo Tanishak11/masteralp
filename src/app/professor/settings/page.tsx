@@ -208,7 +208,7 @@ export default function ProfessorSettingsPage() {
   }
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader
         title="Settings"
         description="Account, notifications, and teaching preferences."
@@ -455,6 +455,6 @@ export default function ProfessorSettingsPage() {
           </CardContent>
         </Card>
       </div>
-    </>
+    </div>
   );
 }

@@ -107,14 +107,14 @@ export default async function StudentAssessmentsPage({
   };
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader
         title="Assessments"
         description="Everything published in your enrolled courses, with due dates and your status."
       />
 
       {rows.length > 0 && (
-        <div className="flex flex-wrap gap-2 mb-6">
+        <div className="flex flex-wrap gap-2">
           {STATUS_FILTERS.map((f) => (
             <Link
               key={f.value}
@@ -145,23 +145,21 @@ export default async function StudentAssessmentsPage({
       )}
 
       {filtered.length === 0 ? (
-        <Card className="border-border/80 shadow-sm">
-          <CardContent>
-            <EmptyState
-              icon={ClipboardList}
-              title={
-                statusFilter !== "all"
-                  ? `No ${statusFilter.replace("_", " ")} assessments`
-                  : "No published assessments"
-              }
-              description={
-                statusFilter !== "all"
-                  ? "Try a different filter above."
-                  : "Your instructors will publish quizzes and exams here when they are ready."
-              }
-            />
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={ClipboardList}
+          title={
+            statusFilter !== "all"
+              ? `No ${statusFilter.replace("_", " ")} assessments`
+              : "No published assessments"
+          }
+          description={
+            statusFilter !== "all"
+              ? "Try a different filter above."
+              : "Your instructors will publish quizzes and exams here when they are ready."
+          }
+          bordered
+          compact
+        />
       ) : (
         <div className="grid grid-cols-1 gap-3">
           {filtered.map(({ assessment: a, mine, rowStatus }) => {
@@ -216,6 +214,6 @@ export default async function StudentAssessmentsPage({
           })}
         </div>
       )}
-    </>
+    </div>
   );
 }

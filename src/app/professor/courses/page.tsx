@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
+import { EmptyState } from "@/components/layout/empty-state";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -26,7 +27,7 @@ export default async function CoursesPage() {
   });
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader
         title="Courses"
         description="Manage your courses, students, and assessments."
@@ -40,23 +41,14 @@ export default async function CoursesPage() {
       </PageHeader>
 
       {courses.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-16">
-            <div className="h-12 w-12 rounded-xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center mb-4">
-              <BookOpen className="h-6 w-6 text-zinc-400" />
-            </div>
-            <h3 className="text-lg font-medium mb-1">No courses yet</h3>
-            <p className="text-muted-foreground text-sm mb-6 text-center max-w-sm">
-              Create your first course to start building assessments and tracking student performance.
-            </p>
-            <Button asChild>
-              <Link href="/professor/courses/new">
-                <Plus className="mr-2 h-4 w-4" />
-                Create your first course
-              </Link>
-            </Button>
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={BookOpen}
+          title="No courses yet"
+          description="Create your first course to start building assessments and tracking student performance."
+          action={{ label: "Create your first course", href: "/professor/courses/new" }}
+          bordered
+          compact
+        />
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {courses.map((course) => (
@@ -89,6 +81,6 @@ export default async function CoursesPage() {
           ))}
         </div>
       )}
-    </>
+    </div>
   );
 }

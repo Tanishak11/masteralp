@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
+import { EmptyState } from "@/components/layout/empty-state";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { InterventionCreateDialog } from "@/components/features/interventions/intervention-create-dialog";
@@ -21,7 +22,7 @@ const TYPE_CONFIG: Record<string, { label: string; color: string }> = {
   REVIEW_TOPIC: { label: "Review Topic", color: "text-info" },
   PRACTICE_CONCEPT: { label: "Practice Concept", color: "text-warning" },
   OFFICE_HOURS: { label: "Office Hours", color: "text-purple-600" },
-  GENERAL_MESSAGE: { label: "Message", color: "text-zinc-600" },
+  GENERAL_MESSAGE: { label: "Message", color: "text-muted-foreground" },
 };
 
 export default async function InterventionsPage() {
@@ -55,13 +56,13 @@ export default async function InterventionsPage() {
   const acknowledgedCount = interventions.filter((i) => i.status === "ACKNOWLEDGED").length;
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader
         title="Interventions"
         description="Reach out to students who need help. Track your outreach and their responses."
       />
 
-      <div className="flex items-center gap-4 mb-6">
+      <div className="flex items-center gap-4">
         <div className="flex gap-2">
           <Badge variant="destructive">
             {activeCount} active
@@ -86,18 +87,13 @@ export default async function InterventionsPage() {
       </div>
 
       {interventions.length === 0 ? (
-        <Card>
-          <CardContent className="flex flex-col items-center justify-center py-16">
-            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-100 dark:bg-zinc-800">
-              <Send className="h-6 w-6 text-zinc-400" />
-            </div>
-            <h3 className="mb-1 text-lg font-medium">No interventions yet</h3>
-            <p className="max-w-sm text-center text-sm text-muted-foreground">
-              Create an intervention to reach out to a student who may be struggling.
-              They&apos;ll see it in their dashboard.
-            </p>
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={Send}
+          title="No interventions yet"
+          description="Create an intervention to reach out to a student who may be struggling. They'll see it in their dashboard."
+          bordered
+          compact
+        />
       ) : (
         <div className="space-y-3">
           {interventions.map((intervention) => {
@@ -156,6 +152,6 @@ export default async function InterventionsPage() {
           })}
         </div>
       )}
-    </>
+    </div>
   );
 }

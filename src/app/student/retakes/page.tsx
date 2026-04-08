@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
+import { EmptyState } from "@/components/layout/empty-state";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -98,26 +99,20 @@ export default async function StudentRetakesPage() {
     retakeVersions.length === 0 && gradeRecoveries.length === 0;
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader
         title="Retakes"
         description="Follow retake approvals, start approved attempts, and review grade recovery when it applies."
       />
 
       {empty ? (
-        <Card className="border-zinc-200/80 shadow-sm">
-          <CardContent className="flex flex-col items-center justify-center py-16">
-            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-100 dark:bg-zinc-800">
-              <RefreshCcw className="h-6 w-6 text-zinc-400" />
-            </div>
-            <h3 className="mb-1 text-lg font-medium">No retakes yet</h3>
-            <p className="max-w-sm text-center text-sm text-muted-foreground">
-              After you complete an assessment, your instructor may enable
-              retakes. Request a retake from your results or study plan when
-              available.
-            </p>
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={RefreshCcw}
+          title="No retakes yet"
+          description="After you complete an assessment, your instructor may enable retakes. Request a retake from your results or study plan when available."
+          bordered
+          compact
+        />
       ) : (
         <div className="space-y-10">
           {retakeVersions.length > 0 ? (
@@ -153,7 +148,7 @@ export default async function StudentRetakesPage() {
 
                   return (
                     <li key={rv.id}>
-                      <Card className="border-zinc-200/80 shadow-sm">
+                      <Card className="border-border/80 shadow-sm">
                         <CardHeader>
                           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                             <div className="min-w-0">
@@ -235,7 +230,7 @@ export default async function StudentRetakesPage() {
               <ul className="space-y-3">
                 {gradeRecoveries.map((gr) => (
                   <li key={gr.id}>
-                    <Card className="border-zinc-200/80 shadow-sm">
+                    <Card className="border-border/80 shadow-sm">
                       <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                         <div className="min-w-0">
                           <p className="font-medium">
@@ -283,6 +278,6 @@ export default async function StudentRetakesPage() {
           ) : null}
         </div>
       )}
-    </>
+    </div>
   );
 }

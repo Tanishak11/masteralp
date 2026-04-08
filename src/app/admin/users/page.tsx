@@ -2,6 +2,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
+import { StatCard } from "@/components/layout/stat-card";
 import { Pagination } from "@/components/layout/pagination";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -75,60 +76,20 @@ export default async function AdminUsersPage({
   );
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader
         title="Users"
         description="Manage all platform users across the institution."
       />
 
-      <div className="grid grid-cols-2 gap-4 mb-6 lg:grid-cols-4">
-        <Card>
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Total users</p>
-                <p className="text-2xl font-semibold mt-1">{totalUsers}</p>
-              </div>
-              <Users className="h-5 w-5 text-muted-foreground" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Students</p>
-                <p className="text-2xl font-semibold mt-1">{roleStats.STUDENT ?? 0}</p>
-              </div>
-              <GraduationCap className="h-5 w-5 text-muted-foreground" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Professors</p>
-                <p className="text-2xl font-semibold mt-1">{roleStats.PROFESSOR ?? 0}</p>
-              </div>
-              <BookOpen className="h-5 w-5 text-muted-foreground" />
-            </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm text-muted-foreground">Admins</p>
-                <p className="text-2xl font-semibold mt-1">{roleStats.UNIVERSITY_ADMIN ?? 0}</p>
-              </div>
-              <Shield className="h-5 w-5 text-muted-foreground" />
-            </div>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard label="Total users" value={totalUsers} icon={Users} />
+        <StatCard label="Students" value={roleStats.STUDENT ?? 0} icon={GraduationCap} />
+        <StatCard label="Professors" value={roleStats.PROFESSOR ?? 0} icon={BookOpen} />
+        <StatCard label="Admins" value={roleStats.UNIVERSITY_ADMIN ?? 0} icon={Shield} />
       </div>
 
-      <Card className="mb-4">
+      <Card>
         <CardContent className="pt-4 pb-4">
           <form method="GET" action="/admin/users" className="flex items-center gap-2">
             <Search className="h-4 w-4 text-muted-foreground shrink-0" />
@@ -157,7 +118,7 @@ export default async function AdminUsersPage({
               </p>
             </div>
           ) : (
-            <div className="space-y-1">
+            <ul className="divide-y divide-border">
               {users.map((user) => {
                 const rc = ROLE_CONFIG[user.role] ?? { label: user.role, variant: "outline" as const };
                 const context =
@@ -168,11 +129,11 @@ export default async function AdminUsersPage({
                     : "";
 
                 return (
-                  <div
+                  <li
                     key={user.id}
-                    className="flex items-center gap-3 py-3 border-b last:border-0"
+                    className="flex items-center gap-3 py-2.5"
                   >
-                    <div className="h-9 w-9 rounded-full bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-xs font-medium shrink-0">
+                    <div className="h-9 w-9 rounded-full bg-muted flex items-center justify-center text-xs font-medium shrink-0">
                       {user.name
                         ?.split(" ")
                         .map((n) => n[0])
@@ -195,10 +156,10 @@ export default async function AdminUsersPage({
                     <span className="text-xs text-muted-foreground tabular-nums shrink-0 hidden md:inline">
                       {format(user.createdAt, "MMM d, yyyy")}
                     </span>
-                  </div>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           )}
         </CardContent>
       </Card>
@@ -208,6 +169,6 @@ export default async function AdminUsersPage({
         totalPages={totalPages}
         baseHref={q ? `/admin/users?q=${encodeURIComponent(q)}` : "/admin/users"}
       />
-    </>
+    </div>
   );
 }
