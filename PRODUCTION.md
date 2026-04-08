@@ -101,6 +101,69 @@ Atlas integrates with Canvas LMS for OAuth2-based connection, roster sync, and g
   ```
 - [ ] Test the OAuth round-trip in staging before enabling for professors
 
+## Adaptive Learning Engine
+
+Atlas's flagship differentiator. The full loop is wired end-to-end and
+production-ready as of the `20260408000000_adaptive_learning_foundation`
+migration.
+
+- [x] **Confidence-aware grading** — every practice answer carries a
+      confidence rating (1-5). Persisted via `/api/student/practice-score`.
+- [x] **Calibration feedback loop** — `analyzeResponse()` returns plain-English
+      verdict + coaching tip after each response. `computeCalibrationTrend()`
+      surfaces recent direction (improving / declining / stable).
+- [x] **Misconception taxonomy** — `ErrorType` enum with 7 categories
+      (CONCEPTUAL / PROCEDURAL / COMPUTATIONAL / CARELESS / TERMINOLOGY /
+      PREREQUISITE / UNCATEGORISED). Heuristic classifier in
+      `error-classifier.ts` runs on every wrong answer; AI labeller can be
+      added behind the same interface.
+- [x] **Per-error practice targeting** — `getDominantErrorPatterns()` queries
+      labelled responses by frequency × recency. Injected into the practice
+      test AI prompt with a "30% of questions should target these error
+      patterns" directive.
+- [x] **Recency decay in mission ranking** — `recencyMultiplier()` gently
+      down-weights stale missions (60+ days = 0.65× score) so fresh
+      recommendations rise.
+- [x] **Adaptive plan regeneration** — `markStudyPlansStaleForStudent()`
+      triggered after assessment grading and mission completion.
+      `clearStaleMarker()` runs after successful regeneration. Frontend
+      shows a "your plan is refreshing" banner when stale.
+- [x] **Concept prerequisite graph schema** — `ConceptPrerequisite` model
+      with strength + provenance. Population strategy is the next session.
+
+**Activation:** apply migrations with `npx prisma migrate deploy`. The
+heuristic classifier runs automatically — no extra configuration needed.
+
+## Materials Intelligence (Knowledge Graph)
+
+- [x] **Text extraction** — PDF (unpdf), DOCX (mammoth), TXT, Markdown
+- [x] **Semantic chunking** — section-aware, 1500-token targets, 200-token
+      overlap, heading detection
+- [x] **AI material analysis** — gpt-4o-mini extracts summaries, key
+      takeaways, topics, concepts, formulas, testable content, learning
+      objectives, recommended uses
+- [x] **Knowledge graph linking** — extracted topics/concepts auto-link to
+      course Topic / Concept tables with link provenance (EXACT / FUZZY /
+      AI_INFERRED / MANUAL / UNLINKED) and confidence scoring
+- [x] **Manual relink UI** — `KnowledgeGraphPanel` lets professors fix
+      unlinked items with a one-click picker. Manual links are preserved
+      across re-analysis.
+- [x] **Bidirectional traceability** — `Question.sourceMaterialId`,
+      `AssessmentMaterial`, `StudyPlanMaterial` junction tables let you
+      query "what materials built this exam?" and "which assessments
+      depend on this material?"
+- [x] **Material usage view** — professor materials detail page now shows
+      assessment count, study plan count, question count, recent
+      assessments built from the material, and the linkage breakdown
+      (exact / manual / fuzzy / unlinked) as a stacked bar.
+- [x] **Coverage analysis** — per-topic and per-concept material counts,
+      list of uncovered curriculum entities
+- [x] **Student recommendations** — weak-topic, pre-assessment,
+      remediation, and recent material surfacing
+- [ ] **Vector embeddings** for semantic retrieval (currently TF-IDF)
+- [ ] **Question-level chunk traceability** — schema is ready, generation
+      pipeline wiring is the next session
+
 ## Storage
 
 - [x] Storage abstraction layer (`src/lib/storage.ts`)
