@@ -33,9 +33,11 @@ import {
   AlertTriangle,
   Beaker,
   Tag,
+  Link2,
 } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
+import { KnowledgeGraphPanel } from "@/components/features/materials/knowledge-graph-panel";
 
 interface Chunk {
   id: string;
@@ -85,6 +87,7 @@ interface MaterialInsight {
 }
 
 interface TopicEntry {
+  id: string;
   name: string;
   description: string | null;
   parentTopic: string | null;
@@ -92,14 +95,21 @@ interface TopicEntry {
   isInferred: boolean;
   sourceChunks: string[];
   sortOrder: number;
+  courseTopicId: string | null;
+  linkSource: "EXACT" | "FUZZY" | "AI_INFERRED" | "MANUAL" | "UNLINKED";
+  linkConfidence: number | null;
 }
 
 interface ConceptEntry {
+  id: string;
   name: string;
   definition: string | null;
   category: string | null;
   relatedTopics: string[];
   isInferred: boolean;
+  courseConceptId: string | null;
+  linkSource: "EXACT" | "FUZZY" | "AI_INFERRED" | "MANUAL" | "UNLINKED";
+  linkConfidence: number | null;
 }
 
 interface MaterialDetail {
@@ -412,6 +422,10 @@ export default function ProfessorMaterialDetailPage() {
                 AI Intelligence
               </TabsTrigger>
             )}
+            <TabsTrigger value="knowledge-graph">
+              <Link2 className="mr-1.5 h-4 w-4" />
+              Knowledge graph
+            </TabsTrigger>
             <TabsTrigger value="content">
               <BookOpen className="mr-1.5 h-4 w-4" />
               Content
@@ -429,6 +443,15 @@ export default function ProfessorMaterialDetailPage() {
               Details
             </TabsTrigger>
           </TabsList>
+
+          <TabsContent value="knowledge-graph">
+            <KnowledgeGraphPanel
+              materialId={material.id}
+              courseId={material.courseId}
+              topics={material.materialTopics}
+              concepts={material.materialConcepts}
+            />
+          </TabsContent>
 
           {isAnalyzed && insight && (
             <TabsContent value="intelligence">
