@@ -1,118 +1,184 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { Skeleton } from "@/components/ui/skeleton";
-import { Card, CardContent } from "@/components/ui/card";
-import { SmartHeader } from "@/components/features/study-plan/smart-header";
-import { NextActionHero } from "@/components/features/study-plan/next-action-hero";
-import { TodayFocus } from "@/components/features/study-plan/today-focus";
-import { QuickStudyBar } from "@/components/features/study-plan/quick-study-bar";
-import { CollapsibleSection } from "@/components/features/study-plan/collapsible-section";
-import { DailyQuestList } from "@/components/features/gamification/quest-card";
-import { WeakAreaList } from "@/components/features/study-plan/weak-area-list";
-import { ProgressMomentum } from "@/components/features/study-plan/progress-momentum";
-import { useStudyPlan } from "@/hooks/use-study-plan";
-import {
-  BookMarked,
-  CalendarDays,
-  Sparkles,
-  Target,
-  Trophy,
-  Zap,
-  AlertCircle,
-  TrendingUp,
-} from "lucide-react";
 import Link from "next/link";
+import { useStudyPlan } from "@/hooks/use-study-plan";
+import { PageHeader } from "@/components/layout/page-header";
+import { EmptyState } from "@/components/layout/empty-state";
+import { Card, CardContent } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Button } from "@/components/ui/button";
+import { NextStepHero } from "@/components/features/study-plan/next-step-hero";
+import { WeeklyTrail } from "@/components/features/study-plan/weekly-trail";
+import { LearningPulse } from "@/components/features/study-plan/learning-pulse";
+import {
+  PatternInsights,
+  type PatternInsight,
+} from "@/components/features/study-plan/pattern-insights";
+import {
+  QuickWinsPanel,
+  type QuickWin,
+} from "@/components/features/study-plan/quick-wins-panel";
+import { RecentImprovements } from "@/components/features/study-plan/recent-improvements";
+import { BookMarked, ArrowRight } from "lucide-react";
 
-export default function StudyPlanTodayPage() {
+const LEVEL_COPY: Record<string, string> = {
+  RETAKE_READY: "You're ready to retake — keep your edge sharp.",
+  NEARLY_READY: "You're close. A focused push will get you over the line.",
+  IMPROVING: "Real progress. Stay consistent and keep refining.",
+  BUILDING: "Foundations are forming. Today's work compounds quickly.",
+  NOT_READY: "Let's start with what matters most.",
+};
+
+export default function StudyPlanPage() {
   const router = useRouter();
   const { data: smartView, isLoading } = useStudyPlan();
 
-  function navigateToFocus(missionId?: string) {
+  function openMission(missionId?: string | null) {
     const url = missionId
       ? `/student/study-plan/focus?highlight=${missionId}`
       : "/student/study-plan/focus";
     router.push(url);
   }
 
-  function navigateToPractice() {
-    router.push("/student/study-plan/practice");
-  }
-
   if (isLoading) {
-    return (
-      <div className="space-y-6">
-        <div className="space-y-2">
-          <Skeleton className="h-8 w-48" />
-          <Skeleton className="h-4 w-80" />
-        </div>
-        <div className="flex gap-3">
-          {Array.from({ length: 4 }).map((_, i) => (
-            <Skeleton key={i} className="h-14 w-36 rounded-xl" />
-          ))}
-        </div>
-        <Skeleton className="h-32 rounded-xl" />
-        <div className="space-y-3">
-          <Skeleton className="h-5 w-32" />
-          <Skeleton className="h-20 rounded-xl" />
-          <Skeleton className="h-20 rounded-xl" />
-        </div>
-      </div>
-    );
+    return <StudyPlanSkeleton />;
   }
 
   if (!smartView || smartView.plans.length === 0) {
     return (
-      <Card className="border-dashed">
-        <CardContent className="flex flex-col items-center justify-center py-20">
-          <div className="mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-primary/10 to-primary/5">
-            <BookMarked className="h-8 w-8 text-primary/60" />
-          </div>
-          <h3 className="mb-2 text-lg font-semibold">Your study plan is waiting</h3>
-          <p className="max-w-lg text-center text-sm text-muted-foreground leading-relaxed">
-            Once you complete an assessment, Atlas will analyze your performance and create a
-            personalized study plan that targets your exact weak areas with AI-powered
-            explanations, adaptive practice, and progress tracking — all grounded in your
-            course materials.
-          </p>
-          <div className="mt-8 grid grid-cols-1 sm:grid-cols-3 gap-4 max-w-lg w-full">
-            {[
-              { icon: <Sparkles className="h-5 w-5 text-warning" />, title: "AI Explanations", desc: "Personalized to your exact mistakes" },
-              { icon: <Target className="h-5 w-5 text-info" />, title: "Smart Prioritization", desc: "Focus on what matters most" },
-              { icon: <Zap className="h-5 w-5 text-destructive" />, title: "Adaptive Practice", desc: "Questions that target your gaps" },
-            ].map((f) => (
-              <div key={f.title} className="flex flex-col items-center text-center p-4 rounded-xl bg-muted/30 border border-dashed">
-                <div className="mb-2">{f.icon}</div>
-                <p className="text-sm font-medium">{f.title}</p>
-                <p className="text-xs text-muted-foreground mt-0.5">{f.desc}</p>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+      <div className="space-y-6">
+        <PageHeader
+          title="Study Plan"
+          description="Your personal learning command center"
+        />
+        <Card>
+          <CardContent>
+            <EmptyState
+              icon={BookMarked}
+              title="Your study plan is waiting"
+              description="Once you complete an assessment, Atlas will analyze your performance and create a personalized study plan that targets your exact weak areas with explanations grounded in your course materials."
+              action={{ label: "Browse assessments", href: "/student/assessments" }}
+              bordered
+            />
+          </CardContent>
+        </Card>
+      </div>
     );
   }
 
   const {
-    greeting,
-    statusMessage,
     metrics,
     nextAction,
     todayFocus,
-    quickStudySuggestions,
     weakAreas,
     progressData,
-    gamification,
+    confidenceInsights,
+    quickStudySuggestions,
+    plans,
   } = smartView;
 
-  const topWeakAreas = weakAreas.slice(0, 3);
+  // ── Build the trail (top 3 missions, prefer in-progress + critical) ──
+  const trailMissions = todayFocus.missions.slice(0, 3).map((m) => ({
+    id: m.id,
+    title: m.title,
+    whyShown: m.whyShown,
+    estimatedMinutes: m.estimatedMinutes,
+    status: m.status,
+    type: m.type,
+    urgency: m.urgency,
+  }));
+
+  // ── Synthesize pattern insights from existing data ──
+  // The previous page surfaced these as "Top Priorities" — we reframe them
+  // pedagogically: each one explains a *pattern*, not just a metric.
+  const patternInsights: PatternInsight[] = [];
+
+  // Misconceptions get top billing — they teach the most when corrected
+  const misconceptions = weakAreas.filter((w) => w.type === "misconception").slice(0, 2);
+  for (const w of misconceptions) {
+    patternInsights.push({
+      id: w.missionId ?? `m-${w.name}`,
+      title: w.name,
+      body: w.confidenceSignal
+        ? `${w.reason} ${w.confidenceSignal}`
+        : `${w.reason} Current mastery is around ${Math.round(w.score)}%. A short corrective lesson can unblock this.`,
+      kind: "misconception",
+      tag: w.estimatedMinutes ? `${w.estimatedMinutes} min` : undefined,
+      actionLabel: "Run corrective lesson",
+      onAction: () => openMission(w.missionId ?? undefined),
+    });
+  }
+
+  // Calibration insight — only if we have meaningful data
+  if (
+    confidenceInsights &&
+    confidenceInsights.totalResponses >= 10 &&
+    confidenceInsights.overconfidentTopics.length > 0
+  ) {
+    const topics = confidenceInsights.overconfidentTopics.slice(0, 3).join(", ");
+    patternInsights.push({
+      id: "calibration-overconfident",
+      title: "You're overconfident on a few topics",
+      body: `Across ${confidenceInsights.totalResponses} responses, you've answered confidently but incorrectly on ${topics}. ${confidenceInsights.recommendation}`,
+      kind: "calibration",
+      actionLabel: "See confidence breakdown",
+      onAction: () => router.push("/student/study-plan/insights"),
+    });
+  }
+
+  // If there are gap-type weak areas without misconceptions, surface one
+  if (patternInsights.length < 3) {
+    const decline = weakAreas.find((w) => w.trend === "declining");
+    if (decline) {
+      patternInsights.push({
+        id: decline.missionId ?? `d-${decline.name}`,
+        title: `${decline.name} is slipping`,
+        body: `Your performance on ${decline.name} has declined recently. ${decline.reason}`,
+        kind: "decline",
+        tag: decline.estimatedMinutes ? `${decline.estimatedMinutes} min` : undefined,
+        actionLabel: "Refresh this topic",
+        onAction: () => openMission(decline.missionId ?? undefined),
+      });
+    }
+  }
+
+  // ── Quick wins from quickStudySuggestions ──
+  const quickWins: QuickWin[] = quickStudySuggestions.slice(0, 3).map((s, idx) => ({
+    id: `${s.type}-${idx}`,
+    title: s.title,
+    body: s.reason,
+    estimatedMinutes: s.estimatedMinutes,
+    kind:
+      s.type === "practice_drill"
+        ? "drill"
+        : s.type === "micro_lesson"
+        ? "lesson"
+        : "review",
+    onClick: () =>
+      s.missionId ? openMission(s.missionId) : router.push("/student/study-plan/practice"),
+  }));
+
+  // ── Course-aware page subtitle ──
+  const primaryCourse = plans[0]?.course;
+  const subtitle = primaryCourse
+    ? `${primaryCourse.code} · ${LEVEL_COPY[metrics.readinessLevel] ?? "Personalized for your weak areas."}`
+    : "Personalized for your weak areas.";
 
   return (
     <div className="space-y-6">
-      <SmartHeader greeting={greeting} statusMessage={statusMessage} metrics={metrics} />
+      <PageHeader title="Study Plan" description={subtitle}>
+        <Button variant="outline" size="sm" asChild>
+          <Link href="/student/study-plan/progress">
+            View progress
+            <ArrowRight className="h-4 w-4 ml-1" />
+          </Link>
+        </Button>
+      </PageHeader>
 
+      {/* HERO — the single most important thing on the page */}
       {nextAction && (
-        <NextActionHero
+        <NextStepHero
           type={nextAction.type}
           title={nextAction.title}
           reason={nextAction.reason}
@@ -120,96 +186,137 @@ export default function StudyPlanTodayPage() {
           courseName={nextAction.courseName}
           urgency={nextAction.urgency}
           masteryScore={nextAction.masteryScore}
-          onStart={() => navigateToFocus(nextAction.missionId ?? undefined)}
+          onStart={() => openMission(nextAction.missionId ?? undefined)}
+          onSkip={() =>
+            trailMissions.length > 1 ? openMission(trailMissions[1].id) : undefined
+          }
         />
       )}
 
-      {todayFocus.totalCount > 0 && (
-        <CollapsibleSection
-          title="Today's Focus"
-          subtitle={`~${todayFocus.estimatedMinutes} min · ${todayFocus.completedCount}/${todayFocus.totalCount} done`}
-          icon={<CalendarDays className="h-4 w-4 text-primary" />}
-          defaultOpen
-        >
-          <TodayFocus
-            missions={todayFocus.missions as Parameters<typeof TodayFocus>[0]["missions"]}
-            estimatedMinutes={todayFocus.estimatedMinutes}
-            completedCount={todayFocus.completedCount}
-            totalCount={todayFocus.totalCount}
-            onMissionClick={(id) => navigateToFocus(id)}
-            hideHeader
-          />
-        </CollapsibleSection>
-      )}
-
-      {quickStudySuggestions.length > 0 && (
-        <CollapsibleSection
-          title="Quick Study"
-          subtitle="Got a few minutes?"
-          icon={<Zap className="h-4 w-4 text-warning" />}
-          count={quickStudySuggestions.length}
-          defaultOpen
-        >
-          <QuickStudyBar
-            suggestions={quickStudySuggestions}
-            onSuggestionClick={() => navigateToPractice()}
-            hideHeader
-          />
-        </CollapsibleSection>
-      )}
-
-      {topWeakAreas.length > 0 && (
-        <CollapsibleSection
-          title="Top Priorities"
-          icon={<AlertCircle className="h-4 w-4 text-warning" />}
-          count={weakAreas.length}
-          defaultOpen
-        >
-          <WeakAreaList
-            areas={topWeakAreas}
-            onAreaClick={(id) => navigateToFocus(id)}
-            hideHeader
-          />
-          {weakAreas.length > 3 && (
-            <Link
-              href="/student/study-plan/focus"
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline mt-3"
-            >
-              View all {weakAreas.length} focus areas →
-            </Link>
+      {/* TRAIL + PULSE — what's on your path, how you're trending */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          {trailMissions.length > 0 && (
+            <WeeklyTrail
+              missions={trailMissions}
+              totalCount={todayFocus.totalCount}
+              completedCount={todayFocus.completedCount}
+              onMissionClick={openMission}
+            />
           )}
-        </CollapsibleSection>
-      )}
-
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <CollapsibleSection
-          title="Momentum"
-          icon={<TrendingUp className="h-4 w-4 text-primary" />}
-          defaultOpen
-        >
-          <ProgressMomentum
+        </div>
+        <div>
+          <LearningPulse
+            readinessScore={metrics.readinessScore}
+            readinessLabel={metrics.readinessLevel}
             overallTrend={progressData.overallTrend}
             improvementVelocity={progressData.improvementVelocity}
-            recentWins={progressData.recentWins}
-            weeklyActivity={progressData.weeklyActivity}
-            missionsCompletedThisWeek={progressData.missionsCompletedThisWeek}
-            streakMessage={progressData.streakMessage}
+            calibrationScore={metrics.calibrationScore}
             streakDays={metrics.streakDays}
-            hideHeader
+            weeklyActivity={progressData.weeklyActivity}
           />
-        </CollapsibleSection>
+        </div>
+      </div>
 
-        {gamification && gamification.quests.length > 0 && (
-          <CollapsibleSection
-            title="Daily Quests"
-            icon={<Trophy className="h-4 w-4 text-warning" />}
-            count={gamification.quests.filter((q) => !q.isCompleted).length}
-            defaultOpen
-          >
-            <DailyQuestList quests={gamification.quests} />
-          </CollapsibleSection>
+      {/* PATTERN INSIGHTS — why you're struggling */}
+      {patternInsights.length > 0 && <PatternInsights insights={patternInsights} />}
+
+      {/* QUICK WINS + RECENT IMPROVEMENTS */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {quickWins.length > 0 && <QuickWinsPanel wins={quickWins} />}
+        {progressData.recentWins.length > 0 && (
+          <RecentImprovements wins={progressData.recentWins} />
         )}
       </div>
+    </div>
+  );
+}
+
+function StudyPlanSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="space-y-2 mb-8">
+        <Skeleton className="h-7 w-40" />
+        <Skeleton className="h-4 w-96" />
+      </div>
+
+      {/* Hero skeleton */}
+      <Card className="py-0">
+        <div className="h-0.5 bg-muted" />
+        <div className="px-7 py-7 sm:px-9 sm:py-9">
+          <Skeleton className="h-3 w-48 mb-5" />
+          <Skeleton className="h-9 w-3/4 mb-4" />
+          <Skeleton className="h-4 w-full mb-2" />
+          <Skeleton className="h-4 w-5/6 mb-7" />
+          <div className="flex gap-3">
+            <Skeleton className="h-11 w-32" />
+            <Skeleton className="h-11 w-28" />
+          </div>
+        </div>
+      </Card>
+
+      {/* Trail + pulse skeleton */}
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
+        <div className="lg:col-span-2">
+          <Card>
+            <div className="px-4 pt-4 pb-2">
+              <Skeleton className="h-5 w-40" />
+            </div>
+            <CardContent>
+              <div className="space-y-4">
+                {[0, 1, 2].map((i) => (
+                  <div key={i} className="flex gap-4">
+                    <Skeleton className="h-6 w-6 rounded-full shrink-0" />
+                    <div className="flex-1 space-y-2">
+                      <Skeleton className="h-4 w-3/4" />
+                      <Skeleton className="h-3 w-full" />
+                      <Skeleton className="h-3 w-1/4" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+        <Card>
+          <div className="px-4 pt-4 pb-2">
+            <Skeleton className="h-5 w-32" />
+          </div>
+          <CardContent className="space-y-5">
+            <div>
+              <Skeleton className="h-3 w-20 mb-2" />
+              <Skeleton className="h-8 w-24 mb-2" />
+              <Skeleton className="h-1.5 w-full" />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <Skeleton className="h-8 w-full" />
+              <Skeleton className="h-8 w-full" />
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Pattern insights skeleton */}
+      <Card>
+        <div className="px-4 pt-4 pb-2 space-y-1">
+          <Skeleton className="h-5 w-56" />
+          <Skeleton className="h-3 w-72" />
+        </div>
+        <CardContent>
+          <div className="space-y-4">
+            {[0, 1].map((i) => (
+              <div key={i} className="flex gap-4">
+                <Skeleton className="h-4 w-4 rounded shrink-0 mt-1" />
+                <div className="flex-1 space-y-2">
+                  <Skeleton className="h-4 w-2/3" />
+                  <Skeleton className="h-3 w-full" />
+                  <Skeleton className="h-3 w-5/6" />
+                </div>
+              </div>
+            ))}
+          </div>
+        </CardContent>
+      </Card>
     </div>
   );
 }
