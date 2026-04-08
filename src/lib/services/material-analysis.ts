@@ -330,42 +330,125 @@ Return valid JSON matching this schema:
 
 // ── Course Taxonomy Linking ──
 
+/**
+ * Link extracted MaterialTopicEntry / MaterialConceptEntry rows to the
+ * course knowledge graph (Topic / Concept tables). Records the *provenance*
+ * of each link (EXACT vs FUZZY vs UNLINKED) and a confidence score so the
+ * UI can surface low-confidence matches for professor review.
+ *
+ * Logs an audit summary at the end so we can spot when an upload extracted
+ * topics that don't exist in the course taxonomy.
+ */
 async function linkToCourseTaxonomy(materialId: string, courseId: string | null): Promise<void> {
   if (!courseId) return;
 
   const [courseTopics, courseConcepts, matTopics, matConcepts] = await Promise.all([
     db.topic.findMany({ where: { courseId }, select: { id: true, name: true } }),
     db.concept.findMany({ where: { courseId }, select: { id: true, name: true } }),
-    db.materialTopicEntry.findMany({ where: { materialId }, select: { id: true, name: true } }),
-    db.materialConceptEntry.findMany({ where: { materialId }, select: { id: true, name: true } }),
+    db.materialTopicEntry.findMany({ where: { materialId }, select: { id: true, name: true, linkSource: true } }),
+    db.materialConceptEntry.findMany({ where: { materialId }, select: { id: true, name: true, linkSource: true } }),
   ]);
 
   const topicNameMap = new Map(courseTopics.map((t) => [t.name.toLowerCase(), t.id]));
   const conceptNameMap = new Map(courseConcepts.map((c) => [c.name.toLowerCase(), c.id]));
 
+  let topicExact = 0,
+    topicFuzzy = 0,
+    topicUnlinked = 0;
   for (const mt of matTopics) {
-    const courseTopicId = topicNameMap.get(mt.name.toLowerCase()) ?? findFuzzyMatch(mt.name, topicNameMap);
-    if (courseTopicId) {
-      await db.materialTopicEntry.update({ where: { id: mt.id }, data: { courseTopicId } });
+    // Don't override a manual link
+    if (mt.linkSource === "MANUAL") continue;
+
+    const exactId = topicNameMap.get(mt.name.toLowerCase());
+    if (exactId) {
+      await db.materialTopicEntry.update({
+        where: { id: mt.id },
+        data: { courseTopicId: exactId, linkSource: "EXACT", linkConfidence: 1 },
+      });
+      topicExact++;
+      continue;
+    }
+    const fuzzy = findFuzzyMatchWithScore(mt.name, topicNameMap);
+    if (fuzzy) {
+      await db.materialTopicEntry.update({
+        where: { id: mt.id },
+        data: { courseTopicId: fuzzy.id, linkSource: "FUZZY", linkConfidence: fuzzy.score },
+      });
+      topicFuzzy++;
+    } else {
+      await db.materialTopicEntry.update({
+        where: { id: mt.id },
+        data: { courseTopicId: null, linkSource: "UNLINKED", linkConfidence: 0 },
+      });
+      topicUnlinked++;
     }
   }
 
+  let conceptExact = 0,
+    conceptFuzzy = 0,
+    conceptUnlinked = 0;
   for (const mc of matConcepts) {
-    const courseConceptId = conceptNameMap.get(mc.name.toLowerCase()) ?? findFuzzyMatch(mc.name, conceptNameMap);
-    if (courseConceptId) {
-      await db.materialConceptEntry.update({ where: { id: mc.id }, data: { courseConceptId } });
+    if (mc.linkSource === "MANUAL") continue;
+
+    const exactId = conceptNameMap.get(mc.name.toLowerCase());
+    if (exactId) {
+      await db.materialConceptEntry.update({
+        where: { id: mc.id },
+        data: { courseConceptId: exactId, linkSource: "EXACT", linkConfidence: 1 },
+      });
+      conceptExact++;
+      continue;
+    }
+    const fuzzy = findFuzzyMatchWithScore(mc.name, conceptNameMap);
+    if (fuzzy) {
+      await db.materialConceptEntry.update({
+        where: { id: mc.id },
+        data: { courseConceptId: fuzzy.id, linkSource: "FUZZY", linkConfidence: fuzzy.score },
+      });
+      conceptFuzzy++;
+    } else {
+      await db.materialConceptEntry.update({
+        where: { id: mc.id },
+        data: { courseConceptId: null, linkSource: "UNLINKED", linkConfidence: 0 },
+      });
+      conceptUnlinked++;
     }
   }
+
+  logger.info("Material taxonomy linking complete", {
+    materialId,
+    courseId,
+    topicExact,
+    topicFuzzy,
+    topicUnlinked,
+    conceptExact,
+    conceptFuzzy,
+    conceptUnlinked,
+  });
 }
 
-function findFuzzyMatch(name: string, nameMap: Map<string, string>): string | null {
+/**
+ * Same string-distance match as before but returns the score so we can
+ * persist linkConfidence.
+ */
+function findFuzzyMatchWithScore(
+  name: string,
+  nameMap: Map<string, string>,
+): { id: string; score: number } | null {
   const lower = name.toLowerCase();
+  let best: { id: string; score: number } | null = null;
   for (const [key, id] of nameMap) {
-    if (key.includes(lower) || lower.includes(key)) return id;
+    if (key.includes(lower) || lower.includes(key)) {
+      // substring inclusion is treated as 0.95 confidence
+      if (!best || best.score < 0.95) best = { id, score: 0.95 };
+      continue;
+    }
     const similarity = jaroWinkler(lower, key);
-    if (similarity > 0.85) return id;
+    if (similarity > 0.85 && (!best || best.score < similarity)) {
+      best = { id, score: similarity };
+    }
   }
-  return null;
+  return best;
 }
 
 function jaroWinkler(s1: string, s2: string): number {

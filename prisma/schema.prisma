@@ -502,6 +502,7 @@ model Assessment {
   attempts         AssessmentAttempt[]
   retakes          RetakeVersion[]
   generationConfig AssessmentGenerationConfig?
+  materialLinks    AssessmentMaterial[]
 
   @@index([courseId])
   @@index([courseId, status])
@@ -605,7 +606,16 @@ model Question {
   createdAt      DateTime        @default(now())
   updatedAt      DateTime        @updatedAt
 
-  assessment Assessment? @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  /// Material traceability — when a question is generated FROM uploaded
+  /// material content, these fields point back to the source. Lets us
+  /// answer "what materials built this assessment?" and "if I delete
+  /// material X, which questions become orphaned?"
+  sourceMaterialId      String?
+  sourceMaterialChunkId String?
+
+  assessment     Assessment?    @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  sourceMaterial Material?      @relation("QuestionSourceMaterial", fields: [sourceMaterialId], references: [id], onDelete: SetNull)
+  sourceChunk    MaterialChunk? @relation("QuestionSourceChunk", fields: [sourceMaterialChunkId], references: [id], onDelete: SetNull)
 
   topics      QuestionTopic[]
   concepts    QuestionConcept[]
@@ -616,6 +626,8 @@ model Question {
 
   @@index([assessmentId])
   @@index([type])
+  @@index([sourceMaterialId])
+  @@index([sourceMaterialChunkId])
   @@map("questions")
 }
 
@@ -929,16 +941,22 @@ model Material {
   moduleOrUnit        String?
   chapterRef          String?
 
-  user              User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  folder            MaterialFolder?          @relation(fields: [folderId], references: [id], onDelete: SetNull)
-  chunks            MaterialChunk[]
-  processingJobs    MaterialProcessingJob[]
-  generatedContents GeneratedContentSource[]
-  insight           MaterialInsight?
-  materialTopics    MaterialTopicEntry[]
-  materialConcepts  MaterialConceptEntry[]
-  relatedFrom       MaterialRelationship[]   @relation("MaterialRelFrom")
-  relatedTo         MaterialRelationship[]   @relation("MaterialRelTo")
+  user               User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  folder             MaterialFolder?          @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  chunks             MaterialChunk[]
+  processingJobs     MaterialProcessingJob[]
+  generatedContents  GeneratedContentSource[]
+  insight            MaterialInsight?
+  materialTopics     MaterialTopicEntry[]
+  materialConcepts   MaterialConceptEntry[]
+  relatedFrom        MaterialRelationship[]   @relation("MaterialRelFrom")
+  relatedTo          MaterialRelationship[]   @relation("MaterialRelTo")
+  /// Reverse relations for traceability — set when a question is generated
+  /// from this material's content via the AI pipeline.
+  sourceForQuestions Question[]               @relation("QuestionSourceMaterial")
+  /// Reverse relations for the new junction tables.
+  assessmentLinks    AssessmentMaterial[]
+  studyPlanLinks     StudyPlanMaterial[]
 
   @@index([userId])
   @@index([userId, processingStatus])
@@ -962,7 +980,9 @@ model MaterialChunk {
   semanticLabel String?
   createdAt     DateTime @default(now())
 
-  material Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  material           Material   @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  /// Reverse relation — questions whose generation traces back to this chunk
+  sourceForQuestions Question[] @relation("QuestionSourceChunk")
 
   @@unique([materialId, chunkIndex])
   @@index([materialId])
@@ -1080,17 +1100,32 @@ model MaterialInsight {
   @@map("material_insights")
 }
 
+/// How a material entry was matched to the course knowledge graph.
+/// Lets the UI show provenance and lets professors fix bad matches.
+enum LinkSource {
+  EXACT // exact name match (case-insensitive)
+  FUZZY // string-distance match above threshold
+  AI_INFERRED // LLM said this maps to that course entity
+  MANUAL // a professor confirmed or set the link
+  UNLINKED // no candidate found yet
+}
+
 model MaterialTopicEntry {
-  id            String  @id @default(cuid())
-  materialId    String
-  courseTopicId String?
-  name          String
-  description   String?
-  parentTopic   String?
-  importance    String  @default("MEDIUM")
-  isInferred    Boolean @default(false)
-  sourceChunks  Json?
-  sortOrder     Int     @default(0)
+  id             String     @id @default(cuid())
+  materialId     String
+  courseTopicId  String?
+  name           String
+  description    String?
+  parentTopic    String?
+  importance     String     @default("MEDIUM")
+  isInferred     Boolean    @default(false)
+  sourceChunks   Json?
+  sortOrder      Int        @default(0)
+  /// Provenance of the link to courseTopicId. UNLINKED if no candidate
+  /// was found and the entry is still floating. Drives the "review
+  /// unlinked extracted topics" professor flow.
+  linkSource     LinkSource @default(UNLINKED)
+  linkConfidence Float?
 
   material Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
 
@@ -1098,19 +1133,23 @@ model MaterialTopicEntry {
   @@index([materialId])
   @@index([courseTopicId])
   @@index([name])
+  @@index([linkSource])
   @@map("material_topic_entries")
 }
 
 model MaterialConceptEntry {
-  id              String  @id @default(cuid())
+  id              String     @id @default(cuid())
   materialId      String
   courseConceptId String?
   name            String
   definition      String?
   category        String?
   relatedTopics   Json?
-  isInferred      Boolean @default(false)
+  isInferred      Boolean    @default(false)
   sourceChunks    Json?
+  /// See MaterialTopicEntry.linkSource — same semantics for concepts.
+  linkSource      LinkSource @default(UNLINKED)
+  linkConfidence  Float?
 
   material Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
 
@@ -1118,7 +1157,50 @@ model MaterialConceptEntry {
   @@index([materialId])
   @@index([courseConceptId])
   @@index([name])
+  @@index([linkSource])
   @@map("material_concept_entries")
+}
+
+/// Junction table linking an assessment to the materials its questions
+/// were generated from. Replaces the previous fragile JSON-array storage
+/// in AssessmentGenerationConfig.materialIds. Bidirectional and queryable.
+model AssessmentMaterial {
+  id            String   @id @default(cuid())
+  assessmentId  String
+  materialId    String
+  /// Why this material is linked to the assessment.
+  /// "source" = used in generation, "reference" = manual reference, "remediation" = post-test recommendation
+  role          String   @default("source")
+  /// Aggregate of how many questions trace back to this material via Question.sourceMaterialId
+  questionCount Int      @default(0)
+  createdAt     DateTime @default(now())
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  material   Material   @relation(fields: [materialId], references: [id], onDelete: Cascade)
+
+  @@unique([assessmentId, materialId])
+  @@index([materialId])
+  @@map("assessment_materials")
+}
+
+/// Junction table linking a study plan to the materials it pulls from.
+/// Lets us answer "what should I read for this plan?" and "which plans
+/// were built from this material?"
+model StudyPlanMaterial {
+  id           String   @id @default(cuid())
+  planId       String
+  materialId   String
+  /// "source" = used in generation, "recommended" = surfaced to student, "prerequisite" = read before missions
+  role         String   @default("source")
+  missionCount Int      @default(0)
+  createdAt    DateTime @default(now())
+
+  plan     StudyPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  material Material  @relation(fields: [materialId], references: [id], onDelete: Cascade)
+
+  @@unique([planId, materialId])
+  @@index([materialId])
+  @@map("study_plan_materials")
 }
 
 // ─── MASTERY STATE ──────────────────────────────────────────────────────────
@@ -1190,9 +1272,10 @@ model StudyPlan {
   generatedAt       DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
 
-  student  User           @relation(fields: [studentId], references: [id])
-  course   Course         @relation(fields: [courseId], references: [id])
-  missions StudyMission[]
+  student       User                @relation(fields: [studentId], references: [id])
+  course        Course              @relation(fields: [courseId], references: [id])
+  missions      StudyMission[]
+  materialLinks StudyPlanMaterial[]
 
   @@unique([studentId, courseId])
   @@map("study_plans")

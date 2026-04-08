@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { logger } from "@/lib/logger";
 import {
   retrieveChunks,
   buildSourceContext,
@@ -375,6 +376,21 @@ ${sourceContext}`;
         generatedAt: new Date(),
       },
     });
+
+    // Knowledge graph wiring: record bidirectional Assessment ↔ Material
+    // links so the materials detail page can show "used in" and so we can
+    // detect orphaned assessments when materials are deleted/replaced.
+    try {
+      const { linkAssessmentToMaterials } = await import("@/lib/services/material-graph");
+      await linkAssessmentToMaterials(assessmentId, materialIds, {
+        role: "source",
+      });
+    } catch (linkErr) {
+      logger.warn("Failed to record assessment-material links", {
+        assessmentId,
+        error: linkErr instanceof Error ? linkErr.message : String(linkErr),
+      });
+    }
 
     return result;
   } catch (error) {

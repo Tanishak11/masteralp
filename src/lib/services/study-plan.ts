@@ -823,6 +823,23 @@ export async function generateStudyPlan(studentId: string, courseId: string) {
     },
   });
 
+  // Knowledge graph wiring: link the plan to its source materials so the
+  // student detail page can show "what to read" and the materials page can
+  // show "this material is in N study plans".
+  if (allMaterialIds.length > 0) {
+    try {
+      const { linkStudyPlanToMaterials } = await import(
+        "@/lib/services/material-graph"
+      );
+      await linkStudyPlanToMaterials(plan.id, allMaterialIds, { role: "source" });
+    } catch (linkErr) {
+      logger.warn("Failed to record study-plan material links", {
+        planId: plan.id,
+        error: linkErr instanceof Error ? linkErr.message : String(linkErr),
+      });
+    }
+  }
+
   return plan;
 }
 
