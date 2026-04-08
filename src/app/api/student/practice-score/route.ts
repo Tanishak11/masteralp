@@ -6,6 +6,10 @@ import {
   recordGamificationStreak,
   updateQuestProgress,
 } from "@/lib/services/gamification-scoring";
+import {
+  analyzeResponse,
+  computeCalibrationTrend,
+} from "@/lib/services/calibration-feedback";
 import { NextResponse } from "next/server";
 
 import { requireAuth, isErrorResponse } from "@/lib/api-utils";
@@ -63,12 +67,26 @@ export async function POST(req: Request) {
     const newBadges = await checkAndAwardBadges(userId, courseId);
     await updateOverallReadiness(userId, courseId);
 
+    // Inline calibration feedback — pure analysis of this single response
+    // plus a trend signal across recent practice. Surfaced in the UI right
+    // after the answer to turn each response into a teaching moment.
+    const calibrationFeedback = analyzeResponse(
+      isCorrect,
+      Math.max(1, Math.min(5, Number(confidenceLevel))),
+    );
+    const calibrationTrend = await computeCalibrationTrend(
+      userId,
+      courseId,
+    ).catch(() => null);
+
     return NextResponse.json({
       responseId: response.id,
       points,
       isCorrect,
       confidence: confidenceLevel,
       newBadges,
+      calibrationFeedback,
+      calibrationTrend,
     });
   } catch (err) {
     logger.error("Failed to record practice score", { error: err instanceof Error ? err.message : String(err) });

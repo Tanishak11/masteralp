@@ -49,6 +49,41 @@ export async function recordScoredPracticeResponse(params: {
   const difficultyMultiplier =
     DEFAULT_SCORING.difficultyMultiplier[params.difficulty] ?? 1.0;
 
+  // Error classification — only runs for wrong answers. Lets per-error
+  // practice targeting (#3) pull the right next question for this mistake.
+  let errorType: "CONCEPTUAL" | "PROCEDURAL" | "COMPUTATIONAL" | "CARELESS" | "TERMINOLOGY" | "PREREQUISITE" | "UNCATEGORISED" | null = null;
+  let errorTag: string | null = null;
+  if (!params.isCorrect) {
+    const recentSameTopicErrors = params.topicName
+      ? await db.practiceResponse.count({
+          where: {
+            studentId: params.studentId,
+            courseId: params.courseId,
+            topicName: params.topicName,
+            isCorrect: false,
+            createdAt: {
+              gte: new Date(Date.now() - 14 * 24 * 60 * 60 * 1000), // last 14 days
+            },
+          },
+        })
+      : 0;
+
+    const { classifyErrorHeuristic } = await import(
+      "@/lib/services/error-classifier"
+    );
+    const result = classifyErrorHeuristic({
+      isCorrect: params.isCorrect,
+      confidenceLevel: params.confidenceLevel,
+      difficulty: params.difficulty,
+      questionType: params.questionType,
+      recentSameTopicErrors,
+    });
+    if (result) {
+      errorType = result.errorType;
+      errorTag = result.errorTag;
+    }
+  }
+
   const response = await db.practiceResponse.create({
     data: {
       studentId: params.studentId,
@@ -65,6 +100,8 @@ export async function recordScoredPracticeResponse(params: {
       topicName: params.topicName,
       conceptName: params.conceptName,
       sourceReference: params.sourceReference,
+      errorType: errorType,
+      errorTag: errorTag,
     },
   });
 

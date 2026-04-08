@@ -100,6 +100,19 @@ enum ConfidenceLevel {
   VERY_HIGH
 }
 
+/// Classification of an incorrect answer's underlying cause. Lets the
+/// system distinguish a careless slip from a deep conceptual error and
+/// target practice accordingly.
+enum ErrorType {
+  CONCEPTUAL // Misunderstands the underlying concept
+  PROCEDURAL // Knows the concept but applies the wrong procedure
+  COMPUTATIONAL // Right approach, arithmetic / algebra mistake
+  CARELESS // High confidence + simple mistake = likely a slip
+  TERMINOLOGY // Confused about what a term means
+  PREREQUISITE // Missing a foundational concept
+  UNCATEGORISED // Default until analysis runs
+}
+
 enum StreakType {
   DAILY_STUDY
   WEAK_TOPIC_IMPROVEMENT
@@ -276,26 +289,26 @@ model University {
 // ─── USER ────────────────────────────────────────────────────────────────────
 
 model User {
-  id             String     @id @default(cuid())
-  name           String
-  email          String     @unique
-  passwordHash   String
-  role           UserRole
-  universityId   String?
-  avatarUrl      String?
-  onboardedAt    DateTime?
-  preferences    Json?
-  createdAt      DateTime   @default(now())
-  updatedAt      DateTime   @updatedAt
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  passwordHash String
+  role         UserRole
+  universityId String?
+  avatarUrl    String?
+  onboardedAt  DateTime?
+  preferences  Json?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
 
-  university     University? @relation(fields: [universityId], references: [id])
+  university University? @relation(fields: [universityId], references: [id])
 
-  taughtCourses  Course[]          @relation("CourseProfessor")
-  enrollments    Enrollment[]
-  attempts       AssessmentAttempt[]
-  diagnostics    DiagnosticProfile[]
-  remediations   RemediationPlan[]
-  approvedRetakes RetakeVersion[]  @relation("RetakeApprover")
+  taughtCourses   Course[]              @relation("CourseProfessor")
+  enrollments     Enrollment[]
+  attempts        AssessmentAttempt[]
+  diagnostics     DiagnosticProfile[]
+  remediations    RemediationPlan[]
+  approvedRetakes RetakeVersion[]       @relation("RetakeApprover")
   gradeRecoveries GradeRecoveryRecord[]
 
   conceptMastery       ConceptMastery[]
@@ -305,21 +318,21 @@ model User {
   teacherInterventions Intervention[]   @relation("InterventionTeacher")
   studentInterventions Intervention[]   @relation("InterventionStudent")
 
-  materials            Material[]
-  materialFolders      MaterialFolder[]
-  generatedContents    GeneratedContent[]
+  materials         Material[]
+  materialFolders   MaterialFolder[]
+  generatedContents GeneratedContent[]
 
-  xpEvents             XpEvent[]
-  xpTotals             StudentXp[]
-  badges               StudentBadge[]
-  practiceResponses    PracticeResponse[]
-  calibrationScores    CalibrationScore[]
-  topicReadiness       TopicReadiness[]
-  overallReadiness     OverallReadiness[]
-  gamificationStreaks  GamificationStreak[]
-  bossRoundAttempts    BossRoundAttempt[]
-  microLessonViews     MicroLessonView[]
-  questProgress        QuestProgress[]
+  xpEvents            XpEvent[]
+  xpTotals            StudentXp[]
+  badges              StudentBadge[]
+  practiceResponses   PracticeResponse[]
+  calibrationScores   CalibrationScore[]
+  topicReadiness      TopicReadiness[]
+  overallReadiness    OverallReadiness[]
+  gamificationStreaks GamificationStreak[]
+  bossRoundAttempts   BossRoundAttempt[]
+  microLessonViews    MicroLessonView[]
+  questProgress       QuestProgress[]
 
   @@index([universityId])
   @@index([role])
@@ -341,8 +354,8 @@ model Course {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
-  university   University @relation(fields: [universityId], references: [id])
-  professor    User       @relation("CourseProfessor", fields: [professorId], references: [id])
+  university University @relation(fields: [universityId], references: [id])
+  professor  User       @relation("CourseProfessor", fields: [professorId], references: [id])
 
   enrollments        Enrollment[]
   topics             Topic[]
@@ -353,12 +366,12 @@ model Course {
   questionBanks      QuestionBank[]
   materials          CourseMaterial[]
 
-  studyPlans      StudyPlan[]
-  conceptMastery  ConceptMastery[]
-  topicMastery    TopicMastery[]
-  streaks         StudentStreak[]
-  interventions   Intervention[]
-  reports         Report[]
+  studyPlans     StudyPlan[]
+  conceptMastery ConceptMastery[]
+  topicMastery   TopicMastery[]
+  streaks        StudentStreak[]
+  interventions  Intervention[]
+  reports        Report[]
 
   @@unique([code, term, universityId])
   @@index([professorId])
@@ -367,7 +380,7 @@ model Course {
 }
 
 model Enrollment {
-  id        String   @id @default(cuid())
+  id         String   @id @default(cuid())
   courseId   String
   studentId  String
   enrolledAt DateTime @default(now())
@@ -384,11 +397,11 @@ model Enrollment {
 
 model Topic {
   id        String @id @default(cuid())
-  courseId   String
+  courseId  String
   name      String
   sortOrder Int    @default(0)
 
-  course    Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  course    Course          @relation(fields: [courseId], references: [id], onDelete: Cascade)
   questions QuestionTopic[]
   mastery   TopicMastery[]
 
@@ -398,26 +411,55 @@ model Topic {
 
 model Concept {
   id        String @id @default(cuid())
-  courseId   String
+  courseId  String
   name      String
   sortOrder Int    @default(0)
 
-  course    Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  course    Course            @relation(fields: [courseId], references: [id], onDelete: Cascade)
   questions QuestionConcept[]
   mastery   ConceptMastery[]
+
+  /// Prerequisite graph — concepts this one depends on, and concepts that
+  /// depend on this one. Used to enforce pedagogical sequencing so we don't
+  /// recommend "Derivatives" before the student has mastered "Limits".
+  prerequisites ConceptPrerequisite[] @relation("ConceptDependent")
+  dependents    ConceptPrerequisite[] @relation("ConceptPrerequisite")
 
   @@unique([courseId, name])
   @@map("concepts")
 }
 
+/// Edge in the per-course concept dependency graph. `dependent` requires
+/// `prerequisite` to be reasonably well understood before it's recommended.
+/// Strength is 0..1 — a soft prerequisite at 0.4 means "helpful but not
+/// blocking", while 0.9 means "do not surface dependent until prerequisite
+/// is mastered".
+model ConceptPrerequisite {
+  id             String   @id @default(cuid())
+  dependentId    String
+  prerequisiteId String
+  strength       Float    @default(0.7)
+  /// Free-text rationale, useful for auditing AI-generated edges
+  rationale      String?
+  source         String   @default("manual") // "manual" | "ai_extracted" | "imported"
+  createdAt      DateTime @default(now())
+
+  dependent    Concept @relation("ConceptDependent", fields: [dependentId], references: [id], onDelete: Cascade)
+  prerequisite Concept @relation("ConceptPrerequisite", fields: [prerequisiteId], references: [id], onDelete: Cascade)
+
+  @@unique([dependentId, prerequisiteId])
+  @@index([prerequisiteId])
+  @@map("concept_prerequisites")
+}
+
 model Chapter {
   id        String @id @default(cuid())
-  courseId   String
+  courseId  String
   name      String
   number    Int?
   sortOrder Int    @default(0)
 
-  course    Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  course    Course            @relation(fields: [courseId], references: [id], onDelete: Cascade)
   questions QuestionChapter[]
 
   @@unique([courseId, name])
@@ -426,12 +468,12 @@ model Chapter {
 
 model LearningObjective {
   id          String @id @default(cuid())
-  courseId     String
+  courseId    String
   code        String
   description String
   sortOrder   Int    @default(0)
 
-  course    Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  course    Course              @relation(fields: [courseId], references: [id], onDelete: Cascade)
   questions QuestionObjective[]
 
   @@unique([courseId, code])
@@ -442,7 +484,7 @@ model LearningObjective {
 
 model Assessment {
   id           String           @id @default(cuid())
-  courseId      String
+  courseId     String
   title        String
   type         AssessmentType
   instructions String?
@@ -454,11 +496,11 @@ model Assessment {
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
 
-  course       Course           @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  policy       AssessmentPolicy?
-  questions    Question[]
-  attempts     AssessmentAttempt[]
-  retakes      RetakeVersion[]
+  course           Course                      @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  policy           AssessmentPolicy?
+  questions        Question[]
+  attempts         AssessmentAttempt[]
+  retakes          RetakeVersion[]
   generationConfig AssessmentGenerationConfig?
 
   @@index([courseId])
@@ -475,20 +517,20 @@ enum GenerationStatus {
 }
 
 model AssessmentGenerationConfig {
-  id               String           @id @default(cuid())
-  assessmentId     String           @unique
-  materialIds      Json
+  id                String           @id @default(cuid())
+  assessmentId      String           @unique
+  materialIds       Json
   professorGuidance Json
-  policyRules      Json
-  generationStatus GenerationStatus @default(PENDING)
-  generationResult Json?
+  policyRules       Json
+  generationStatus  GenerationStatus @default(PENDING)
+  generationResult  Json?
   sourceAttribution Json?
-  coverageAnalysis Json?
-  generationPrompt String?          @db.Text
-  errorMessage     String?
-  generatedAt      DateTime?
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  coverageAnalysis  Json?
+  generationPrompt  String?          @db.Text
+  errorMessage      String?
+  generatedAt       DateTime?
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
 
   assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
 
@@ -496,22 +538,22 @@ model AssessmentGenerationConfig {
 }
 
 model AssessmentPolicy {
-  id                      String          @id @default(cuid())
-  assessmentId             String          @unique
-  retakesEnabled          Boolean         @default(false)
-  retakeLimit             Int             @default(1)
-  retakeWindowDays        Int?
-  remediationRequired     Boolean         @default(false)
-  pointsRecoveryEnabled   Boolean         @default(false)
-  recoveryModel           RecoveryModel   @default(WEIGHTED_AVERAGE)
-  recoveryCap             Float?
+  id                         String             @id @default(cuid())
+  assessmentId               String             @unique
+  retakesEnabled             Boolean            @default(false)
+  retakeLimit                Int                @default(1)
+  retakeWindowDays           Int?
+  remediationRequired        Boolean            @default(false)
+  pointsRecoveryEnabled      Boolean            @default(false)
+  recoveryModel              RecoveryModel      @default(WEIGHTED_AVERAGE)
+  recoveryCap                Float?
   retakeEligibilityThreshold Float?
-  aiQuestionGenEnabled    Boolean         @default(false)
-  professorApprovalRequired Boolean       @default(true)
-  questionSourceMode      QuestionSourceMode @default(BANK_ONLY)
-  sameObjectiveRequired   Boolean         @default(true)
-  sameDifficultyRequired  Boolean         @default(true)
-  reviewOnly              Boolean         @default(false)
+  aiQuestionGenEnabled       Boolean            @default(false)
+  professorApprovalRequired  Boolean            @default(true)
+  questionSourceMode         QuestionSourceMode @default(BANK_ONLY)
+  sameObjectiveRequired      Boolean            @default(true)
+  sameDifficultyRequired     Boolean            @default(true)
+  reviewOnly                 Boolean            @default(false)
 
   assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
 
@@ -521,13 +563,13 @@ model AssessmentPolicy {
 // ─── QUESTION BANK ───────────────────────────────────────────────────────────
 
 model QuestionBank {
-  id        String @id @default(cuid())
-  courseId   String
+  id        String   @id @default(cuid())
+  courseId  String
   name      String
   createdAt DateTime @default(now())
 
-  course    Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  entries   QuestionBankEntry[]
+  course  Course              @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  entries QuestionBankEntry[]
 
   @@map("question_banks")
 }
@@ -547,28 +589,28 @@ model QuestionBankEntry {
 // ─── QUESTIONS ───────────────────────────────────────────────────────────────
 
 model Question {
-  id              String         @id @default(cuid())
-  assessmentId    String?
-  type            QuestionType
-  prompt          String
-  points          Float          @default(1)
-  difficulty      DifficultyLevel @default(MEDIUM)
-  explanation     String?
-  answerKey       Json?
-  rubric          String?
-  baselineAnswer  String?
-  options         Json?
-  sortOrder       Int            @default(0)
-  retakeEligible  Boolean        @default(true)
-  createdAt       DateTime       @default(now())
-  updatedAt       DateTime       @updatedAt
+  id             String          @id @default(cuid())
+  assessmentId   String?
+  type           QuestionType
+  prompt         String
+  points         Float           @default(1)
+  difficulty     DifficultyLevel @default(MEDIUM)
+  explanation    String?
+  answerKey      Json?
+  rubric         String?
+  baselineAnswer String?
+  options        Json?
+  sortOrder      Int             @default(0)
+  retakeEligible Boolean         @default(true)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
 
-  assessment  Assessment?  @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  assessment Assessment? @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
 
-  topics     QuestionTopic[]
-  concepts   QuestionConcept[]
-  chapters   QuestionChapter[]
-  objectives QuestionObjective[]
+  topics      QuestionTopic[]
+  concepts    QuestionConcept[]
+  chapters    QuestionChapter[]
+  objectives  QuestionObjective[]
   bankEntries QuestionBankEntry[]
   responses   AttemptResponse[]
 
@@ -624,29 +666,29 @@ model QuestionObjective {
 // ─── ASSESSMENT ATTEMPTS ─────────────────────────────────────────────────────
 
 model AssessmentAttempt {
-  id              String       @id @default(cuid())
+  id              String        @id @default(cuid())
   assessmentId    String
   studentId       String
-  attemptType     AttemptType  @default(ORIGINAL)
+  attemptType     AttemptType   @default(ORIGINAL)
   parentAttemptId String?
   status          AttemptStatus @default(IN_PROGRESS)
-  startedAt       DateTime     @default(now())
+  startedAt       DateTime      @default(now())
   submittedAt     DateTime?
   totalScore      Float?
   maxPossible     Float?
   percentage      Float?
   duration        Int?
-  createdAt       DateTime     @default(now())
+  createdAt       DateTime      @default(now())
 
-  assessment    Assessment         @relation(fields: [assessmentId], references: [id])
-  student       User               @relation(fields: [studentId], references: [id])
+  assessment    Assessment          @relation(fields: [assessmentId], references: [id])
+  student       User                @relation(fields: [studentId], references: [id])
   parentAttempt AssessmentAttempt?  @relation("RetakeChain", fields: [parentAttemptId], references: [id])
   childAttempts AssessmentAttempt[] @relation("RetakeChain")
 
-  responses   AttemptResponse[]
-  diagnostic  DiagnosticProfile?
-  remediation RemediationPlan?
-  retakeVersion RetakeVersion?    @relation("RetakeAttemptSource")
+  responses     AttemptResponse[]
+  diagnostic    DiagnosticProfile?
+  remediation   RemediationPlan?
+  retakeVersion RetakeVersion?       @relation("RetakeAttemptSource")
   gradeRecovery GradeRecoveryRecord?
 
   @@index([assessmentId])
@@ -658,43 +700,50 @@ model AssessmentAttempt {
 }
 
 model AttemptResponse {
-  id              String          @id @default(cuid())
-  attemptId       String
-  questionId      String
-  answer          Json?
-  confidence      ConfidenceLevel?
-  timeSpent       Int?
-  isCorrect       Boolean?
-  awardedPoints   Float?
-  aiScore         Float?
+  id                String           @id @default(cuid())
+  attemptId         String
+  questionId        String
+  answer            Json?
+  confidence        ConfidenceLevel?
+  timeSpent         Int?
+  isCorrect         Boolean?
+  awardedPoints     Float?
+  aiScore           Float?
   aiScoreConfidence Float?
-  aiExplanation   String?
-  manualOverride  Boolean         @default(false)
-  overridePoints  Float?
-  overrideBy      String?
+  aiExplanation     String?
+  manualOverride    Boolean          @default(false)
+  overridePoints    Float?
+  overrideBy        String?
+
+  /// Error analysis fields — populated by the misconception detector
+  /// (post-grading background job). Used by per-error practice targeting.
+  errorType       ErrorType?
+  errorTag        String? // free-text tag, e.g. "sign error", "off-by-one"
+  errorAnalyzedAt DateTime?
 
   attempt  AssessmentAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
   question Question          @relation(fields: [questionId], references: [id])
 
   @@unique([attemptId, questionId])
   @@index([questionId])
+  @@index([errorType])
   @@map("attempt_responses")
 }
 
 // ─── DIAGNOSTICS ─────────────────────────────────────────────────────────────
 
 model DiagnosticProfile {
-  id          String   @id @default(cuid())
-  attemptId   String   @unique
-  studentId   String
-  weakTopics  Json
-  weakConcepts Json
-  weakObjectives Json
-  strongAreas Json
-  signals     Json
-  summary     String?
+  id                 String   @id @default(cuid())
+  attemptId          String   @unique
+  studentId          String
+  weakTopics         Json
+  weakConcepts       Json
+  weakObjectives     Json
+  strongAreas        Json
+  signals            Json
+  summary            String?
   studyPriorityOrder Json?
-  createdAt   DateTime @default(now())
+  createdAt          DateTime @default(now())
 
   attempt AssessmentAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
   student User              @relation(fields: [studentId], references: [id])
@@ -706,16 +755,16 @@ model DiagnosticProfile {
 // ─── REMEDIATION ─────────────────────────────────────────────────────────────
 
 model RemediationPlan {
-  id                    String            @id @default(cuid())
-  attemptId             String            @unique
-  studentId             String
-  recommendedMaterials  Json
-  aiExplanations        Json?
-  practiceQuestions     Json?
-  status                RemediationStatus @default(NOT_STARTED)
-  completedAt           DateTime?
-  createdAt             DateTime          @default(now())
-  updatedAt             DateTime          @updatedAt
+  id                   String            @id @default(cuid())
+  attemptId            String            @unique
+  studentId            String
+  recommendedMaterials Json
+  aiExplanations       Json?
+  practiceQuestions    Json?
+  status               RemediationStatus @default(NOT_STARTED)
+  completedAt          DateTime?
+  createdAt            DateTime          @default(now())
+  updatedAt            DateTime          @updatedAt
 
   attempt AssessmentAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
   student User              @relation(fields: [studentId], references: [id])
@@ -727,19 +776,19 @@ model RemediationPlan {
 // ─── RETAKES ─────────────────────────────────────────────────────────────────
 
 model RetakeVersion {
-  id                   String               @id @default(cuid())
-  assessmentId         String
-  sourceAttemptId      String               @unique
-  approvalStatus       RetakeApprovalStatus @default(PENDING_REVIEW)
-  generatedQuestions   Json
-  approvedById         String?
-  approvedAt           DateTime?
-  releasedAt           DateTime?
-  createdAt            DateTime             @default(now())
+  id                 String               @id @default(cuid())
+  assessmentId       String
+  sourceAttemptId    String               @unique
+  approvalStatus     RetakeApprovalStatus @default(PENDING_REVIEW)
+  generatedQuestions Json
+  approvedById       String?
+  approvedAt         DateTime?
+  releasedAt         DateTime?
+  createdAt          DateTime             @default(now())
 
-  assessment   Assessment        @relation(fields: [assessmentId], references: [id])
+  assessment    Assessment        @relation(fields: [assessmentId], references: [id])
   sourceAttempt AssessmentAttempt @relation("RetakeAttemptSource", fields: [sourceAttemptId], references: [id])
-  approvedBy   User?             @relation("RetakeApprover", fields: [approvedById], references: [id])
+  approvedBy    User?             @relation("RetakeApprover", fields: [approvedById], references: [id])
 
   @@index([assessmentId])
   @@map("retake_versions")
@@ -748,20 +797,20 @@ model RetakeVersion {
 // ─── GRADE RECOVERY ──────────────────────────────────────────────────────────
 
 model GradeRecoveryRecord {
-  id                String        @id @default(cuid())
-  attemptId         String        @unique
-  studentId         String
-  assessmentId      String
-  originalScore     Float
-  retakeScore       Float
-  recoveredPoints   Float
-  finalScore        Float
-  recoveryModel     RecoveryModel
-  ruleDetails       Json?
-  createdAt         DateTime      @default(now())
+  id              String        @id @default(cuid())
+  attemptId       String        @unique
+  studentId       String
+  assessmentId    String
+  originalScore   Float
+  retakeScore     Float
+  recoveredPoints Float
+  finalScore      Float
+  recoveryModel   RecoveryModel
+  ruleDetails     Json?
+  createdAt       DateTime      @default(now())
 
-  attempt    AssessmentAttempt @relation(fields: [attemptId], references: [id])
-  student    User              @relation(fields: [studentId], references: [id])
+  attempt AssessmentAttempt @relation(fields: [attemptId], references: [id])
+  student User              @relation(fields: [studentId], references: [id])
 
   @@index([studentId])
   @@map("grade_recovery_records")
@@ -770,17 +819,17 @@ model GradeRecoveryRecord {
 // ─── COURSE MATERIALS (legacy) ───────────────────────────────────────────────
 
 model CourseMaterial {
-  id           String       @id @default(cuid())
+  id            String       @id @default(cuid())
   courseId      String
-  type         MaterialType
-  title        String
-  description  String?
-  source       String?
-  fileUrl      String?
-  approvedForAi Boolean     @default(false)
-  tags         Json?
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  type          MaterialType
+  title         String
+  description   String?
+  source        String?
+  fileUrl       String?
+  approvedForAi Boolean      @default(false)
+  tags          Json?
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
 
   course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
 
@@ -845,30 +894,30 @@ model MaterialFolder {
 }
 
 model Material {
-  id                String                   @id @default(cuid())
-  userId            String
-  folderId          String?
-  courseId          String?
-  title             String
-  description       String?
-  materialType      MaterialType             @default(OTHER)
-  originalFileName  String
-  mimeType          String
-  fileSize          Int
-  storagePath       String
-  extractedText     String?
-  summary           String?
-  topicsCovered     Json?
-  processingStatus  MaterialProcessingStatus @default(PENDING)
-  parsingMetadata   Json?
-  pageCount         Int?
-  wordCount         Int?
-  tags              Json?
-  createdAt         DateTime                 @default(now())
-  updatedAt         DateTime                 @updatedAt
+  id               String                   @id @default(cuid())
+  userId           String
+  folderId         String?
+  courseId         String?
+  title            String
+  description      String?
+  materialType     MaterialType             @default(OTHER)
+  originalFileName String
+  mimeType         String
+  fileSize         Int
+  storagePath      String
+  extractedText    String?
+  summary          String?
+  topicsCovered    Json?
+  processingStatus MaterialProcessingStatus @default(PENDING)
+  parsingMetadata  Json?
+  pageCount        Int?
+  wordCount        Int?
+  tags             Json?
+  createdAt        DateTime                 @default(now())
+  updatedAt        DateTime                 @updatedAt
 
-  analysisStatus    MaterialAnalysisStatus  @default(PENDING)
-  analysisVersion   Int                     @default(0)
+  analysisStatus  MaterialAnalysisStatus @default(PENDING)
+  analysisVersion Int                    @default(0)
 
   difficulty          ContentDifficulty?
   estimatedStudyMins  Int?
@@ -880,16 +929,16 @@ model Material {
   moduleOrUnit        String?
   chapterRef          String?
 
-  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
-  folder         MaterialFolder?   @relation(fields: [folderId], references: [id], onDelete: SetNull)
-  chunks         MaterialChunk[]
-  processingJobs MaterialProcessingJob[]
+  user              User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  folder            MaterialFolder?          @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  chunks            MaterialChunk[]
+  processingJobs    MaterialProcessingJob[]
   generatedContents GeneratedContentSource[]
-  insight        MaterialInsight?
-  materialTopics MaterialTopicEntry[]
-  materialConcepts MaterialConceptEntry[]
-  relatedFrom    MaterialRelationship[] @relation("MaterialRelFrom")
-  relatedTo      MaterialRelationship[] @relation("MaterialRelTo")
+  insight           MaterialInsight?
+  materialTopics    MaterialTopicEntry[]
+  materialConcepts  MaterialConceptEntry[]
+  relatedFrom       MaterialRelationship[]   @relation("MaterialRelFrom")
+  relatedTo         MaterialRelationship[]   @relation("MaterialRelTo")
 
   @@index([userId])
   @@index([userId, processingStatus])
@@ -902,11 +951,11 @@ model Material {
 }
 
 model MaterialChunk {
-  id            String  @id @default(cuid())
+  id            String   @id @default(cuid())
   materialId    String
   chunkIndex    Int
   text          String
-  tokenCount    Int     @default(0)
+  tokenCount    Int      @default(0)
   pageNumber    Int?
   sectionTitle  String?
   headingPath   String?
@@ -921,17 +970,17 @@ model MaterialChunk {
 }
 
 model MaterialProcessingJob {
-  id              String                   @id @default(cuid())
-  materialId      String
-  status          MaterialProcessingStatus @default(PENDING)
-  parserUsed      String?
-  chunksCreated   Int?
-  totalTokens     Int?
-  extractionTime  Int?
-  errorMessage    String?
-  startedAt       DateTime?
-  completedAt     DateTime?
-  createdAt       DateTime                 @default(now())
+  id             String                   @id @default(cuid())
+  materialId     String
+  status         MaterialProcessingStatus @default(PENDING)
+  parserUsed     String?
+  chunksCreated  Int?
+  totalTokens    Int?
+  extractionTime Int?
+  errorMessage   String?
+  startedAt      DateTime?
+  completedAt    DateTime?
+  createdAt      DateTime                 @default(now())
 
   material Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
 
@@ -940,11 +989,11 @@ model MaterialProcessingJob {
 }
 
 model MaterialRelationship {
-  id             String @id @default(cuid())
+  id             String   @id @default(cuid())
   fromMaterialId String
   toMaterialId   String
   relationType   String
-  strength       Float  @default(0.5)
+  strength       Float    @default(0.5)
   reason         String?
   createdAt      DateTime @default(now())
 
@@ -958,19 +1007,19 @@ model MaterialRelationship {
 }
 
 model GeneratedContent {
-  id               String   @id @default(cuid())
-  userId           String
-  type             String
-  title            String
-  content          Json
-  coverageLevel    String?
-  confidenceLevel  String?
+  id                String   @id @default(cuid())
+  userId            String
+  type              String
+  title             String
+  content           Json
+  coverageLevel     String?
+  confidenceLevel   String?
   completenessNotes String?
-  generationNotes  String?
-  topicBreakdown   Json?
-  createdAt        DateTime @default(now())
+  generationNotes   String?
+  topicBreakdown    Json?
+  createdAt         DateTime @default(now())
 
-  user    User                    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user    User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
   sources GeneratedContentSource[]
 
   @@index([userId])
@@ -1012,19 +1061,19 @@ model MaterialInsight {
   contentCategory      String?
   contentTags          Json?
 
-  learningObjectives   Json?
-  recommendedUses      Json?
-  prerequisiteTopics   Json?
-  assessmentRelevance  Json?
-  estimatedStudyMins   Int?
-  moduleDetected       String?
-  chapterDetected      String?
-  keyQuestions          Json?
+  learningObjectives  Json?
+  recommendedUses     Json?
+  prerequisiteTopics  Json?
+  assessmentRelevance Json?
+  estimatedStudyMins  Int?
+  moduleDetected      String?
+  chapterDetected     String?
+  keyQuestions        Json?
 
-  modelUsed            String
-  version              Int     @default(1)
-  generatedAt          DateTime @default(now())
-  updatedAt            DateTime @updatedAt
+  modelUsed   String
+  version     Int      @default(1)
+  generatedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
 
   material Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
 
@@ -1034,7 +1083,7 @@ model MaterialInsight {
 model MaterialTopicEntry {
   id            String  @id @default(cuid())
   materialId    String
-  courseTopicId  String?
+  courseTopicId String?
   name          String
   description   String?
   parentTopic   String?
@@ -1053,15 +1102,15 @@ model MaterialTopicEntry {
 }
 
 model MaterialConceptEntry {
-  id             String  @id @default(cuid())
-  materialId     String
+  id              String  @id @default(cuid())
+  materialId      String
   courseConceptId String?
-  name           String
-  definition     String?
-  category       String?
-  relatedTopics  Json?
-  isInferred     Boolean @default(false)
-  sourceChunks   Json?
+  name            String
+  definition      String?
+  category        String?
+  relatedTopics   Json?
+  isInferred      Boolean @default(false)
+  sourceChunks    Json?
 
   material Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
 
@@ -1078,7 +1127,7 @@ model ConceptMastery {
   id                String       @id @default(cuid())
   studentId         String
   conceptId         String
-  courseId           String
+  courseId          String
   score             Float        @default(0)
   level             MasteryLevel @default(NOT_STARTED)
   hasMisconceptions Boolean      @default(false)
@@ -1103,7 +1152,7 @@ model TopicMastery {
   id                String       @id @default(cuid())
   studentId         String
   topicId           String
-  courseId           String
+  courseId          String
   score             Float        @default(0)
   level             MasteryLevel @default(NOT_STARTED)
   hasMisconceptions Boolean      @default(false)
@@ -1129,7 +1178,7 @@ model TopicMastery {
 model StudyPlan {
   id                String          @id @default(cuid())
   studentId         String
-  courseId           String
+  courseId          String
   status            StudyPlanStatus @default(ACTIVE)
   progressState     String?
   overview          String?
@@ -1150,30 +1199,30 @@ model StudyPlan {
 }
 
 model StudyMission {
-  id               String        @id @default(cuid())
-  planId           String
-  conceptId        String?
-  topicId          String?
-  type             MissionType
-  title            String
-  description      String?
-  explanation      String?
+  id                String        @id @default(cuid())
+  planId            String
+  conceptId         String?
+  topicId           String?
+  type              MissionType
+  title             String
+  description       String?
+  explanation       String?
   sourceAttribution Json?
-  difficulty       String?
-  estimatedMinutes Int?
-  priority         Int           @default(0)
-  rationale        String?
+  difficulty        String?
+  estimatedMinutes  Int?
+  priority          Int           @default(0)
+  rationale         String?
   practiceQuestions Json?
-  readinessStatus  String?
-  masteryScore     Float?
-  targetDate       DateTime?
-  sortOrder        Int           @default(0)
-  status           MissionStatus @default(PENDING)
-  assignedBy       String?
-  completedAt      DateTime?
-  createdAt        DateTime      @default(now())
+  readinessStatus   String?
+  masteryScore      Float?
+  targetDate        DateTime?
+  sortOrder         Int           @default(0)
+  status            MissionStatus @default(PENDING)
+  assignedBy        String?
+  completedAt       DateTime?
+  createdAt         DateTime      @default(now())
 
-  plan  StudyPlan        @relation(fields: [planId], references: [id], onDelete: Cascade)
+  plan  StudyPlan          @relation(fields: [planId], references: [id], onDelete: Cascade)
   items StudyMissionItem[]
 
   @@index([planId, targetDate])
@@ -1204,7 +1253,7 @@ model StudyMissionItem {
 model StudentStreak {
   id                      String    @id @default(cuid())
   studentId               String
-  courseId                 String
+  courseId                String
   currentStreak           Int       @default(0)
   longestStreak           Int       @default(0)
   lastActivityDate        DateTime?
@@ -1223,18 +1272,18 @@ model StudentStreak {
 // ─── TEACHER INTERVENTIONS ──────────────────────────────────────────────────
 
 model Intervention {
-  id          String             @id @default(cuid())
-  teacherId   String
-  studentId   String
-  courseId     String
-  type        InterventionType
-  title       String
-  message     String?
-  status      InterventionStatus @default(ACTIVE)
-  conceptId   String?
-  topicId     String?
-  createdAt   DateTime           @default(now())
-  resolvedAt  DateTime?
+  id         String             @id @default(cuid())
+  teacherId  String
+  studentId  String
+  courseId   String
+  type       InterventionType
+  title      String
+  message    String?
+  status     InterventionStatus @default(ACTIVE)
+  conceptId  String?
+  topicId    String?
+  createdAt  DateTime           @default(now())
+  resolvedAt DateTime?
 
   teacher User   @relation("InterventionTeacher", fields: [teacherId], references: [id])
   student User   @relation("InterventionStudent", fields: [studentId], references: [id])
@@ -1254,7 +1303,7 @@ model LearningEvent {
   type           LearningEventType
   userId         String
   organizationId String?
-  courseId        String?
+  courseId       String?
   assessmentId   String?
   conceptId      String?
   topicId        String?
@@ -1270,7 +1319,7 @@ model LearningEvent {
 // ─── INTEGRATIONS ───────────────────────────────────────────────────────────
 
 model Integration {
-  id         String                     @id @default(cuid())
+  id         String                      @id @default(cuid())
   orgId      String
   type       IntegrationType
   name       String
@@ -1308,7 +1357,7 @@ model SyncJob {
 
 model Report {
   id          String   @id @default(cuid())
-  courseId     String
+  courseId    String
   generatedBy String
   type        String
   data        Json
@@ -1323,15 +1372,15 @@ model Report {
 // ─── GAMIFICATION: XP SYSTEM ────────────────────────────────────────────────
 
 model XpEvent {
-  id          String   @id @default(cuid())
-  studentId   String
-  courseId     String?
-  amount      Int
-  reason      String
-  sourceType  String?
-  sourceId    String?
-  metadata    Json?
-  createdAt   DateTime @default(now())
+  id         String   @id @default(cuid())
+  studentId  String
+  courseId   String?
+  amount     Int
+  reason     String
+  sourceType String?
+  sourceId   String?
+  metadata   Json?
+  createdAt  DateTime @default(now())
 
   student User @relation(fields: [studentId], references: [id])
 
@@ -1341,14 +1390,14 @@ model XpEvent {
 }
 
 model StudentXp {
-  id          String @id @default(cuid())
-  studentId   String
-  courseId     String?
-  totalXp     Int    @default(0)
-  weeklyXp    Int    @default(0)
-  level       Int    @default(1)
+  id            String    @id @default(cuid())
+  studentId     String
+  courseId      String?
+  totalXp       Int       @default(0)
+  weeklyXp      Int       @default(0)
+  level         Int       @default(1)
   weekStartDate DateTime?
-  updatedAt   DateTime @updatedAt
+  updatedAt     DateTime  @updatedAt
 
   student User @relation(fields: [studentId], references: [id])
 
@@ -1374,12 +1423,12 @@ model Badge {
 }
 
 model StudentBadge {
-  id          String   @id @default(cuid())
-  studentId   String
-  badgeId     String
-  courseId     String?
-  unlockedAt  DateTime @default(now())
-  metadata    Json?
+  id         String   @id @default(cuid())
+  studentId  String
+  badgeId    String
+  courseId   String?
+  unlockedAt DateTime @default(now())
+  metadata   Json?
 
   student User  @relation(fields: [studentId], references: [id])
   badge   Badge @relation(fields: [badgeId], references: [id])
@@ -1392,44 +1441,50 @@ model StudentBadge {
 // ─── GAMIFICATION: PRACTICE SCORING ─────────────────────────────────────────
 
 model PracticeResponse {
-  id              String          @id @default(cuid())
-  studentId       String
-  courseId         String
-  missionId       String?
-  questionPrompt  String
-  questionType    String
-  difficulty      DifficultyLevel @default(MEDIUM)
-  answer          Json?
-  isCorrect       Boolean
-  confidence      Int
-  pointsAwarded   Int
-  difficultyMultiplier Float     @default(1.0)
-  topicName       String?
-  conceptName     String?
-  sourceReference String?
-  createdAt       DateTime        @default(now())
+  id                   String          @id @default(cuid())
+  studentId            String
+  courseId             String
+  missionId            String?
+  questionPrompt       String
+  questionType         String
+  difficulty           DifficultyLevel @default(MEDIUM)
+  answer               Json?
+  isCorrect            Boolean
+  confidence           Int
+  pointsAwarded        Int
+  difficultyMultiplier Float           @default(1.0)
+  topicName            String?
+  conceptName          String?
+  sourceReference      String?
+  /// Error analysis — populated when isCorrect=false. Powers per-error
+  /// practice targeting (#3) so the next question we serve specifically
+  /// targets the student's actual misconception type.
+  errorType            ErrorType?
+  errorTag             String?
+  createdAt            DateTime        @default(now())
 
   student User @relation(fields: [studentId], references: [id])
 
   @@index([studentId, courseId])
   @@index([studentId, createdAt])
   @@index([courseId, topicName])
+  @@index([studentId, errorType])
   @@map("practice_responses")
 }
 
 // ─── GAMIFICATION: CALIBRATION ──────────────────────────────────────────────
 
 model CalibrationScore {
-  id                    String   @id @default(cuid())
-  studentId             String
-  courseId               String
-  score                 Float    @default(0.5)
-  totalResponses        Int      @default(0)
-  wellCalibratedCount   Int      @default(0)
-  overconfidentCount    Int      @default(0)
-  underconfidentCount   Int      @default(0)
-  calibrationHistory    Json?
-  updatedAt             DateTime @updatedAt
+  id                  String   @id @default(cuid())
+  studentId           String
+  courseId            String
+  score               Float    @default(0.5)
+  totalResponses      Int      @default(0)
+  wellCalibratedCount Int      @default(0)
+  overconfidentCount  Int      @default(0)
+  underconfidentCount Int      @default(0)
+  calibrationHistory  Json?
+  updatedAt           DateTime @updatedAt
 
   student User @relation(fields: [studentId], references: [id])
 
@@ -1441,20 +1496,20 @@ model CalibrationScore {
 // ─── GAMIFICATION: READINESS ────────────────────────────────────────────────
 
 model TopicReadiness {
-  id                String          @id @default(cuid())
-  studentId         String
-  courseId           String
-  topicName         String
-  masteryState      TopicMasteryState @default(NOT_STARTED)
-  readinessScore    Float           @default(0)
-  readinessLabel    String          @default("NOT_READY")
-  practiceAccuracy  Float           @default(0)
-  calibrationScore  Float           @default(0.5)
-  improvementTrend  Float           @default(0)
-  practiceCount     Int             @default(0)
-  lastPracticedAt   DateTime?
-  history           Json?
-  updatedAt         DateTime        @updatedAt
+  id               String            @id @default(cuid())
+  studentId        String
+  courseId         String
+  topicName        String
+  masteryState     TopicMasteryState @default(NOT_STARTED)
+  readinessScore   Float             @default(0)
+  readinessLabel   String            @default("NOT_READY")
+  practiceAccuracy Float             @default(0)
+  calibrationScore Float             @default(0.5)
+  improvementTrend Float             @default(0)
+  practiceCount    Int               @default(0)
+  lastPracticedAt  DateTime?
+  history          Json?
+  updatedAt        DateTime          @updatedAt
 
   student User @relation(fields: [studentId], references: [id])
 
@@ -1464,17 +1519,17 @@ model TopicReadiness {
 }
 
 model OverallReadiness {
-  id                      String   @id @default(cuid())
-  studentId               String
-  courseId                 String
-  readinessScore          Float    @default(0)
-  readinessLabel          String   @default("NOT_READY")
-  practiceAccuracyWeight  Float    @default(0)
-  calibrationWeight       Float    @default(0)
-  weakTopicWeight         Float    @default(0)
-  studyPlanWeight         Float    @default(0)
-  recencyWeight           Float    @default(0)
-  updatedAt               DateTime @updatedAt
+  id                     String   @id @default(cuid())
+  studentId              String
+  courseId               String
+  readinessScore         Float    @default(0)
+  readinessLabel         String   @default("NOT_READY")
+  practiceAccuracyWeight Float    @default(0)
+  calibrationWeight      Float    @default(0)
+  weakTopicWeight        Float    @default(0)
+  studyPlanWeight        Float    @default(0)
+  recencyWeight          Float    @default(0)
+  updatedAt              DateTime @updatedAt
 
   student User @relation(fields: [studentId], references: [id])
 
@@ -1485,14 +1540,14 @@ model OverallReadiness {
 // ─── GAMIFICATION: ENHANCED STREAKS ─────────────────────────────────────────
 
 model GamificationStreak {
-  id                String     @id @default(cuid())
-  studentId         String
-  courseId           String?
-  type              StreakType
-  currentStreak     Int        @default(0)
-  longestStreak     Int        @default(0)
-  lastActivityDate  DateTime?
-  updatedAt         DateTime   @updatedAt
+  id               String     @id @default(cuid())
+  studentId        String
+  courseId         String?
+  type             StreakType
+  currentStreak    Int        @default(0)
+  longestStreak    Int        @default(0)
+  lastActivityDate DateTime?
+  updatedAt        DateTime   @updatedAt
 
   student User @relation(fields: [studentId], references: [id])
 
@@ -1504,20 +1559,20 @@ model GamificationStreak {
 // ─── GAMIFICATION: QUESTS ───────────────────────────────────────────────────
 
 model QuestProgress {
-  id          String   @id @default(cuid())
+  id          String    @id @default(cuid())
   studentId   String
-  courseId     String
+  courseId    String
   questType   String
   title       String
   description String?
-  target      Int      @default(1)
-  current     Int      @default(0)
-  xpReward    Int      @default(0)
-  isCompleted Boolean  @default(false)
+  target      Int       @default(1)
+  current     Int       @default(0)
+  xpReward    Int       @default(0)
+  isCompleted Boolean   @default(false)
   expiresAt   DateTime?
   completedAt DateTime?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
 
   student User @relation(fields: [studentId], references: [id])
 
@@ -1529,22 +1584,22 @@ model QuestProgress {
 // ─── GAMIFICATION: BOSS ROUNDS ──────────────────────────────────────────────
 
 model BossRoundAttempt {
-  id              String   @id @default(cuid())
-  studentId       String
+  id               String          @id @default(cuid())
+  studentId        String
   courseId         String
-  assessmentId    String?
-  difficulty      DifficultyLevel @default(HARD)
-  questions       Json
-  responses       Json?
+  assessmentId     String?
+  difficulty       DifficultyLevel @default(HARD)
+  questions        Json
+  responses        Json?
   totalQuestions   Int
-  correctCount    Int      @default(0)
-  totalPoints     Int      @default(0)
+  correctCount     Int             @default(0)
+  totalPoints      Int             @default(0)
   calibrationScore Float?
-  passed          Boolean  @default(false)
-  readinessBefore Float?
-  readinessAfter  Float?
-  completedAt     DateTime?
-  createdAt       DateTime @default(now())
+  passed           Boolean         @default(false)
+  readinessBefore  Float?
+  readinessAfter   Float?
+  completedAt      DateTime?
+  createdAt        DateTime        @default(now())
 
   student User @relation(fields: [studentId], references: [id])
 
@@ -1556,7 +1611,7 @@ model BossRoundAttempt {
 
 model MicroLesson {
   id               String          @id @default(cuid())
-  courseId          String
+  courseId         String
   topicName        String
   lessonType       MicroLessonType
   title            String
@@ -1580,14 +1635,14 @@ model MicroLesson {
 }
 
 model MicroLessonView {
-  id            String   @id @default(cuid())
+  id            String    @id @default(cuid())
   lessonId      String
   studentId     String
   reaction      String?
   clickedAction String?
   timeSpentSecs Int?
   completedAt   DateTime?
-  createdAt     DateTime @default(now())
+  createdAt     DateTime  @default(now())
 
   lesson  MicroLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
   student User        @relation(fields: [studentId], references: [id])

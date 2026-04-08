@@ -4,6 +4,10 @@ import { generateDiagnosticProfile } from "@/lib/services/diagnostics";
 import { generateRemediationPlan } from "@/lib/services/remediation";
 import { generateStudyPlan } from "@/lib/services/study-plan";
 import { logEvent } from "@/lib/services/events";
+import {
+  markStudyPlansStaleForStudent,
+  clearStaleMarker,
+} from "@/lib/services/study-plan-freshness";
 
 export async function scoreAttempt(attemptId: string) {
   const attempt = await db.assessmentAttempt.findUnique({
@@ -145,10 +149,29 @@ export async function scoreAttempt(attemptId: string) {
     logger.error("Failed to generate diagnostic/remediation", { error: err instanceof Error ? err.message : String(err) });
   }
 
+  // Mark study plan stale BEFORE attempting regeneration. If regeneration
+  // fails, the marker persists so the next view can retry / show a banner.
+  // On success, clear the marker for the regenerated plan.
+  const courseId = attempt.assessment.course?.id;
+  if (courseId) {
+    await markStudyPlansStaleForStudent(
+      attempt.studentId,
+      courseId,
+      "assessment_submitted",
+      attemptId,
+    ).catch((err) => {
+      logger.warn("Failed to mark study plan stale", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    });
+  }
+
   try {
-    const courseId = attempt.assessment.course?.id;
     if (courseId) {
-      await generateStudyPlan(attempt.studentId, courseId);
+      const plan = await generateStudyPlan(attempt.studentId, courseId);
+      if (plan?.id) {
+        await clearStaleMarker(plan.id).catch(() => {});
+      }
     }
   } catch (err) {
     logger.error("Failed to generate study plan", { error: err instanceof Error ? err.message : String(err) });

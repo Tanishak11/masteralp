@@ -440,6 +440,26 @@ interface RankedMission {
   whyShown: string;
 }
 
+/**
+ * Recency decay: a mission generated 60 days ago was based on a snapshot
+ * of the student that no longer reflects reality. We don't drop it, but we
+ * gently down-weight it so fresher signals naturally rise.
+ *
+ * - 0-7 days old:  multiplier 1.0  (full weight)
+ * - 7-30 days:    linear from 1.0 -> 0.85
+ * - 30-60 days:   linear from 0.85 -> 0.65
+ * - 60+ days:     0.65 (floor)
+ */
+function recencyMultiplier(createdAt: Date | undefined, now: Date): number {
+  if (!createdAt) return 1;
+  const ageMs = now.getTime() - createdAt.getTime();
+  const ageDays = ageMs / (1000 * 60 * 60 * 24);
+  if (ageDays <= 7) return 1.0;
+  if (ageDays <= 30) return 1.0 - ((ageDays - 7) / 23) * 0.15;
+  if (ageDays <= 60) return 0.85 - ((ageDays - 30) / 30) * 0.2;
+  return 0.65;
+}
+
 function rankMissionsBySmartPriority(
   missions: Array<{
     id: string;
@@ -455,6 +475,8 @@ function rankMissionsBySmartPriority(
     readinessStatus: string | null;
     status: string;
     targetDate: Date | null;
+    createdAt?: Date;
+    updatedAt?: Date;
     courseId: string;
     courseName: string;
     items: { id: string; type: string; title: string; isCompleted: boolean; sortOrder: number }[];
@@ -468,6 +490,7 @@ function rankMissionsBySmartPriority(
   }>
 ): RankedMission[] {
   const readinessMap = new Map(topicReadiness.map((t) => [t.topicName.toLowerCase(), t]));
+  const now = new Date();
 
   return missions
     .map((m) => {
@@ -524,6 +547,12 @@ function rankMissionsBySmartPriority(
       if ((m.estimatedMinutes ?? 30) <= 15) {
         score += 5;
       }
+
+      // Recency decay — applied to the final score, not the bonuses.
+      // Missions whose underlying signals are old get gently down-weighted
+      // so fresher recommendations naturally rise to the top.
+      const decay = recencyMultiplier(m.createdAt, now);
+      score = score * decay;
 
       return {
         ...m,

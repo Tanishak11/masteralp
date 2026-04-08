@@ -1100,6 +1100,19 @@ export async function completeMissionItem(
 
     await recordActivity(studentId, item.mission.plan.courseId);
     await updatePlanProgress(item.mission.planId);
+
+    // Mission completion is a strong "the student moved" signal — mark the
+    // plan stale so the next view picks up fresh recommendations instead of
+    // pointing the student back at the just-completed mission.
+    const { markStudyPlansStaleForStudent } = await import(
+      "@/lib/services/study-plan-freshness"
+    );
+    await markStudyPlansStaleForStudent(
+      studentId,
+      item.mission.plan.courseId,
+      "mission_completed",
+      item.missionId,
+    ).catch(() => {});
   }
 
   await logEvent({
