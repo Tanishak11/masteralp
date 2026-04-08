@@ -4,6 +4,9 @@ import { redirect } from "next/navigation";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { PageHeader } from "@/components/layout/page-header";
+import { StatCard } from "@/components/layout/stat-card";
+import { EmptyState } from "@/components/layout/empty-state";
 import {
   Users,
   ClipboardList,
@@ -123,19 +126,21 @@ export default async function CourseOverviewPage({
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <PageHeader
+        title={course.title}
+        description={`${course.code ?? ""} · ${course.term ?? ""}`.trim()}
+      >
+        <DuplicateCourseButton courseId={courseId} />
+      </PageHeader>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((stat) => (
-          <Card key={stat.label}>
-            <CardContent>
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm text-muted-foreground">{stat.label}</p>
-                  <p className="text-2xl font-semibold mt-1">{stat.value}</p>
-                </div>
-                <stat.icon className="h-5 w-5 text-muted-foreground" />
-              </div>
-            </CardContent>
-          </Card>
+          <StatCard
+            key={stat.label}
+            label={stat.label}
+            value={stat.value}
+            icon={stat.icon}
+          />
         ))}
       </div>
 
@@ -198,7 +203,7 @@ export default async function CourseOverviewPage({
                     { label: "Confident + Correct", value: confidenceSignals.mastery, color: "text-success" },
                     { label: "Correct + Unsure", value: confidenceSignals.unstable, color: "text-warning" },
                     { label: "Confident + Wrong", value: confidenceSignals.misconception, color: "text-destructive" },
-                    { label: "Unsure + Wrong", value: confidenceSignals.knowledgeGap, color: "text-zinc-500" },
+                    { label: "Unsure + Wrong", value: confidenceSignals.knowledgeGap, color: "text-muted-foreground" },
                   ] as const).map((item) => (
                     <div key={item.label} className="text-center rounded-lg border p-3">
                       <p className={`text-lg font-semibold ${item.color}`}>
@@ -226,43 +231,40 @@ export default async function CourseOverviewPage({
         />
       )}
 
-      <div className="flex items-center justify-between">
-        {course.description && (
-          <Card className="flex-1">
-            <CardHeader>
-              <CardTitle className="font-medium">About</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <p className="text-sm text-muted-foreground">{course.description}</p>
-            </CardContent>
-          </Card>
-        )}
-      </div>
-
-      <div className="flex gap-2">
-        <DuplicateCourseButton courseId={courseId} />
-      </div>
+      {course.description && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-medium">About</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <p className="text-sm text-muted-foreground">{course.description}</p>
+          </CardContent>
+        </Card>
+      )}
 
       <Card>
         <CardHeader>
-          <div className="flex items-center justify-between">
-            <CardTitle className="font-medium">Recent assessments</CardTitle>
-          </div>
+          <CardTitle className="font-medium">Recent assessments</CardTitle>
         </CardHeader>
         <CardContent>
           {recentAssessments.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-6">
-              No assessments created yet.
-            </p>
+            <EmptyState
+              icon={ClipboardList}
+              title="No assessments yet"
+              description="Create your first assessment to start collecting submissions."
+              action={{ label: "New assessment", href: `/professor/courses/${courseId}/assessments/new` }}
+              compact
+              bordered
+            />
           ) : (
-            <div className="space-y-3">
+            <ul className="divide-y divide-border">
               {recentAssessments.map((assessment) => (
-                <div
+                <li
                   key={assessment.id}
-                  className="flex items-center justify-between py-2 border-b last:border-0"
+                  className="flex items-center justify-between py-2.5"
                 >
-                  <div>
-                    <p className="text-sm font-medium">{assessment.title}</p>
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium truncate">{assessment.title}</p>
                     <p className="text-xs text-muted-foreground">
                       {assessment._count.questions} questions &middot; {assessment._count.attempts} attempts
                     </p>
@@ -275,12 +277,13 @@ export default async function CourseOverviewPage({
                         ? "secondary"
                         : "outline"
                     }
+                    className="shrink-0 ml-3"
                   >
                     {assessment.status.toLowerCase()}
                   </Badge>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
           )}
         </CardContent>
       </Card>

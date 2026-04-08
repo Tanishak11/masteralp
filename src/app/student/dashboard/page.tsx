@@ -8,6 +8,7 @@ import { StreakBadge } from "@/components/features/study-plan/streak-badge";
 import { WelcomeTour } from "@/components/features/onboarding/welcome-tour";
 import { StatCard } from "@/components/layout/stat-card";
 import { PageHeader } from "@/components/layout/page-header";
+import { EmptyState } from "@/components/layout/empty-state";
 import {
   BookOpen,
   ClipboardCheck,
@@ -196,7 +197,7 @@ export default async function StudentDashboard() {
           <div className="h-1 bg-gradient-to-r from-primary via-primary/60 to-transparent" />
           <CardHeader>
             <div className="flex items-center gap-2">
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-primary/10">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
                 <Zap className="h-4 w-4 text-primary" />
               </div>
               <CardTitle className="font-semibold">Today&apos;s Plan</CardTitle>
@@ -212,7 +213,7 @@ export default async function StudentDashboard() {
                   key={mission.id}
                   className="flex items-center gap-3 rounded-lg border bg-background/50 p-3 transition-colors hover:bg-muted/30"
                 >
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/8">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted">
                     {mission.type === "MISCONCEPTION_CORRECTION" ? (
                       <Target className="h-4 w-4 text-destructive" />
                     ) : mission.type === "PRACTICE_DRILL" ? (
@@ -263,8 +264,8 @@ export default async function StudentDashboard() {
         <Card>
           <CardContent>
             <div className="flex items-center gap-2 mb-3">
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-purple-100 dark:bg-purple-900/30">
-                <MessageSquare className="h-4 w-4 text-purple-600" />
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-info/10">
+                <MessageSquare className="h-4 w-4 text-info" />
               </div>
               <p className="text-sm font-semibold flex-1">Messages from your professors</p>
               <Badge variant="secondary" className="text-xs">
@@ -303,7 +304,7 @@ export default async function StudentDashboard() {
         <Card>
           <CardContent>
             <div className="flex items-center gap-2 mb-3">
-              <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-destructive/10">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-destructive/10">
                 <Target className="h-4 w-4 text-destructive" />
               </div>
               <p className="text-sm font-semibold">Needs your attention</p>
@@ -395,21 +396,14 @@ export default async function StudentDashboard() {
           </CardHeader>
           <CardContent>
             {recentAttempts.length === 0 ? (
-              <div className="flex flex-col items-center justify-center rounded-xl border border-dashed py-10 text-center">
-                <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-muted">
-                  <GraduationCap className="h-5 w-5 text-muted-foreground" />
-                </div>
-                <p className="text-sm font-medium">No results yet</p>
-                <p className="mt-1 max-w-xs text-xs text-muted-foreground">
-                  Complete an assessment to see your scores and feedback here.
-                </p>
-                <Link
-                  href="/student/assessments"
-                  className="mt-4 text-sm font-medium text-primary hover:underline"
-                >
-                  Browse assessments
-                </Link>
-              </div>
+              <EmptyState
+                icon={GraduationCap}
+                title="No results yet"
+                description="Complete an assessment to see your scores and feedback here."
+                action={{ label: "Browse assessments", href: "/student/assessments" }}
+                compact
+                bordered
+              />
             ) : (
               <ul className="divide-y divide-border">
                 {recentAttempts.map((attempt) => (
@@ -460,15 +454,13 @@ export default async function StudentDashboard() {
           </CardHeader>
           <CardContent>
             {upcomingAssessments.length === 0 ? (
-              <div className="flex flex-col items-center justify-center rounded-xl border border-dashed py-10 text-center">
-                <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-muted">
-                  <ClipboardCheck className="h-5 w-5 text-muted-foreground" />
-                </div>
-                <p className="text-sm font-medium">You&apos;re all caught up</p>
-                <p className="mt-1 max-w-xs text-xs text-muted-foreground">
-                  No open assessments right now. Check back later.
-                </p>
-              </div>
+              <EmptyState
+                icon={ClipboardCheck}
+                title="You're all caught up"
+                description="No open assessments right now. Check back later."
+                compact
+                bordered
+              />
             ) : (
               <ul className="divide-y divide-border">
                 {upcomingAssessments.map((a) => (

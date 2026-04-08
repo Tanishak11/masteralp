@@ -8,6 +8,7 @@ import { BookOpen, ClipboardList, Users, TrendingUp, AlertTriangle, Sparkles, Gr
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { MisconceptionAlertList } from "@/components/features/analytics/misconception-alert";
+import { EmptyState } from "@/components/layout/empty-state";
 
 export default async function ProfessorOverviewPage() {
   const session = await auth();
@@ -170,7 +171,7 @@ export default async function ProfessorOverviewPage() {
           <div className="h-1 bg-gradient-to-r from-destructive/80 via-destructive/30 to-transparent" />
           <CardHeader>
             <CardTitle className="font-semibold flex items-center gap-2">
-              <div className="flex h-6 w-6 items-center justify-center rounded-md bg-destructive/10">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-destructive/10">
                 <AlertTriangle className="h-4 w-4 text-destructive" />
               </div>
               Attention needed
@@ -192,15 +193,13 @@ export default async function ProfessorOverviewPage() {
           </CardHeader>
           <CardContent>
             {recentAttempts.length === 0 ? (
-              <div className="text-center py-10">
-                <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-muted">
-                  <ClipboardList className="h-5 w-5 text-muted-foreground" />
-                </div>
-                <p className="text-sm font-medium">No submissions yet</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Create an assessment and share it with students to see results here.
-                </p>
-              </div>
+              <EmptyState
+                icon={ClipboardList}
+                title="No submissions yet"
+                description="Create an assessment and share it with students to see results here."
+                compact
+                bordered
+              />
             ) : (
               <div className="divide-y divide-border">
                 {recentAttempts.map((attempt) => (

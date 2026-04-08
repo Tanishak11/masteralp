@@ -8,13 +8,15 @@ import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { MasteryCard } from "@/components/features/mastery/mastery-card";
 import { StreakBadge } from "@/components/features/study-plan/streak-badge";
+import { StatCard } from "@/components/layout/stat-card";
+import { EmptyState } from "@/components/layout/empty-state";
 import {
   ArrowRight,
   BookMarked,
   Target,
   TrendingUp,
   ClipboardList,
-  Zap,
+  Flame,
   CheckCircle2,
 } from "lucide-react";
 import { PerformanceTrend } from "@/components/features/analytics/performance-trend";
@@ -126,74 +128,47 @@ export default async function StudentCourseDetailPage({
     }));
 
   return (
-    <>
+    <div className="space-y-6">
       <PageHeader
         title={enrollment.course.title}
         description={`${enrollment.course.code} · ${enrollment.course.term} · ${enrollment.course.professor.name}`}
-      />
+      >
+        <StreakBadge streak={streak?.currentStreak ?? 0} />
+      </PageHeader>
 
       {/* Quick stats */}
-      <div className="grid grid-cols-2 gap-3 mb-6 lg:grid-cols-4">
-        <Card>
-          <CardContent>
-            <div className="flex items-center gap-2 mb-1">
-              <ClipboardList className="h-4 w-4 text-muted-foreground" />
-              <span className="text-xs text-muted-foreground">Completed</span>
-            </div>
-            <p className="text-xl font-semibold">{attempts.length}/{assessments.length}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent>
-            <div className="flex items-center gap-2 mb-1">
-              <TrendingUp className="h-4 w-4 text-muted-foreground" />
-              <span className="text-xs text-muted-foreground">Average</span>
-            </div>
-            <p className="text-xl font-semibold">
-              {avgScore != null ? `${avgScore}%` : "\u2014"}
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent>
-            <div className="flex items-center gap-2 mb-1">
-              <Target className="h-4 w-4 text-muted-foreground" />
-              <span className="text-xs text-muted-foreground">Concepts mastered</span>
-            </div>
-            <p className="text-xl font-semibold">
-              {masteredCount}/{conceptMastery.length}
-            </p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent>
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="flex items-center gap-2 mb-1">
-                  <Zap className="h-4 w-4 text-muted-foreground" />
-                  <span className="text-xs text-muted-foreground">Streak</span>
-                </div>
-                <p className="text-xl font-semibold">{streak?.currentStreak ?? 0}d</p>
-              </div>
-              <StreakBadge streak={streak?.currentStreak ?? 0} />
-            </div>
-          </CardContent>
-        </Card>
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard
+          label="Completed"
+          value={`${attempts.length}/${assessments.length}`}
+          icon={ClipboardList}
+        />
+        <StatCard
+          label="Average"
+          value={avgScore != null ? `${avgScore}%` : "\u2014"}
+          icon={TrendingUp}
+        />
+        <StatCard
+          label="Concepts mastered"
+          value={`${masteredCount}/${conceptMastery.length}`}
+          icon={Target}
+        />
+        <StatCard
+          label="Streak"
+          value={streak?.currentStreak ? `${streak.currentStreak}d` : "\u2014"}
+          icon={Flame}
+        />
       </div>
 
       {trendData.length >= 2 && (
-        <div className="mb-6">
-          <PerformanceTrend data={trendData} title="Your score trend" />
-        </div>
+        <PerformanceTrend data={trendData} title="Your score trend" />
       )}
 
-      <div className="mb-6">
-        <CourseLeaderboard courseId={courseId} />
-      </div>
+      <CourseLeaderboard courseId={courseId} />
 
       {/* Study plan progress */}
       {studyPlan && (
-        <Card className="mb-6 border-primary/20 bg-primary/[0.02]">
+        <Card className="border-primary/20 bg-primary/[0.02]">
           <CardContent>
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">
@@ -232,9 +207,13 @@ export default async function StudentCourseDetailPage({
           </CardHeader>
           <CardContent>
             {conceptMastery.length === 0 ? (
-              <p className="text-sm text-muted-foreground py-6 text-center">
-                Complete an assessment to see your concept mastery here.
-              </p>
+              <EmptyState
+                icon={Target}
+                title="No mastery data yet"
+                description="Complete an assessment to see your concept mastery here."
+                compact
+                bordered
+              />
             ) : (
               <div className="space-y-2">
                 {conceptMastery.slice(0, 8).map((m) => (
@@ -316,9 +295,13 @@ export default async function StudentCourseDetailPage({
             </CardHeader>
             <CardContent>
               {attempts.length === 0 ? (
-                <p className="text-sm text-muted-foreground py-6 text-center">
-                  No completed assessments yet.
-                </p>
+                <EmptyState
+                  icon={CheckCircle2}
+                  title="Nothing completed yet"
+                  description="Submit an assessment and your results will appear here."
+                  compact
+                  bordered
+                />
               ) : (
                 <div className="space-y-2">
                   {attempts.slice(0, 10).map((a) => (
@@ -352,6 +335,6 @@ export default async function StudentCourseDetailPage({
           </Card>
         </div>
       </div>
-    </>
+    </div>
   );
 }

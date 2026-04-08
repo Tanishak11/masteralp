@@ -95,7 +95,7 @@ export default async function AdminOverviewPage() {
         <Card>
           <CardHeader>
             <CardTitle className="font-semibold flex items-center gap-2">
-              <div className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/10">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
                 <Activity className="h-4 w-4 text-primary" />
               </div>
               Last 7 days
@@ -122,7 +122,7 @@ export default async function AdminOverviewPage() {
         <Card>
           <CardHeader>
             <CardTitle className="font-semibold flex items-center gap-2">
-              <div className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/10">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
                 <Shield className="h-4 w-4 text-primary" />
               </div>
               Compliance &amp; Security
@@ -149,7 +149,7 @@ export default async function AdminOverviewPage() {
         <Card>
           <CardHeader>
             <CardTitle className="font-semibold flex items-center gap-2">
-              <div className="flex h-6 w-6 items-center justify-center rounded-md bg-primary/10">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
                 <Plug className="h-4 w-4 text-primary" />
               </div>
               Integrations
@@ -157,17 +157,17 @@ export default async function AdminOverviewPage() {
           </CardHeader>
           <CardContent>
             {integrationCount === 0 ? (
-              <p className="text-sm text-muted-foreground py-6 text-center">
+              <p className="text-sm text-muted-foreground">
                 No integrations connected yet.
               </p>
             ) : (
               <p className="text-sm">
-                <span className="font-semibold">{integrationCount}</span> integration{integrationCount !== 1 ? "s" : ""} active
+                <span className="font-semibold tabular-nums">{integrationCount}</span> integration{integrationCount !== 1 ? "s" : ""} active
               </p>
             )}
             <Link
               href="/admin/integrations"
-              className="mt-3 inline-flex items-center gap-1 text-sm text-primary font-medium hover:underline"
+              className="mt-4 inline-flex items-center gap-1 text-sm text-primary font-medium hover:underline"
             >
               Manage integrations &rarr;
             </Link>
