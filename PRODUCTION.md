@@ -38,15 +38,26 @@
 
 ## Cron Jobs
 
-Configure these in your hosting platform (Vercel Cron, Cloud Scheduler, etc.):
+Already wired via `vercel.json` — Vercel will discover and schedule these
+on the next deploy. Each route accepts both `GET` (Vercel Cron) and `POST`
+(manual curl) via a shared `cronHandler` in `src/lib/cron-auth.ts`.
 
 | Schedule | Endpoint | Auth | Purpose |
 |----------|----------|------|---------|
-| Daily 6:00 UTC | `POST /api/cron/streak-reset` | Bearer `CRON_SECRET` | Reset broken streaks |
-| Hourly | `POST /api/cron/assessment-close` | Bearer `CRON_SECRET` | Close expired assessments, auto-submit attempts |
-| Sunday 14:00 UTC | `POST /api/cron/weekly-digest` | Bearer `CRON_SECRET` | Send weekly summary emails |
+| Daily 06:00 UTC | `/api/cron/streak-reset` | Bearer `CRON_SECRET` | Reset broken streaks |
+| Hourly | `/api/cron/assessment-close` | Bearer `CRON_SECRET` | Close expired assessments, auto-submit attempts |
+| Sunday 14:00 UTC | `/api/cron/weekly-digest` | Bearer `CRON_SECRET` | Send weekly summary emails |
 
-All cron endpoints fail closed — they return 500 if `CRON_SECRET` is not configured.
+**Auth:** Vercel Cron automatically includes `Authorization: Bearer
+<CRON_SECRET>` on requests when that env var is set on the project — no
+additional signing required. All routes fail closed: they return 500 if
+`CRON_SECRET` isn't configured and 401 if the header doesn't match.
+
+**To trigger manually for testing:**
+```
+curl -X POST https://atlas-platform-mu.vercel.app/api/cron/streak-reset \
+  -H "Authorization: Bearer $CRON_SECRET"
+```
 
 ## Security
 
@@ -59,9 +70,9 @@ All cron endpoints fail closed — they return 500 if `CRON_SECRET` is not confi
 - [x] Password reset flow with secure token
 - [x] Registration rate limiting (5/min) and login rate limiting (10/min)
 - [x] `poweredByHeader: false`
+- [x] Email verification gate at login (set `REQUIRE_EMAIL_VERIFICATION=true` in production to enforce)
 - [ ] Set up WAF rules if using Cloudflare/AWS
 - [ ] Review CORS policy if adding external API consumers
-- [ ] Enable email verification flow
 
 ## Monitoring
 
@@ -69,19 +80,66 @@ All cron endpoints fail closed — they return 500 if `CRON_SECRET` is not confi
 - [x] AI provider status reporting in health check
 - [x] Structured JSON logging in production (`src/lib/logger.ts`)
 - [x] Error tracking hooks in all error boundaries (`src/lib/error-tracking.ts`)
-- [ ] Connect to Sentry/Datadog (uncomment in `error-tracking.ts`)
-- [ ] Set up uptime monitoring on `/api/health`
+- [x] Sentry integration (dynamic-load; set `SENTRY_DSN` to activate)
+- [ ] Set up uptime monitoring on `/api/health` (see below)
 - [ ] Configure log drain (Vercel → Datadog/Papertrail/etc.)
+
+**Activating Sentry (2 minutes):**
+1. Create a free account at https://sentry.io → **Create Project** → choose
+   **Next.js** → copy the DSN from Settings → Client Keys.
+2. Add it to Vercel: `printf '<dsn>' | vercel env add SENTRY_DSN production`.
+3. Redeploy. `captureException` calls throughout the codebase will now
+   forward to Sentry in addition to the structured logger. No other code
+   changes needed — the SDK is lazy-loaded, so projects without a DSN pay
+   zero cost.
+
+**Uptime monitoring — pick one (free tier, 2 minutes):**
+- **UptimeRobot** (recommended): https://uptimerobot.com → Add Monitor →
+  HTTP(s) → `https://atlas-platform-mu.vercel.app/api/health` → keyword
+  `"status":"healthy"` → 5-minute interval → add your email under Alert
+  Contacts. Free tier gives 50 monitors at 5-minute resolution.
+- **Better Stack** (nicer UI): https://betterstack.com/uptime → same idea.
+- **Vercel's built-in "Checks"** (Pro plan): Project Settings → Monitoring.
+
+Set the monitor to alert on:
+- HTTP status != 200
+- Response body doesn't contain `"status":"healthy"`
+- Response time > 5s
 
 ## Email
 
 - [x] Email service abstraction with multiple providers (`src/lib/email/provider.ts`)
 - [x] HTML email templates (intervention, retake, digest, graded, password reset)
-- [x] SendGrid and Resend provider implementations
+- [x] SendGrid and Resend provider implementations (`resend` SDK installed)
 - [x] Password reset email flow
-- [ ] Configure `EMAIL_PROVIDER` and API key in production
+- [ ] Configure `EMAIL_PROVIDER` and API key in production (see below)
 - [ ] Verify SPF/DKIM/DMARC for sending domain
 - [ ] Test email delivery in staging
+
+**Activating Resend (3 minutes, recommended):**
+1. Sign up at https://resend.com (free tier: 100 emails/day, 3k/month).
+2. **Add a domain** → enter the domain you want to send from
+   (e.g. `atlas.edu`). Resend will show you 3 DNS records to add:
+   - `SPF` — TXT record on the root
+   - `DKIM` — TXT record on `resend._domainkey.<your-domain>`
+   - `DMARC` — TXT record on `_dmarc.<your-domain>` (optional but strongly
+     recommended)
+3. Add the DNS records in your domain registrar. Wait for Resend to mark
+   them **Verified** (usually 1–15 minutes).
+4. Dashboard → **API Keys** → create a key with send permissions.
+5. Add to Vercel:
+   ```
+   printf 'resend'                      | vercel env add EMAIL_PROVIDER production
+   printf '<api-key>'                   | vercel env add RESEND_API_KEY production
+   printf 'Atlas <noreply@your.edu>'    | vercel env add EMAIL_FROM production
+   ```
+6. Redeploy. Password resets, verification emails, and weekly digests will
+   now go through Resend instead of logging to Vercel stdout.
+
+**If you don't have a domain yet:** Resend lets you send from
+`onboarding@resend.dev` without SPF/DKIM setup. Good for immediate testing,
+NOT for production — every email will say "via resend.dev" and some
+providers will flag them.
 
 ## Canvas LMS Integration
 
@@ -214,6 +272,37 @@ provider before deploying.
 - [ ] Enable automated PostgreSQL backups (daily)
 - [ ] Test backup restoration procedure
 - [ ] Document RTO/RPO targets
+
+**Supabase (your current database):**
+- **Free tier:** Daily automated backups retained for 2 days.
+  Dashboard → Database → Backups. Use the **Restore** button to clone
+  into a new project if you need to roll back.
+- **Pro tier ($25/mo):** Daily backups retained for 7 days + point-in-time
+  recovery (PITR). If you're running real classes, upgrade — 2 days of
+  retention is not enough.
+- **Self-managed fallback:** `pg_dump` to your `DIRECT_URL` on a schedule
+  and ship the dump to S3 / Supabase Storage. Example:
+  ```
+  pg_dump "$DIRECT_URL" --no-owner --no-acl \
+    | gzip > atlas-$(date +%Y%m%d).sql.gz
+  ```
+
+**Restore drill (run this quarterly, not just once):**
+1. In Supabase, create a new "restore" project.
+2. Dashboard → Database → Backups → pick yesterday's backup → **Restore**
+   into the new project.
+3. Point a `.env.restore` at the restore project's DATABASE_URL and run
+   `npx prisma db pull` — confirm the schema diff is empty.
+4. Run `npm run test:e2e` (or a smoke-test subset) against the restore
+   project to confirm reads + writes work.
+5. Tear the restore project down. Record the drill date in this doc.
+
+**RTO / RPO targets (starting point — adjust for your scale):**
+- **RPO** (data loss window): 24h on Supabase Free, 5m on Supabase Pro with
+  PITR. Pick the tier that matches your risk tolerance.
+- **RTO** (time-to-restore): ~30 min on Supabase Free (backup clone is
+  manual), ~5 min on Pro with PITR. Document who on the team has the
+  Supabase dashboard credentials so restore doesn't block on finding them.
 
 ## Scaling
 

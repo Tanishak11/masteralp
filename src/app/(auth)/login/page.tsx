@@ -29,7 +29,16 @@ export default function LoginPage() {
     });
 
     if (result?.error) {
-      setError("Invalid email or password");
+      // Specific failure mode: the credentials were valid but the email
+      // hasn't been verified yet. Show a dedicated message with a resend
+      // nudge instead of the generic "invalid email or password".
+      if (result.error.includes("EMAIL_NOT_VERIFIED")) {
+        setError(
+          "Please verify your email before signing in. Check your inbox for the verification link — or use the 'Resend verification' option on the forgot-password page."
+        );
+      } else {
+        setError("Invalid email or password");
+      }
       setLoading(false);
     } else {
       router.push("/dashboard");
