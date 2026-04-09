@@ -100,12 +100,156 @@ type GCSBucket = {
   };
 };
 
+// ── Supabase Storage (no SDK; native fetch) ────────────────────────────────
+//
+// Used as the default cloud provider on Vercel because the project already
+// depends on Supabase for the Postgres database — no new vendor surface to
+// manage. Talks to the Supabase Storage REST API directly so we don't need
+// to add `@supabase/supabase-js` as a dependency.
+//
+// REQUIRED env vars:
+//   SUPABASE_URL                  e.g. https://jzzopumbwzwnzivosqko.supabase.co
+//   SUPABASE_SERVICE_ROLE_KEY     secret service role key (bypasses RLS)
+//   SUPABASE_STORAGE_BUCKET       bucket name (default: "materials")
+//
+// The bucket must already exist in the Supabase dashboard. Private buckets
+// are supported via signed URLs; public buckets are supported via the
+// `/object/public/...` URL.
+class SupabaseStorageProvider implements StorageProvider {
+  private readonly baseUrl: string;
+  private readonly serviceKey: string;
+  private readonly bucket: string;
+
+  constructor(url: string, serviceKey: string, bucket: string) {
+    // strip trailing slash for safety
+    this.baseUrl = url.replace(/\/+$/, "");
+    this.serviceKey = serviceKey;
+    this.bucket = bucket;
+  }
+
+  private objectUrl(path: string): string {
+    // Supabase Storage REST: POST/PUT/DELETE /storage/v1/object/{bucket}/{path}
+    return `${this.baseUrl}/storage/v1/object/${encodeURIComponent(
+      this.bucket
+    )}/${encodePath(path)}`;
+  }
+
+  private authHeaders(extra: Record<string, string> = {}): Record<string, string> {
+    return {
+      Authorization: `Bearer ${this.serviceKey}`,
+      apikey: this.serviceKey,
+      ...extra,
+    };
+  }
+
+  async save(
+    path: string,
+    data: Buffer,
+    contentType?: string
+  ): Promise<string> {
+    // upsert=true so reprocessing a material with the same storagePath works
+    const res = await fetch(this.objectUrl(path), {
+      method: "POST",
+      headers: this.authHeaders({
+        "Content-Type": contentType ?? "application/octet-stream",
+        "x-upsert": "true",
+      }),
+      body: new Uint8Array(data),
+    });
+
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw new Error(
+        `Supabase Storage save failed (${res.status}): ${text.slice(0, 400)}`
+      );
+    }
+
+    // We return an internal logical path; downstream code uses `read()` to
+    // fetch the bytes via this same provider, so the public URL isn't
+    // strictly necessary here.
+    return `supabase://${this.bucket}/${path}`;
+  }
+
+  async read(path: string): Promise<Buffer> {
+    const res = await fetch(this.objectUrl(path), {
+      method: "GET",
+      headers: this.authHeaders(),
+    });
+
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw new Error(
+        `Supabase Storage read failed (${res.status}): ${text.slice(0, 400)}`
+      );
+    }
+
+    const arrayBuffer = await res.arrayBuffer();
+    return Buffer.from(arrayBuffer);
+  }
+
+  async delete(path: string): Promise<void> {
+    const res = await fetch(this.objectUrl(path), {
+      method: "DELETE",
+      headers: this.authHeaders(),
+    });
+
+    // 404 is fine (already gone); anything else we log but don't throw.
+    if (!res.ok && res.status !== 404) {
+      const text = await res.text().catch(() => "");
+      logger.warn("Supabase Storage delete returned non-ok", {
+        status: res.status,
+        message: text.slice(0, 200),
+      });
+    }
+  }
+
+  async getSignedUrl(path: string, expiresInSeconds = 3600): Promise<string> {
+    // POST /storage/v1/object/sign/{bucket}/{path} with { expiresIn }
+    const url = `${this.baseUrl}/storage/v1/object/sign/${encodeURIComponent(
+      this.bucket
+    )}/${encodePath(path)}`;
+    const res = await fetch(url, {
+      method: "POST",
+      headers: this.authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({ expiresIn: expiresInSeconds }),
+    });
+
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw new Error(
+        `Supabase Storage getSignedUrl failed (${res.status}): ${text.slice(0, 400)}`
+      );
+    }
+
+    const json = (await res.json()) as { signedURL?: string; signedUrl?: string };
+    const relative = json.signedURL ?? json.signedUrl;
+    if (!relative) {
+      throw new Error("Supabase Storage getSignedUrl returned no signedURL");
+    }
+    // The API returns a path like "/object/sign/bucket/path?token=...". Join
+    // it with baseUrl/storage/v1 to form the absolute URL.
+    return `${this.baseUrl}/storage/v1${relative.startsWith("/") ? "" : "/"}${relative}`;
+  }
+}
+
+/**
+ * Encode each path segment for a URL while preserving the "/" separator.
+ * Supabase Storage treats the path after the bucket as a folder tree, so
+ * we percent-encode each segment individually rather than the whole thing.
+ */
+function encodePath(path: string): string {
+  return path
+    .split("/")
+    .map((seg) => encodeURIComponent(seg))
+    .join("/");
+}
+
 let cachedProvider: StorageProvider | null = null;
 
 export function getStorage(): StorageProvider {
   if (cachedProvider) return cachedProvider;
 
-  const provider = process.env.STORAGE_PROVIDER ?? "local";
+  const provider = (process.env.STORAGE_PROVIDER ?? "local").toLowerCase();
 
   if (provider === "gcs") {
     const bucket = process.env.GCS_BUCKET;
@@ -114,6 +258,19 @@ export function getStorage(): StorageProvider {
       cachedProvider = new LocalStorageProvider();
     } else {
       cachedProvider = new GCSStorageProvider(bucket, process.env.GCS_PROJECT_ID);
+    }
+  } else if (provider === "supabase") {
+    const url = process.env.SUPABASE_URL;
+    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+    const bucket = process.env.SUPABASE_STORAGE_BUCKET ?? "materials";
+    if (!url || !key) {
+      logger.warn(
+        "STORAGE_PROVIDER=supabase but SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY not set — falling back to local storage. Uploads will fail on Vercel.",
+        { hasUrl: !!url, hasKey: !!key }
+      );
+      cachedProvider = new LocalStorageProvider();
+    } else {
+      cachedProvider = new SupabaseStorageProvider(url, key, bucket);
     }
   } else {
     cachedProvider = new LocalStorageProvider();

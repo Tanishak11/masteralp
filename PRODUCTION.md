@@ -24,7 +24,10 @@
 | `OPENAI_API_KEY` | Optional | Enables OpenAI-powered AI features |
 | `CRON_SECRET` | **Required** | Protects cron endpoints — fails closed if missing |
 | `LOG_LEVEL` | Optional | `info` (default), `debug`, `warn`, `error` |
-| `STORAGE_PROVIDER` | Optional | `local` (default) or `gcs` for Google Cloud Storage |
+| `STORAGE_PROVIDER` | Yes on Vercel | `local` (dev), `supabase` (recommended on Vercel), or `gcs` |
+| `SUPABASE_URL` | If supabase | e.g. `https://<ref>.supabase.co` |
+| `SUPABASE_SERVICE_ROLE_KEY` | If supabase | Supabase project's service role key (bypasses RLS) |
+| `SUPABASE_STORAGE_BUCKET` | If supabase | Bucket name (default: `materials`) |
 | `GCS_BUCKET` | If GCS | Cloud Storage bucket name |
 | `GCS_PROJECT_ID` | If GCS | GCP project ID |
 | `EMAIL_PROVIDER` | Optional | `console` (default), `sendgrid`, or `resend` |
@@ -168,10 +171,25 @@ heuristic classifier runs automatically — no extra configuration needed.
 
 - [x] Storage abstraction layer (`src/lib/storage.ts`)
 - [x] Local filesystem provider for development
-- [x] Google Cloud Storage provider for production
+- [x] **Supabase Storage provider** (recommended on Vercel — same project as the DB, no new vendor surface)
+- [x] Google Cloud Storage provider (alternative)
 - [x] Materials service wired through storage abstraction
-- [ ] Set `STORAGE_PROVIDER=gcs` and configure `GCS_BUCKET` in production
-- [ ] Create Cloud Storage bucket with appropriate IAM
+- [ ] On Vercel: `STORAGE_PROVIDER=supabase`, create a `materials` bucket in Supabase, set `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY`
+- [ ] Or for GCS: `STORAGE_PROVIDER=gcs` + `GCS_BUCKET` + appropriate IAM
+
+**Why Vercel needs this:** Vercel's serverless filesystem is read-only
+(except for `/tmp`, which is ephemeral). The default `local` provider will
+fail on every upload with `EROFS: read-only file system`. Pick a cloud
+provider before deploying.
+
+**Supabase Storage setup (3 minutes):**
+1. Supabase dashboard → Storage → New bucket → name it `materials` (private
+   is fine; Atlas reads/writes with the service role key and bypasses RLS).
+2. Project Settings → API → copy **Project URL** into `SUPABASE_URL`.
+3. Project Settings → API → copy the **service_role** key into
+   `SUPABASE_SERVICE_ROLE_KEY`. Never expose this to the browser.
+4. Set `STORAGE_PROVIDER=supabase` and `SUPABASE_STORAGE_BUCKET=materials`.
+5. Redeploy. Upload should work immediately.
 
 ## AI Provider
 
