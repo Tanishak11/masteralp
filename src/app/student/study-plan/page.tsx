@@ -1,6 +1,6 @@
 "use client";
 
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
 import { useStudyPlan } from "@/hooks/use-study-plan";
@@ -11,6 +11,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { NextStepHero } from "@/components/features/study-plan/next-step-hero";
 import { cn } from "@/lib/utils";
+import type {
+  SmartMission,
+  SmartPlan,
+} from "@/lib/services/study-plan-intelligence";
 import {
   BookMarked,
   ArrowRight,
@@ -49,25 +53,38 @@ import {
 //  link, or moved to the Progress tab.
 // ───────────────────────────────────────────────────────────────────────────
 
-const LEVEL_COPY: Record<string, string> = {
-  RETAKE_READY: "You're ready — keep your edge sharp.",
-  NEARLY_READY: "You're close. A focused push will get you over the line.",
-  IMPROVING: "Real progress. Stay consistent.",
-  BUILDING: "Foundations are forming.",
-  NOT_READY: "Let's start with what matters most.",
-};
-
 export default function StudyPlanPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { data: smartView, isLoading } = useStudyPlan();
   const [showFullPath, setShowFullPath] = useState(false);
   const [showPracticeLab, setShowPracticeLab] = useState(false);
+
+  // ── Course scope ──
+  //
+  // The Study page is now scoped to ONE course at a time so students
+  // don't see a merged view across all courses. The user asked: "make
+  // my study plan accessible by course — not all courses combined."
+  //
+  // Selection is synced to `?course=<id>` so it's shareable/bookmarkable.
+  // Default: the course that owns the most urgent next action (so
+  // landing on the page with no query param picks the right course
+  // automatically). If only 1 course, the picker is hidden entirely.
+  const urlCourseId = searchParams.get("course");
 
   function openMission(missionId?: string | null) {
     const url = missionId
       ? `/student/study-plan/focus?highlight=${missionId}`
       : "/student/study-plan/focus";
     router.push(url);
+  }
+
+  function selectCourse(courseId: string) {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set("course", courseId);
+    router.replace(`/student/study-plan?${params.toString()}`, {
+      scroll: false,
+    });
   }
 
   if (isLoading) {
@@ -99,17 +116,85 @@ export default function StudyPlanPage() {
   const {
     metrics,
     nextAction,
-    todayFocus,
     quickStudySuggestions,
     plans,
     freshness,
   } = smartView;
 
+  // Resolve the selected course. Priority order:
+  //   1. `?course=<id>` query param if valid
+  //   2. the course that owns the global nextAction (most urgent)
+  //   3. the first plan as a final fallback
+  const selectedCourseId =
+    (urlCourseId && plans.find((p) => p.course.id === urlCourseId)?.course.id) ||
+    nextAction?.courseId ||
+    plans[0]?.course.id;
+
+  const selectedPlan: SmartPlan | undefined =
+    plans.find((p) => p.course.id === selectedCourseId) ?? plans[0];
+
+  // Per-course derivations. Everything below this line is scoped to
+  // the currently selected plan only — no more merged "all courses"
+  // view. Computed inline (not memoised) because the data is small —
+  // handful of missions per course — and memoising would require
+  // moving the call above the early returns above, which would violate
+  // rules-of-hooks.
+  const planDerivation = selectedPlan
+    ? (() => {
+        const missions = selectedPlan.missions;
+        const incomplete = missions.filter((m) => m.status !== "COMPLETED");
+        const urgencyRank: Record<string, number> = {
+          critical: 0,
+          important: 1,
+          recommended: 2,
+        };
+        const sorted = [...incomplete].sort((a, b) => {
+          const au = urgencyRank[a.urgency] ?? 3;
+          const bu = urgencyRank[b.urgency] ?? 3;
+          if (au !== bu) return au - bu;
+          return b.priority - a.priority;
+        });
+        const completedCount = missions.length - incomplete.length;
+        const estimatedMinutes = sorted.reduce(
+          (s, m) => s + (m.estimatedMinutes ?? 0),
+          0
+        );
+        return {
+          plan: selectedPlan,
+          orderedMissions: sorted,
+          totalMissions: missions.length,
+          completedCount,
+          estimatedMinutes,
+        };
+      })()
+    : null;
+
+  if (!planDerivation) return null;
+
+  // Compute THIS course's hero from its own missions. If the global
+  // nextAction happens to belong to the selected course, reuse it
+  // (it's already the right one and was computed with richer context).
+  // Otherwise, derive one from the selected plan's top mission.
+  const topMission: SmartMission | undefined = planDerivation.orderedMissions[0];
+  const heroAction =
+    nextAction && nextAction.courseId === selectedPlan?.course.id
+      ? nextAction
+      : topMission
+        ? {
+            type: mapMissionTypeToActionType(topMission.type),
+            title: topMission.title,
+            reason: topMission.whyShown || topMission.rationale || "",
+            estimatedMinutes: topMission.estimatedMinutes ?? 0,
+            missionId: topMission.id,
+            courseId: selectedPlan?.course.id ?? "",
+            courseName: selectedPlan?.course.title ?? "",
+            urgency: topMission.urgency,
+            masteryScore: topMission.masteryScore,
+          }
+        : null;
+
   // ── Build the alternative secondary actions (max 3) ──
-  // These surface as subtle chips below the hero. They are ALWAYS less
-  // prominent than the hero. The "Or try instead" framing reinforces that
-  // the student should start with the hero unless they have a reason not
-  // to — decision fatigue is the thing we're minimising.
+  // ALL sourced from the selected course. No cross-course leakage.
   const alternatives: Array<{
     id: string;
     label: string;
@@ -119,8 +204,8 @@ export default function StudyPlanPage() {
     onClick: () => void;
   }> = [];
 
-  const secondMission = todayFocus.missions.find(
-    (m) => m.id !== nextAction?.missionId
+  const secondMission = planDerivation.orderedMissions.find(
+    (m) => m.id !== heroAction?.missionId
   );
   if (secondMission) {
     alternatives.push({
@@ -134,7 +219,9 @@ export default function StudyPlanPage() {
   }
 
   const quickDrill = quickStudySuggestions.find(
-    (s) => s.type === "practice_drill" || s.type === "micro_lesson"
+    (s) =>
+      (s.type === "practice_drill" || s.type === "micro_lesson") &&
+      s.courseId === selectedPlan?.course.id
   );
   if (quickDrill && alternatives.length < 3) {
     alternatives.push({
@@ -146,7 +233,9 @@ export default function StudyPlanPage() {
       onClick: () =>
         quickDrill.missionId
           ? openMission(quickDrill.missionId)
-          : router.push("/student/study-plan/practice"),
+          : router.push(
+              `/student/study-plan/practice?course=${selectedPlan?.course.id ?? ""}`
+            ),
     });
   }
 
@@ -154,28 +243,40 @@ export default function StudyPlanPage() {
     alternatives.push({
       id: "practice-lab",
       label: "Take a practice test",
-      reason: "Mixed questions from your weak topics",
+      reason: `Mixed questions from ${selectedPlan?.course.code ?? "this course"}'s weak topics`,
       icon: <BookOpen className="h-4 w-4" />,
       onClick: () => setShowPracticeLab(true),
     });
   }
 
-  const primaryCourse = plans[0]?.course;
-  const subtitle = primaryCourse
-    ? `${primaryCourse.code} · ${LEVEL_COPY[metrics.readinessLevel] ?? "Personalized for your weak areas."}`
+  const subtitle = selectedPlan
+    ? `${selectedPlan.course.code} · ${selectedPlan.course.title}`
     : "Personalized for your weak areas.";
 
   return (
     <div className="space-y-6">
       <PageHeader title="Study plan" description={subtitle} />
 
+      {/* Course picker — only shown when the student is in > 1 course.
+          This is the single entry point for "which course's study plan
+          am I looking at right now?" When there's only one course, the
+          picker is hidden entirely and the whole experience is implicitly
+          scoped to that course. */}
+      {plans.length > 1 && (
+        <CoursePicker
+          plans={plans}
+          selectedCourseId={selectedPlan?.course.id ?? null}
+          onSelect={selectCourse}
+        />
+      )}
+
       {/* Slim status strip — replaces the old full-card Learning Pulse.
           The full analytics view lives on the Progress tab. */}
       <StatusStrip
         streakDays={metrics.streakDays}
-        readinessScore={metrics.readinessScore}
-        completedToday={metrics.completedToday}
-        totalToday={metrics.totalToday}
+        readinessScore={Math.round(selectedPlan?.readinessScore ?? metrics.readinessScore)}
+        completedMissions={planDerivation.completedCount}
+        totalMissions={planDerivation.totalMissions}
       />
 
       {/* Freshness banner — only when plan is regenerating */}
@@ -184,17 +285,38 @@ export default function StudyPlanPage() {
       )}
 
       {/* THE HERO — one dominant next step. No siblings at its weight. */}
-      {nextAction && (
+      {heroAction ? (
         <NextStepHero
-          type={nextAction.type}
-          title={nextAction.title}
-          reason={nextAction.reason}
-          estimatedMinutes={nextAction.estimatedMinutes}
-          courseName={nextAction.courseName}
-          urgency={nextAction.urgency}
-          masteryScore={nextAction.masteryScore}
-          onStart={() => openMission(nextAction.missionId ?? undefined)}
+          type={heroAction.type}
+          title={heroAction.title}
+          reason={heroAction.reason}
+          estimatedMinutes={heroAction.estimatedMinutes}
+          courseName={heroAction.courseName}
+          urgency={heroAction.urgency}
+          masteryScore={heroAction.masteryScore}
+          onStart={() => openMission(heroAction.missionId ?? undefined)}
         />
+      ) : (
+        // All missions complete for this course — still a clean empty
+        // state, not a broken page.
+        <Card className="border-2 border-success/40 bg-success/5">
+          <CardContent className="py-6">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-success/15">
+                <CheckCircle2 className="h-5 w-5 text-success" />
+              </div>
+              <div className="flex-1">
+                <h3 className="text-base font-semibold text-success">
+                  You&rsquo;re all caught up in {selectedPlan?.course.code}
+                </h3>
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  Nothing critical waiting for you right now. Take a practice
+                  test to lock in what you know, or switch courses above.
+                </p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       )}
 
       {/* "Or try instead" — max 3 subtle alternatives */}
@@ -202,17 +324,17 @@ export default function StudyPlanPage() {
         <AlternativesRow alternatives={alternatives} />
       )}
 
-      {/* Progressive disclosure — the old Focus page content */}
-      {todayFocus.missions.length > 0 && (
+      {/* Progressive disclosure — the course's full path */}
+      {planDerivation.orderedMissions.length > 0 && (
         <Accordion
           open={showFullPath}
           onToggle={() => setShowFullPath((v) => !v)}
-          title="Today's full path"
-          subtitle={`${todayFocus.completedCount} of ${todayFocus.totalCount} complete · ${todayFocus.estimatedMinutes} min total`}
+          title={`${selectedPlan?.course.code ?? "This course"}'s full path`}
+          subtitle={`${planDerivation.completedCount} of ${planDerivation.totalMissions} complete · ${planDerivation.estimatedMinutes} min remaining`}
           icon={<ClipboardList className="h-4 w-4" />}
         >
           <div className="space-y-2 pt-2">
-            {todayFocus.missions.slice(0, 6).map((m) => {
+            {planDerivation.orderedMissions.slice(0, 6).map((m) => {
               const isComplete = m.status === "COMPLETED";
               return (
                 <button
@@ -261,10 +383,12 @@ export default function StudyPlanPage() {
                 </button>
               );
             })}
-            {todayFocus.missions.length > 6 && (
+            {planDerivation.orderedMissions.length > 6 && (
               <Button variant="ghost" className="w-full justify-center text-xs" asChild>
-                <Link href="/student/study-plan/focus">
-                  View all {todayFocus.totalCount} focus areas
+                <Link
+                  href={`/student/study-plan/focus?course=${selectedPlan?.course.id ?? ""}`}
+                >
+                  View all {planDerivation.totalMissions} focus areas
                 </Link>
               </Button>
             )}
@@ -277,7 +401,7 @@ export default function StudyPlanPage() {
         open={showPracticeLab}
         onToggle={() => setShowPracticeLab((v) => !v)}
         title="Practice lab"
-        subtitle="Full practice tests, micro-lessons, and retake prep"
+        subtitle={`Full practice tests, micro-lessons, and retake prep for ${selectedPlan?.course.code ?? "this course"}`}
         icon={<BookOpen className="h-4 w-4" />}
       >
         <div className="space-y-3 pt-2">
@@ -287,13 +411,17 @@ export default function StudyPlanPage() {
           </p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" asChild>
-              <Link href="/student/study-plan/practice">
+              <Link
+                href={`/student/study-plan/practice?course=${selectedPlan?.course.id ?? ""}`}
+              >
                 <BookOpen className="mr-1.5 h-3.5 w-3.5" />
                 Open practice lab
               </Link>
             </Button>
             <Button size="sm" variant="outline" asChild>
-              <Link href="/student/study-plan/focus">
+              <Link
+                href={`/student/study-plan/focus?course=${selectedPlan?.course.id ?? ""}`}
+              >
                 <Target className="mr-1.5 h-3.5 w-3.5" />
                 See all focus areas
               </Link>
@@ -305,18 +433,90 @@ export default function StudyPlanPage() {
   );
 }
 
+// ── Course picker ─────────────────────────────────────────────────────────
+//
+// Horizontal chip row. One tap switches scope. Syncs via the parent's
+// `?course=<id>` query param handler, so the selection is shareable and
+// survives a refresh. Only rendered when there's more than one course —
+// single-course students never see it.
+
+function CoursePicker({
+  plans,
+  selectedCourseId,
+  onSelect,
+}: {
+  plans: SmartPlan[];
+  selectedCourseId: string | null;
+  onSelect: (courseId: string) => void;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      <span className="mr-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        Course
+      </span>
+      {plans.map((plan) => {
+        const active = plan.course.id === selectedCourseId;
+        return (
+          <button
+            key={plan.course.id}
+            type="button"
+            onClick={() => onSelect(plan.course.id)}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium transition-colors",
+              active
+                ? "border-primary bg-primary text-primary-foreground shadow-sm"
+                : "border-border bg-background text-muted-foreground hover:bg-muted/40 hover:text-foreground"
+            )}
+          >
+            {plan.course.code}
+            {active && plan.readinessScore != null && (
+              <span className="rounded-full bg-primary-foreground/15 px-1.5 py-0 text-[10px] tabular-nums">
+                {Math.round(plan.readinessScore)}%
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+// ── Map a study-plan MissionType to the NextStepHero action type ──────────
+//
+// NextStepHero was originally designed for the global `NextAction`
+// type, which has its own type taxonomy (misconception / gap / practice
+// / retake_prep / micro_lesson / review). Mission types are MissionType
+// (MISCONCEPTION_CORRECTION / GAP_FILL / PRACTICE_DRILL). This helper
+// normalises so we can feed a per-course derived mission into the hero
+// without invalid unions.
+
+function mapMissionTypeToActionType(
+  missionType: string
+): "misconception" | "gap" | "practice" | "retake_prep" | "micro_lesson" | "review" {
+  switch (missionType) {
+    case "MISCONCEPTION_CORRECTION":
+      return "misconception";
+    case "GAP_FILL":
+      return "gap";
+    case "PRACTICE_DRILL":
+      return "practice";
+    default:
+      return "review";
+  }
+}
+
 // ── Slim status strip ─────────────────────────────────────────────────────
 
 function StatusStrip({
   streakDays,
   readinessScore,
-  completedToday,
-  totalToday,
+  completedMissions,
+  totalMissions,
 }: {
   streakDays: number;
   readinessScore: number;
-  completedToday: number;
-  totalToday: number;
+  completedMissions: number;
+  totalMissions: number;
 }) {
   return (
     <div className="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-muted/20 px-4 py-2.5">
@@ -327,12 +527,12 @@ function StatusStrip({
       <div className="h-4 w-px bg-border" />
       <StatusItem
         icon={<Target className="h-3.5 w-3.5 text-primary" />}
-        label={`${Math.round(readinessScore)}% ready`}
+        label={`${readinessScore}% ready`}
       />
       <div className="h-4 w-px bg-border" />
       <StatusItem
         icon={<CheckCircle2 className="h-3.5 w-3.5 text-success" />}
-        label={`${completedToday}/${totalToday} today`}
+        label={`${completedMissions}/${totalMissions} missions done`}
       />
       <div className="ml-auto">
         <Link
