@@ -45,8 +45,25 @@ on the next deploy. Each route accepts both `GET` (Vercel Cron) and `POST`
 | Schedule | Endpoint | Auth | Purpose |
 |----------|----------|------|---------|
 | Daily 06:00 UTC | `/api/cron/streak-reset` | Bearer `CRON_SECRET` | Reset broken streaks |
-| Hourly | `/api/cron/assessment-close` | Bearer `CRON_SECRET` | Close expired assessments, auto-submit attempts |
+| Daily 00:00 UTC | `/api/cron/assessment-close` | Bearer `CRON_SECRET` | Close expired assessments, auto-submit attempts |
 | Sunday 14:00 UTC | `/api/cron/weekly-digest` | Bearer `CRON_SECRET` | Send weekly summary emails |
+
+**Vercel Hobby limitation:** the free tier caps cron frequency at
+**once per day per job**. This is why `assessment-close` is daily instead
+of hourly. The consequence: an assessment that closes mid-day will stay
+in `PUBLISHED` state (and keep accepting attempts) until the nightly cron
+at 00:00 UTC — a worst-case 24h delay. In practice this is fine for
+classroom-scale usage. If you need real hourly closure:
+
+- **Upgrade to Vercel Pro** ($20/mo): changes `vercel.json` to
+  `"schedule": "0 * * * *"` and you're done.
+- **Or use an external cron service** on the free tier:
+  - Sign up at https://cron-job.org (free, 60-second resolution).
+  - Add a job hitting `https://atlas-platform-mu.vercel.app/api/cron/assessment-close`
+    every hour.
+  - Add header `Authorization: Bearer <CRON_SECRET>`.
+  - Remove `assessment-close` from `vercel.json` so it's not scheduled
+    twice.
 
 **Auth:** Vercel Cron automatically includes `Authorization: Bearer
 <CRON_SECRET>` on requests when that env var is set on the project — no

@@ -6,7 +6,7 @@
     },
     {
       "path": "/api/cron/assessment-close",
-      "schedule": "0 * * * *"
+      "schedule": "0 0 * * *"
     },
     {
       "path": "/api/cron/weekly-digest",
