@@ -1,9 +1,10 @@
-import { NextResponse } from "next/server";
+import { NextResponse, after } from "next/server";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import {
   gradeAttempt,
-  enrichAttemptAfterGrading,
+  enrichAttemptSync,
+  enrichAttemptAsync,
 } from "@/lib/services/scoring";
 
 import { requireAuth, isErrorResponse } from "@/lib/api-utils";
@@ -64,20 +65,50 @@ export async function POST(
     },
   });
 
-  // Synchronous: deterministic grading. Fast (~1s).
-  // This sets totalScore / maxPossible / percentage / status=GRADED.
+  // ── Synchronous grading ──
+  // Deterministic, fast (~1s). Sets totalScore / maxPossible /
+  // percentage / status=GRADED.
   const grade = await gradeAttempt(attemptId);
 
-  // Fire-and-forget: AI-heavy enrichment (diagnostic, remediation, study
-  // plan regeneration). Previously this was awaited, which is what made
-  // the submit endpoint take 2.6 minutes. The student now gets an instant
-  // response with their grade; the enrichment finishes in the background
-  // and shows up the next time the study plan / diagnostic page is opened.
-  enrichAttemptAfterGrading(attemptId).catch((err) => {
-    logger.error("Background enrichment after submit failed", {
+  // ── Synchronous enrichment (FAST DB ops only) ──
+  //
+  // This MUST run inline, not fire-and-forget, because on Vercel the
+  // serverless invocation is killed the moment the response is flushed —
+  // any unawaited promise dies with it. Previously this was a
+  // fire-and-forget call, which is why assessment results were NOT
+  // flowing into the study plan on production.
+  //
+  // enrichAttemptSync runs:
+  //   • generateDiagnosticProfile (includes updateAllMasteryForAttempt)
+  //   • generateRemediationPlan
+  //   • markStudyPlansStaleForStudent
+  //
+  // Total: ~1-3 seconds. This is what guarantees the student's mastery
+  // model reflects the attempt BEFORE they open the study plan.
+  try {
+    await enrichAttemptSync(attemptId);
+  } catch (err) {
+    logger.error("enrichAttemptSync failed", {
       attemptId,
       error: err instanceof Error ? err.message : String(err),
     });
+  }
+
+  // ── Async study plan regeneration (slow LLM work) ──
+  //
+  // Next.js `after()` is the official way to run code after the
+  // response is sent while keeping the invocation alive on Vercel via
+  // waitUntil. Without this, generateStudyPlan (which makes multiple
+  // OpenAI calls) would not survive the serverless termination.
+  after(async () => {
+    try {
+      await enrichAttemptAsync(attemptId);
+    } catch (err) {
+      logger.error("enrichAttemptAsync failed", {
+        attemptId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
   });
 
   // Re-fetch the attempt with its now-graded fields so the client can

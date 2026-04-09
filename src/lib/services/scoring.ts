@@ -179,13 +179,27 @@ export async function gradeAttempt(attemptId: string): Promise<GradeResult> {
 }
 
 /**
- * Background enrichment that runs AFTER the student has already received
- * their grade. Generates diagnostic profile, remediation plan, and a fresh
- * study plan. NEVER throws — all failures are logged.
+ * FAST enrichment — DB writes only. Runs INLINE in the submit route
+ * BEFORE the response is sent so mastery, diagnostics, remediation, and
+ * the stale marker are guaranteed committed before the student opens the
+ * study plan. Total runtime on real data: ~1-3 seconds.
  *
- * Safe to call as a fire-and-forget from the submit route.
+ * Why this is separate from `enrichAttemptAsync`: fire-and-forget does
+ * not survive on Vercel serverless (the function invocation is killed
+ * the moment the HTTP response flushes). So any work that MUST persist
+ * for the student's next page view has to run synchronously here.
+ *
+ * Steps:
+ *  1. generateDiagnosticProfile — includes `updateAllMasteryForAttempt`
+ *     which is what actually flows assessment results into the study
+ *     plan's mastery model.
+ *  2. generateRemediationPlan — populates the remediation plan the
+ *     student sees after the attempt.
+ *  3. markStudyPlansStaleForStudent — flags the plan so the next view
+ *     shows a "refreshing" banner AND so the async regen pass below
+ *     knows what to rebuild.
  */
-export async function enrichAttemptAfterGrading(attemptId: string): Promise<void> {
+export async function enrichAttemptSync(attemptId: string): Promise<void> {
   const attempt = await db.assessmentAttempt.findUnique({
     where: { id: attemptId },
     select: {
@@ -194,7 +208,7 @@ export async function enrichAttemptAfterGrading(attemptId: string): Promise<void
     },
   });
   if (!attempt) {
-    logger.warn("enrichAttemptAfterGrading: attempt not found", { attemptId });
+    logger.warn("enrichAttemptSync: attempt not found", { attemptId });
     return;
   }
 
@@ -219,8 +233,6 @@ export async function enrichAttemptAfterGrading(attemptId: string): Promise<void
   const courseId = attempt.assessment.course?.id;
   if (!courseId) return;
 
-  // Mark stale BEFORE attempting regeneration so a banner can render
-  // if the regen call dies mid-flight.
   await markStudyPlansStaleForStudent(
     attempt.studentId,
     courseId,
@@ -232,6 +244,29 @@ export async function enrichAttemptAfterGrading(attemptId: string): Promise<void
       error: err instanceof Error ? err.message : String(err),
     });
   });
+}
+
+/**
+ * SLOW enrichment — LLM-heavy study plan regeneration. MUST be invoked
+ * via Next.js `after()` (or equivalent waitUntil-style API) so that on
+ * Vercel the work keeps running after the response is sent. Never
+ * throws.
+ *
+ * Runtime: ~60-120s because it fires multiple OpenAI calls to rebuild
+ * the personalised mission list.
+ */
+export async function enrichAttemptAsync(attemptId: string): Promise<void> {
+  const attempt = await db.assessmentAttempt.findUnique({
+    where: { id: attemptId },
+    select: {
+      studentId: true,
+      assessment: { select: { course: { select: { id: true } } } },
+    },
+  });
+  if (!attempt) return;
+
+  const courseId = attempt.assessment.course?.id;
+  if (!courseId) return;
 
   try {
     const plan = await generateStudyPlan(attempt.studentId, courseId);
@@ -247,10 +282,18 @@ export async function enrichAttemptAfterGrading(attemptId: string): Promise<void
 }
 
 /**
- * Backwards-compatible wrapper. Runs the full pipeline in series. Slow.
- * The submit route uses `gradeAttempt` + fire-and-forget enrichment
- * instead — this exists only for callers that explicitly need the full
- * synchronous pipeline (e.g., admin-side reprocessing scripts).
+ * Backwards-compatible wrapper. Runs the full pipeline (grade + sync +
+ * async) in series. Slow (~2 min). Used only by admin reprocessing
+ * scripts that have no serverless response-time constraints.
+ */
+export async function enrichAttemptAfterGrading(attemptId: string): Promise<void> {
+  await enrichAttemptSync(attemptId);
+  await enrichAttemptAsync(attemptId);
+}
+
+/**
+ * Full pipeline wrapper for legacy callers. The submit route uses the
+ * split sync/async versions directly.
  */
 export async function scoreAttempt(attemptId: string): Promise<void> {
   await gradeAttempt(attemptId);
