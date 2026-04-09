@@ -4,14 +4,24 @@ import { useRef, useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { Sparkles, Target, BookOpen, TrendingUp, Brain } from "lucide-react";
+import { Sparkles, TrendingUp } from "lucide-react";
 
+// ── Study plan navigation ────────────────────────────────────────────────
+//
+// Collapsed from 5 tabs (Today/Focus/Practice/Progress/Insights) down to
+// TWO tabs. The old split created option-overload before the student
+// did anything:
+//   • Study    — the guided learning loop. One dominant next step, a
+//                few optional alternatives, everything else progressive
+//                disclosure. This is where the student acts.
+//   • Progress — read-only analytics (combined Progress + Insights).
+//
+// The old sub-routes (/focus, /practice, /insights) still exist for
+// power-user deep-linking via "see all focus areas" expansion links,
+// but they're no longer competing for attention in the primary nav.
 const tabs = [
-  { name: "Today", href: "/student/study-plan", icon: Sparkles, exact: true },
-  { name: "Focus", href: "/student/study-plan/focus", icon: Target },
-  { name: "Practice", href: "/student/study-plan/practice", icon: BookOpen },
+  { name: "Study", href: "/student/study-plan", icon: Sparkles, exact: true },
   { name: "Progress", href: "/student/study-plan/progress", icon: TrendingUp },
-  { name: "Insights", href: "/student/study-plan/insights", icon: Brain },
 ];
 
 export function StudyPlanNav() {

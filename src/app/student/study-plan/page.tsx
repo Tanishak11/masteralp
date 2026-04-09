@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { useState } from "react";
 import { useStudyPlan } from "@/hooks/use-study-plan";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/layout/empty-state";
@@ -9,30 +10,58 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { NextStepHero } from "@/components/features/study-plan/next-step-hero";
-import { WeeklyTrail } from "@/components/features/study-plan/weekly-trail";
-import { LearningPulse } from "@/components/features/study-plan/learning-pulse";
+import { cn } from "@/lib/utils";
 import {
-  PatternInsights,
-  type PatternInsight,
-} from "@/components/features/study-plan/pattern-insights";
-import {
-  QuickWinsPanel,
-  type QuickWin,
-} from "@/components/features/study-plan/quick-wins-panel";
-import { RecentImprovements } from "@/components/features/study-plan/recent-improvements";
-import { BookMarked, ArrowRight, Sparkles } from "lucide-react";
+  BookMarked,
+  ArrowRight,
+  ChevronDown,
+  Zap,
+  RefreshCw,
+  ClipboardList,
+  Target,
+  BookOpen,
+  Flame,
+  CheckCircle2,
+} from "lucide-react";
+
+// ───────────────────────────────────────────────────────────────────────────
+//  Study plan — main page (guided learning loop).
+//
+//  DESIGN PRINCIPLE: one dominant next step, a few optional alternatives,
+//  everything else progressive disclosure. The student should never have
+//  to think "what do I click" — there's always exactly one obvious answer.
+//
+//  Previously this page tried to be a command-centre dashboard with 6+
+//  equally-weighted panels (NextStepHero + WeeklyTrail + LearningPulse +
+//  PatternInsights + QuickWinsPanel + RecentImprovements + FreshnessBanner).
+//  That created option overload — students reported "too many choices".
+//
+//  The new layout, top to bottom:
+//    1. Slim status strip (streak, readiness, today's minutes)
+//    2. ONE hero next-step card — the most prominent thing on the page
+//    3. Max 3 alternative chips — "Or try instead"
+//    4. Stale-plan banner (only when regenerating)
+//    5. Accordion: "Today's full path" — collapsed by default
+//    6. Accordion: "Practice lab" — collapsed by default
+//
+//  Everything that used to be on the Today / Focus / Practice pages as
+//  equally-weighted siblings is now either inside an accordion, behind a
+//  link, or moved to the Progress tab.
+// ───────────────────────────────────────────────────────────────────────────
 
 const LEVEL_COPY: Record<string, string> = {
-  RETAKE_READY: "You're ready to retake — keep your edge sharp.",
+  RETAKE_READY: "You're ready — keep your edge sharp.",
   NEARLY_READY: "You're close. A focused push will get you over the line.",
-  IMPROVING: "Real progress. Stay consistent and keep refining.",
-  BUILDING: "Foundations are forming. Today's work compounds quickly.",
+  IMPROVING: "Real progress. Stay consistent.",
+  BUILDING: "Foundations are forming.",
   NOT_READY: "Let's start with what matters most.",
 };
 
 export default function StudyPlanPage() {
   const router = useRouter();
   const { data: smartView, isLoading } = useStudyPlan();
+  const [showFullPath, setShowFullPath] = useState(false);
+  const [showPracticeLab, setShowPracticeLab] = useState(false);
 
   function openMission(missionId?: string | null) {
     const url = missionId
@@ -49,15 +78,15 @@ export default function StudyPlanPage() {
     return (
       <div className="space-y-6">
         <PageHeader
-          title="Study Plan"
-          description="Your personal learning command center"
+          title="Study plan"
+          description="Your guided path to mastery"
         />
         <Card>
           <CardContent>
             <EmptyState
               icon={BookMarked}
               title="Your study plan is waiting"
-              description="Once you complete an assessment, Atlas will analyze your performance and create a personalized study plan that targets your exact weak areas with explanations grounded in your course materials."
+              description="Once you complete an assessment, Atlas will analyze your performance and build a personalized study plan grounded in your course materials."
               action={{ label: "Browse assessments", href: "/student/assessments" }}
               bordered
             />
@@ -71,96 +100,66 @@ export default function StudyPlanPage() {
     metrics,
     nextAction,
     todayFocus,
-    weakAreas,
-    progressData,
-    confidenceInsights,
     quickStudySuggestions,
     plans,
     freshness,
   } = smartView;
 
-  // ── Build the trail (top 3 missions, prefer in-progress + critical) ──
-  const trailMissions = todayFocus.missions.slice(0, 3).map((m) => ({
-    id: m.id,
-    title: m.title,
-    whyShown: m.whyShown,
-    estimatedMinutes: m.estimatedMinutes,
-    status: m.status,
-    type: m.type,
-    urgency: m.urgency,
-  }));
+  // ── Build the alternative secondary actions (max 3) ──
+  // These surface as subtle chips below the hero. They are ALWAYS less
+  // prominent than the hero. The "Or try instead" framing reinforces that
+  // the student should start with the hero unless they have a reason not
+  // to — decision fatigue is the thing we're minimising.
+  const alternatives: Array<{
+    id: string;
+    label: string;
+    reason: string;
+    minutes?: number;
+    icon: React.ReactNode;
+    onClick: () => void;
+  }> = [];
 
-  // ── Synthesize pattern insights from existing data ──
-  // The previous page surfaced these as "Top Priorities" — we reframe them
-  // pedagogically: each one explains a *pattern*, not just a metric.
-  const patternInsights: PatternInsight[] = [];
-
-  // Misconceptions get top billing — they teach the most when corrected
-  const misconceptions = weakAreas.filter((w) => w.type === "misconception").slice(0, 2);
-  for (const w of misconceptions) {
-    patternInsights.push({
-      id: w.missionId ?? `m-${w.name}`,
-      title: w.name,
-      body: w.confidenceSignal
-        ? `${w.reason} ${w.confidenceSignal}`
-        : `${w.reason} Current mastery is around ${Math.round(w.score)}%. A short corrective lesson can unblock this.`,
-      kind: "misconception",
-      tag: w.estimatedMinutes ? `${w.estimatedMinutes} min` : undefined,
-      actionLabel: "Run corrective lesson",
-      onAction: () => openMission(w.missionId ?? undefined),
+  const secondMission = todayFocus.missions.find(
+    (m) => m.id !== nextAction?.missionId
+  );
+  if (secondMission) {
+    alternatives.push({
+      id: secondMission.id,
+      label: secondMission.title.replace(/^(Fix|Learn|Practice):\s*/i, ""),
+      reason: secondMission.whyShown,
+      minutes: secondMission.estimatedMinutes ?? undefined,
+      icon: <Target className="h-4 w-4" />,
+      onClick: () => openMission(secondMission.id),
     });
   }
 
-  // Calibration insight — only if we have meaningful data
-  if (
-    confidenceInsights &&
-    confidenceInsights.totalResponses >= 10 &&
-    confidenceInsights.overconfidentTopics.length > 0
-  ) {
-    const topics = confidenceInsights.overconfidentTopics.slice(0, 3).join(", ");
-    patternInsights.push({
-      id: "calibration-overconfident",
-      title: "You're overconfident on a few topics",
-      body: `Across ${confidenceInsights.totalResponses} responses, you've answered confidently but incorrectly on ${topics}. ${confidenceInsights.recommendation}`,
-      kind: "calibration",
-      actionLabel: "See confidence breakdown",
-      onAction: () => router.push("/student/study-plan/insights"),
+  const quickDrill = quickStudySuggestions.find(
+    (s) => s.type === "practice_drill" || s.type === "micro_lesson"
+  );
+  if (quickDrill && alternatives.length < 3) {
+    alternatives.push({
+      id: `drill-${quickDrill.topicName ?? "any"}`,
+      label: quickDrill.title,
+      reason: quickDrill.reason,
+      minutes: quickDrill.estimatedMinutes,
+      icon: <Zap className="h-4 w-4" />,
+      onClick: () =>
+        quickDrill.missionId
+          ? openMission(quickDrill.missionId)
+          : router.push("/student/study-plan/practice"),
     });
   }
 
-  // If there are gap-type weak areas without misconceptions, surface one
-  if (patternInsights.length < 3) {
-    const decline = weakAreas.find((w) => w.trend === "declining");
-    if (decline) {
-      patternInsights.push({
-        id: decline.missionId ?? `d-${decline.name}`,
-        title: `${decline.name} is slipping`,
-        body: `Your performance on ${decline.name} has declined recently. ${decline.reason}`,
-        kind: "decline",
-        tag: decline.estimatedMinutes ? `${decline.estimatedMinutes} min` : undefined,
-        actionLabel: "Refresh this topic",
-        onAction: () => openMission(decline.missionId ?? undefined),
-      });
-    }
+  if (alternatives.length < 3) {
+    alternatives.push({
+      id: "practice-lab",
+      label: "Take a practice test",
+      reason: "Mixed questions from your weak topics",
+      icon: <BookOpen className="h-4 w-4" />,
+      onClick: () => setShowPracticeLab(true),
+    });
   }
 
-  // ── Quick wins from quickStudySuggestions ──
-  const quickWins: QuickWin[] = quickStudySuggestions.slice(0, 3).map((s, idx) => ({
-    id: `${s.type}-${idx}`,
-    title: s.title,
-    body: s.reason,
-    estimatedMinutes: s.estimatedMinutes,
-    kind:
-      s.type === "practice_drill"
-        ? "drill"
-        : s.type === "micro_lesson"
-        ? "lesson"
-        : "review",
-    onClick: () =>
-      s.missionId ? openMission(s.missionId) : router.push("/student/study-plan/practice"),
-  }));
-
-  // ── Course-aware page subtitle ──
   const primaryCourse = plans[0]?.course;
   const subtitle = primaryCourse
     ? `${primaryCourse.code} · ${LEVEL_COPY[metrics.readinessLevel] ?? "Personalized for your weak areas."}`
@@ -168,25 +167,23 @@ export default function StudyPlanPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Study Plan" description={subtitle}>
-        <Button variant="outline" size="sm" asChild>
-          <Link href="/student/study-plan/progress">
-            View progress
-            <ArrowRight className="h-4 w-4 ml-1" />
-          </Link>
-        </Button>
-      </PageHeader>
+      <PageHeader title="Study plan" description={subtitle} />
 
-      {/* FRESHNESS BANNER — shows when the plan is being regenerated based
-          on the student's latest activity */}
+      {/* Slim status strip — replaces the old full-card Learning Pulse.
+          The full analytics view lives on the Progress tab. */}
+      <StatusStrip
+        streakDays={metrics.streakDays}
+        readinessScore={metrics.readinessScore}
+        completedToday={metrics.completedToday}
+        totalToday={metrics.totalToday}
+      />
+
+      {/* Freshness banner — only when plan is regenerating */}
       {freshness?.isStale && (
-        <FreshnessBanner
-          reason={freshness.reason}
-          staleSince={freshness.staleSince}
-        />
+        <FreshnessBanner reason={freshness.reason} />
       )}
 
-      {/* HERO — the single most important thing on the page */}
+      {/* THE HERO — one dominant next step. No siblings at its weight. */}
       {nextAction && (
         <NextStepHero
           type={nextAction.type}
@@ -197,56 +194,271 @@ export default function StudyPlanPage() {
           urgency={nextAction.urgency}
           masteryScore={nextAction.masteryScore}
           onStart={() => openMission(nextAction.missionId ?? undefined)}
-          onSkip={() =>
-            trailMissions.length > 1 ? openMission(trailMissions[1].id) : undefined
-          }
         />
       )}
 
-      {/* TRAIL + PULSE — what's on your path, how you're trending */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          {trailMissions.length > 0 && (
-            <WeeklyTrail
-              missions={trailMissions}
-              totalCount={todayFocus.totalCount}
-              completedCount={todayFocus.completedCount}
-              onMissionClick={openMission}
-            />
-          )}
-        </div>
-        <div>
-          <LearningPulse
-            readinessScore={metrics.readinessScore}
-            readinessLabel={metrics.readinessLevel}
-            overallTrend={progressData.overallTrend}
-            improvementVelocity={progressData.improvementVelocity}
-            calibrationScore={metrics.calibrationScore}
-            streakDays={metrics.streakDays}
-            weeklyActivity={progressData.weeklyActivity}
-          />
-        </div>
-      </div>
+      {/* "Or try instead" — max 3 subtle alternatives */}
+      {alternatives.length > 0 && (
+        <AlternativesRow alternatives={alternatives} />
+      )}
 
-      {/* PATTERN INSIGHTS — why you're struggling */}
-      {patternInsights.length > 0 && <PatternInsights insights={patternInsights} />}
+      {/* Progressive disclosure — the old Focus page content */}
+      {todayFocus.missions.length > 0 && (
+        <Accordion
+          open={showFullPath}
+          onToggle={() => setShowFullPath((v) => !v)}
+          title="Today's full path"
+          subtitle={`${todayFocus.completedCount} of ${todayFocus.totalCount} complete · ${todayFocus.estimatedMinutes} min total`}
+          icon={<ClipboardList className="h-4 w-4" />}
+        >
+          <div className="space-y-2 pt-2">
+            {todayFocus.missions.slice(0, 6).map((m) => {
+              const isComplete = m.status === "COMPLETED";
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => openMission(m.id)}
+                  className="flex w-full items-center gap-3 rounded-lg border border-border p-3 text-left transition-colors hover:bg-muted/30"
+                >
+                  <div
+                    className={cn(
+                      "flex h-6 w-6 items-center justify-center rounded-full shrink-0",
+                      isComplete
+                        ? "bg-success/15 text-success"
+                        : m.urgency === "critical"
+                          ? "bg-destructive/10 text-destructive"
+                          : m.urgency === "important"
+                            ? "bg-warning/10 text-warning"
+                            : "bg-info/10 text-info"
+                    )}
+                  >
+                    {isComplete ? (
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                    ) : (
+                      <Target className="h-3.5 w-3.5" />
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p
+                      className={cn(
+                        "text-sm font-medium truncate",
+                        isComplete && "text-muted-foreground line-through"
+                      )}
+                    >
+                      {m.title}
+                    </p>
+                    <p className="text-xs text-muted-foreground line-clamp-1">
+                      {m.whyShown}
+                    </p>
+                  </div>
+                  {m.estimatedMinutes && (
+                    <span className="text-[11px] text-muted-foreground shrink-0">
+                      {m.estimatedMinutes} min
+                    </span>
+                  )}
+                  <ArrowRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                </button>
+              );
+            })}
+            {todayFocus.missions.length > 6 && (
+              <Button variant="ghost" className="w-full justify-center text-xs" asChild>
+                <Link href="/student/study-plan/focus">
+                  View all {todayFocus.totalCount} focus areas
+                </Link>
+              </Button>
+            )}
+          </div>
+        </Accordion>
+      )}
 
-      {/* QUICK WINS + RECENT IMPROVEMENTS */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        {quickWins.length > 0 && <QuickWinsPanel wins={quickWins} />}
-        {progressData.recentWins.length > 0 && (
-          <RecentImprovements wins={progressData.recentWins} />
-        )}
+      {/* Practice lab — deep link to the power-user destination */}
+      <Accordion
+        open={showPracticeLab}
+        onToggle={() => setShowPracticeLab((v) => !v)}
+        title="Practice lab"
+        subtitle="Full practice tests, micro-lessons, and retake prep"
+        icon={<BookOpen className="h-4 w-4" />}
+      >
+        <div className="space-y-3 pt-2">
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            Go deeper with a full timed practice test, generate a short
+            lesson for a weak topic, or run the pre-retake challenge.
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" asChild>
+              <Link href="/student/study-plan/practice">
+                <BookOpen className="mr-1.5 h-3.5 w-3.5" />
+                Open practice lab
+              </Link>
+            </Button>
+            <Button size="sm" variant="outline" asChild>
+              <Link href="/student/study-plan/focus">
+                <Target className="mr-1.5 h-3.5 w-3.5" />
+                See all focus areas
+              </Link>
+            </Button>
+          </div>
+        </div>
+      </Accordion>
+    </div>
+  );
+}
+
+// ── Slim status strip ─────────────────────────────────────────────────────
+
+function StatusStrip({
+  streakDays,
+  readinessScore,
+  completedToday,
+  totalToday,
+}: {
+  streakDays: number;
+  readinessScore: number;
+  completedToday: number;
+  totalToday: number;
+}) {
+  return (
+    <div className="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-muted/20 px-4 py-2.5">
+      <StatusItem
+        icon={<Flame className="h-3.5 w-3.5 text-warning" />}
+        label={streakDays > 0 ? `${streakDays}-day streak` : "Start a streak"}
+      />
+      <div className="h-4 w-px bg-border" />
+      <StatusItem
+        icon={<Target className="h-3.5 w-3.5 text-primary" />}
+        label={`${Math.round(readinessScore)}% ready`}
+      />
+      <div className="h-4 w-px bg-border" />
+      <StatusItem
+        icon={<CheckCircle2 className="h-3.5 w-3.5 text-success" />}
+        label={`${completedToday}/${totalToday} today`}
+      />
+      <div className="ml-auto">
+        <Link
+          href="/student/study-plan/progress"
+          className="text-xs font-medium text-primary hover:underline inline-flex items-center gap-1"
+        >
+          View progress
+          <ArrowRight className="h-3 w-3" />
+        </Link>
       </div>
     </div>
   );
 }
 
-// ── Freshness banner ────────────────────────────────────────────────────────
-//
-// Shown when one or more of the student's plans is flagged stale by the
-// server. The plan is being regenerated in the background based on the
-// student's latest activity (a new assessment, a completed mission, etc.).
+function StatusItem({ icon, label }: { icon: React.ReactNode; label: string }) {
+  return (
+    <div className="flex items-center gap-1.5 text-xs font-medium">
+      {icon}
+      <span>{label}</span>
+    </div>
+  );
+}
+
+// ── Alternatives row ──────────────────────────────────────────────────────
+
+function AlternativesRow({
+  alternatives,
+}: {
+  alternatives: Array<{
+    id: string;
+    label: string;
+    reason: string;
+    minutes?: number;
+    icon: React.ReactNode;
+    onClick: () => void;
+  }>;
+}) {
+  return (
+    <div>
+      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+        Or try instead
+      </p>
+      <div className="grid gap-2 sm:grid-cols-3">
+        {alternatives.map((a) => (
+          <button
+            key={a.id}
+            type="button"
+            onClick={a.onClick}
+            className="group flex flex-col items-start gap-1 rounded-lg border border-border bg-background p-3 text-left transition-all hover:border-primary/40 hover:bg-muted/30 hover:shadow-sm"
+          >
+            <div className="flex w-full items-center gap-2">
+              <div className="flex h-6 w-6 items-center justify-center rounded-md bg-muted/60 text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary transition-colors">
+                {a.icon}
+              </div>
+              <span className="text-[13px] font-medium line-clamp-1">
+                {a.label}
+              </span>
+              {a.minutes && (
+                <span className="ml-auto text-[11px] text-muted-foreground">
+                  {a.minutes}m
+                </span>
+              )}
+            </div>
+            <p className="text-[11px] text-muted-foreground line-clamp-2 leading-snug">
+              {a.reason}
+            </p>
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── Accordion ─────────────────────────────────────────────────────────────
+
+function Accordion({
+  open,
+  onToggle,
+  title,
+  subtitle,
+  icon,
+  children,
+}: {
+  open: boolean;
+  onToggle: () => void;
+  title: string;
+  subtitle?: string;
+  icon?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <Card className="overflow-hidden">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={open}
+        className="flex w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-muted/20 transition-colors"
+      >
+        {icon && (
+          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-muted/50 text-foreground/70 shrink-0">
+            {icon}
+          </div>
+        )}
+        <div className="flex-1 min-w-0">
+          <p className="text-sm font-semibold">{title}</p>
+          {subtitle && (
+            <p className="text-xs text-muted-foreground">{subtitle}</p>
+          )}
+        </div>
+        <ChevronDown
+          className={cn(
+            "h-4 w-4 text-muted-foreground transition-transform duration-200 shrink-0",
+            open && "rotate-180"
+          )}
+        />
+      </button>
+      {open && (
+        <CardContent className="border-t border-border pt-4">
+          {children}
+        </CardContent>
+      )}
+    </Card>
+  );
+}
+
+// ── Freshness banner ──────────────────────────────────────────────────────
 
 const REASON_COPY: Record<string, string> = {
   assessment_submitted: "your latest assessment results",
@@ -257,45 +469,35 @@ const REASON_COPY: Record<string, string> = {
   manual: "your latest activity",
 };
 
-function FreshnessBanner({
-  reason,
-  staleSince,
-}: {
-  reason: string | null;
-  staleSince: string | null;
-}) {
+function FreshnessBanner({ reason }: { reason: string | null }) {
   const reasonCopy = REASON_COPY[reason ?? "manual"] ?? "your latest activity";
-  const ageMin = staleSince
-    ? Math.max(1, Math.round((Date.now() - new Date(staleSince).getTime()) / 60000))
-    : null;
-
   return (
-    <div className="rounded-xl border border-primary/20 bg-primary/5 px-4 py-3 flex items-center gap-3">
+    <div className="rounded-lg border border-primary/20 bg-primary/5 px-4 py-3 flex items-center gap-3">
       <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10 shrink-0">
-        <Sparkles className="h-4 w-4 text-primary" />
+        <RefreshCw className="h-4 w-4 text-primary" />
       </div>
       <div className="flex-1 min-w-0">
         <p className="text-sm font-medium leading-snug">
           Your plan is refreshing based on {reasonCopy}.
         </p>
         <p className="text-xs text-muted-foreground leading-snug mt-0.5">
-          Recommendations will update on your next visit.
-          {ageMin !== null && ageMin < 60 && ` Updated ${ageMin}m ago.`}
+          New recommendations will appear on your next visit.
         </p>
       </div>
     </div>
   );
 }
 
+// ── Loading skeleton ──────────────────────────────────────────────────────
+
 function StudyPlanSkeleton() {
   return (
     <div className="space-y-6">
-      <div className="space-y-2 mb-8">
+      <div className="space-y-2 mb-4">
         <Skeleton className="h-7 w-40" />
         <Skeleton className="h-4 w-96" />
       </div>
-
-      {/* Hero skeleton */}
+      <Skeleton className="h-12 w-full rounded-lg" />
       <Card className="py-0">
         <div className="h-0.5 bg-muted" />
         <div className="px-7 py-7 sm:px-9 sm:py-9">
@@ -305,73 +507,16 @@ function StudyPlanSkeleton() {
           <Skeleton className="h-4 w-5/6 mb-7" />
           <div className="flex gap-3">
             <Skeleton className="h-11 w-32" />
-            <Skeleton className="h-11 w-28" />
           </div>
         </div>
       </Card>
-
-      {/* Trail + pulse skeleton */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
-          <Card>
-            <div className="px-4 pt-4 pb-2">
-              <Skeleton className="h-5 w-40" />
-            </div>
-            <CardContent>
-              <div className="space-y-4">
-                {[0, 1, 2].map((i) => (
-                  <div key={i} className="flex gap-4">
-                    <Skeleton className="h-6 w-6 rounded-full shrink-0" />
-                    <div className="flex-1 space-y-2">
-                      <Skeleton className="h-4 w-3/4" />
-                      <Skeleton className="h-3 w-full" />
-                      <Skeleton className="h-3 w-1/4" />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </CardContent>
-          </Card>
-        </div>
-        <Card>
-          <div className="px-4 pt-4 pb-2">
-            <Skeleton className="h-5 w-32" />
-          </div>
-          <CardContent className="space-y-5">
-            <div>
-              <Skeleton className="h-3 w-20 mb-2" />
-              <Skeleton className="h-8 w-24 mb-2" />
-              <Skeleton className="h-1.5 w-full" />
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <Skeleton className="h-8 w-full" />
-              <Skeleton className="h-8 w-full" />
-            </div>
-          </CardContent>
-        </Card>
+      <div className="grid gap-2 sm:grid-cols-3">
+        {[0, 1, 2].map((i) => (
+          <Skeleton key={i} className="h-20 rounded-lg" />
+        ))}
       </div>
-
-      {/* Pattern insights skeleton */}
-      <Card>
-        <div className="px-4 pt-4 pb-2 space-y-1">
-          <Skeleton className="h-5 w-56" />
-          <Skeleton className="h-3 w-72" />
-        </div>
-        <CardContent>
-          <div className="space-y-4">
-            {[0, 1].map((i) => (
-              <div key={i} className="flex gap-4">
-                <Skeleton className="h-4 w-4 rounded shrink-0 mt-1" />
-                <div className="flex-1 space-y-2">
-                  <Skeleton className="h-4 w-2/3" />
-                  <Skeleton className="h-3 w-full" />
-                  <Skeleton className="h-3 w-5/6" />
-                </div>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
+      <Skeleton className="h-14 w-full rounded-lg" />
+      <Skeleton className="h-14 w-full rounded-lg" />
     </div>
   );
 }

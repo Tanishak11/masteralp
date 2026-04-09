@@ -4,6 +4,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useStudyPlan } from "@/hooks/use-study-plan";
 import { ProgressMomentum } from "@/components/features/study-plan/progress-momentum";
+import { ConfidenceInsightsCard } from "@/components/features/study-plan/confidence-insights";
 import { TopicHeatMap } from "@/components/features/gamification/readiness-meter";
 import { XpDisplay } from "@/components/features/gamification/xp-display";
 import { StreakDisplay } from "@/components/features/gamification/streak-display";
@@ -68,7 +69,7 @@ export default function StudyPlanProgressPage() {
     );
   }
 
-  const { metrics, progressData, topicMastery, gamification, plans } = smartView;
+  const { metrics, progressData, topicMastery, gamification, plans, confidenceInsights } = smartView;
 
   const mastered = (topicMastery ?? []).filter((t) => t.masteryState === "MASTERED").length;
   const strong = (topicMastery ?? []).filter((t) => t.masteryState === "STRONG").length;
@@ -214,6 +215,22 @@ export default function StudyPlanProgressPage() {
           />
         </CardContent>
       </Card>
+
+      {/* Confidence calibration — moved here from the old Insights tab.
+          This is the reflective, "how honest are you with yourself about
+          what you know?" section. Only shown when we have enough data to
+          say something real. */}
+      {confidenceInsights && confidenceInsights.totalResponses >= 10 && (
+        <ConfidenceInsightsCard
+          calibrationScore={confidenceInsights.calibrationScore}
+          totalResponses={confidenceInsights.totalResponses}
+          overconfidentTopics={confidenceInsights.overconfidentTopics}
+          underconfidentTopics={confidenceInsights.underconfidentTopics}
+          wellCalibratedCount={confidenceInsights.wellCalibratedCount}
+          message={confidenceInsights.message}
+          recommendation={confidenceInsights.recommendation}
+        />
+      )}
 
       {/* Badges */}
       {gamification && gamification.badges.length > 0 && (
