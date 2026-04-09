@@ -33,10 +33,31 @@ export async function generateRemediationPlan(attemptId: string) {
     ...weakConcepts.map((c) => c.id),
   ];
 
-  const allCourseMaterials = await db.courseMaterial.findMany({
-    where: { courseId: attempt.assessment.courseId },
-    orderBy: { createdAt: "desc" },
+  // Read from the modern `Material` table (with uploads + analysis)
+  // instead of the legacy `CourseMaterial` metadata table. Includes
+  // materials the course's professor uploaded (courseId set) and any
+  // materials scoped to this course.
+  const courseMeta = await db.course.findUnique({
+    where: { id: attempt.assessment.courseId },
+    select: { professorId: true },
   });
+  const allCourseMaterials = courseMeta
+    ? await db.material.findMany({
+        where: {
+          courseId: attempt.assessment.courseId,
+          userId: courseMeta.professorId,
+        },
+        orderBy: { createdAt: "desc" },
+        select: {
+          id: true,
+          title: true,
+          materialType: true,
+          description: true,
+          storagePath: true,
+          tags: true,
+        },
+      })
+    : [];
 
   const weakIdSet = new Set(weakTagIds);
   const materials =
@@ -52,9 +73,9 @@ export async function generateRemediationPlan(attemptId: string) {
   const recommendedMaterials = materials.map((m) => ({
     id: m.id,
     title: m.title,
-    type: m.type,
+    type: m.materialType,
     description: m.description,
-    fileUrl: m.fileUrl,
+    fileUrl: m.storagePath,
   }));
 
   const aiExplanations: { area: string; explanation: string; priority: number }[] = [];

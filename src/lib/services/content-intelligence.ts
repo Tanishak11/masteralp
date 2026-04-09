@@ -64,6 +64,8 @@ export interface ExploreOptions {
   recommendedUse?: string;
   search?: string;
   courseId?: string;
+  /** Restrict to materials with `courseId = null` ("General" scope). */
+  generalOnly?: boolean;
   assessmentRelevance?: string;
   sortBy?: "relevance" | "difficulty" | "studyTime" | "quality" | "recent";
   limit?: number;
@@ -82,16 +84,22 @@ export async function exploreMaterials(
 
   const accessibleMaterialIds = await getAccessibleMaterialIds(userId, role, options.courseId);
 
+  // PREVIOUSLY this filter REQUIRED processingStatus=READY AND
+  // analysisStatus=COMPLETED, which meant any material that was still
+  // processing or whose analysis had failed was INVISIBLE. The symptom
+  // was "I uploaded a material, it never shows up." The fix: show all
+  // materials the professor owns, regardless of pipeline status. The UI
+  // already renders per-material badges for PROCESSING / FAILED /
+  // ANALYZING, so there's no value in hiding them at the data layer.
   const where: Record<string, unknown> = {
     id: { in: accessibleMaterialIds },
-    processingStatus: "READY",
-    analysisStatus: "COMPLETED",
   };
 
   if (options.difficulty) where.difficulty = options.difficulty;
   if (options.materialType) where.materialType = options.materialType;
   if (options.module) where.moduleOrUnit = { contains: options.module, mode: "insensitive" };
   if (options.courseId) where.courseId = options.courseId;
+  if (options.generalOnly) where.courseId = null;
 
   if (options.search) {
     where.OR = [

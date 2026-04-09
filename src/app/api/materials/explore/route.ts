@@ -8,6 +8,7 @@ export async function GET(req: Request) {
   const { session, userId } = authResult;
 
   const url = new URL(req.url);
+  const scope = url.searchParams.get("scope");
   const options = {
     topic: url.searchParams.get("topic") ?? undefined,
     concept: url.searchParams.get("concept") ?? undefined,
@@ -18,6 +19,9 @@ export async function GET(req: Request) {
     recommendedUse: url.searchParams.get("recommendedUse") ?? undefined,
     search: url.searchParams.get("search") ?? undefined,
     courseId: url.searchParams.get("courseId") ?? undefined,
+    // scope=general restricts to materials with courseId=null (the
+    // unassigned "General" library view).
+    generalOnly: scope === "general",
     assessmentRelevance: url.searchParams.get("assessmentRelevance") ?? undefined,
     sortBy: (url.searchParams.get("sortBy") ?? "relevance") as "relevance" | "difficulty" | "studyTime" | "quality" | "recent",
     limit: url.searchParams.get("limit") ? parseInt(url.searchParams.get("limit")!) : 50,

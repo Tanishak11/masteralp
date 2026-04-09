@@ -21,26 +21,38 @@ import {
   BarChart3,
 } from "lucide-react";
 
+// NOTE: the question shape here is PUBLIC-only. No correctIndex /
+// correctAnswer / explanation. Those fields live server-side on the
+// practice session and arrive lazily via /api/student/practice-grade
+// AFTER the student submits each answer. This is what finally kills
+// the "answers already in the network payload" leak — before, any
+// student with DevTools could read the answer sheet before clicking.
 interface PracticeQuestion {
   id: number;
   type: string;
   prompt: string;
   options?: string[];
-  correctIndex?: number;
-  correctAnswer?: string;
-  explanation: string;
   topic: string;
   difficulty: string;
   sourceReference?: string;
 }
 
 interface PracticeTestResult {
+  sessionId: string;
   title: string;
   difficulty: string;
   questions: PracticeQuestion[];
   topicsCovered: string[];
   materialSourceCount: number;
   materialTitles: string[];
+}
+
+/** Per-question feedback populated after the student submits each answer. */
+interface QuestionFeedback {
+  isCorrect: boolean;
+  correctIndex?: number;
+  correctAnswer?: string;
+  explanation?: string;
 }
 
 type Difficulty = "EASY" | "MEDIUM" | "HARD";
@@ -110,6 +122,13 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
   const [showExplanation, setShowExplanation] = useState(false);
   const [startTime, setStartTime] = useState<number>(0);
   const [endTime, setEndTime] = useState<number>(0);
+  // Per-question feedback (correct answer + explanation) returned from the
+  // server AFTER the student submits. The map is only ever populated for
+  // questions the student has already answered — so the full answer sheet
+  // is never in browser state.
+  const [feedbackByQuestion, setFeedbackByQuestion] = useState<
+    Map<number, QuestionFeedback>
+  >(new Map());
   // Per-question calibration feedback returned from /api/student/practice-score
   const [calibrationFeedback, setCalibrationFeedback] = useState<
     Map<number, CalibrationVerdict>
@@ -171,6 +190,8 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
       setTest(data);
       setCurrentIdx(0);
       setAnswers(new Map());
+      setFeedbackByQuestion(new Map());
+      setCalibrationFeedback(new Map());
       setShowExplanation(false);
       setStartTime(Date.now());
       setPhase("active");
@@ -181,15 +202,52 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
 
   const [currentConfidence, setCurrentConfidence] = useState<number | null>(null);
 
-  function selectAnswer(questionId: number, selectedIndex: number) {
+  /**
+   * Grade a single submission server-side. Answer keys never live in the
+   * browser — this POST is what reveals {isCorrect, correctIndex,
+   * correctAnswer, explanation} for one question at a time.
+   */
+  const gradeAnswer = useCallback(
+    async (
+      questionIndex: number,
+      submission: { selectedIndex?: number; text?: string }
+    ): Promise<QuestionFeedback> => {
+      if (!test?.sessionId) return { isCorrect: false };
+      try {
+        const res = await fetch("/api/student/practice-grade", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            sessionId: test.sessionId,
+            questionIndex,
+            ...submission,
+          }),
+        });
+        if (!res.ok) return { isCorrect: false };
+        return (await res.json()) as QuestionFeedback;
+      } catch {
+        return { isCorrect: false };
+      }
+    },
+    [test?.sessionId]
+  );
+
+  async function selectAnswer(questionId: number, selectedIndex: number) {
     if (answers.has(questionId)) return;
     if (currentConfidence === null) return;
     const q = test?.questions.find((q) => q.id === questionId);
     if (!q) return;
-    const isCorrect =
-      q.type === "TRUE_FALSE" || q.type === "MULTIPLE_CHOICE"
-        ? selectedIndex === q.correctIndex
-        : false;
+
+    // Ask the server to grade. The browser still doesn't know the answer
+    // until this resolves — and only for this one question.
+    const feedback = await gradeAnswer(q.id, { selectedIndex });
+    setFeedbackByQuestion((prev) => {
+      const next = new Map(prev);
+      next.set(q.id, feedback);
+      return next;
+    });
+
+    const isCorrect = feedback.isCorrect;
     const basePoints = isCorrect
       ? { 1: 12, 2: 14, 3: 16, 4: 18, 5: 20 }[currentConfidence] ?? 16
       : { 1: -3, 2: -5, 3: -7, 4: -10, 5: -14 }[currentConfidence] ?? -7;
@@ -206,11 +264,25 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
     void recordAnswer(q, isCorrect, currentConfidence, selectedIndex);
   }
 
-  function submitTextAnswer(questionId: number, text: string) {
+  async function submitTextAnswer(questionId: number, text: string) {
     if (answers.has(questionId)) return;
+    const q = test?.questions.find((q) => q.id === questionId);
+    if (!q) return;
+
+    const feedback = await gradeAnswer(q.id, { text });
+    setFeedbackByQuestion((prev) => {
+      const next = new Map(prev);
+      next.set(q.id, feedback);
+      return next;
+    });
+
     setAnswers((prev) => {
       const next = new Map(prev);
-      next.set(questionId, { questionId, textAnswer: text, isCorrect: undefined });
+      next.set(questionId, {
+        questionId,
+        textAnswer: text,
+        isCorrect: feedback.isCorrect,
+      });
       return next;
     });
     setShowExplanation(true);
@@ -487,6 +559,13 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
   const isReview = phase === "review";
   const showExp = showExplanation && isAnswered;
   const dcfg = DIFFICULTY_CONFIG[test.difficulty as Difficulty] ?? DIFFICULTY_CONFIG.MEDIUM;
+  // Feedback is only populated after the student submits this question,
+  // so `correctIndex` is undefined until then — nothing leaks into the
+  // DOM prematurely.
+  const feedback = feedbackByQuestion.get(question.id);
+  const correctIndex = feedback?.correctIndex;
+  const correctAnswer = feedback?.correctAnswer;
+  const explanation = feedback?.explanation;
 
   return (
     <Card>
@@ -599,7 +678,10 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
           <div className="space-y-2">
             {question.options.map((option, i) => {
               const isSelected = answer?.selectedIndex === i;
-              const isCorrect = question.correctIndex === i;
+              // `correctIndex` is only present after the student has
+              // already submitted. Before that it's undefined so nothing
+              // gets highlighted as correct.
+              const isCorrect = correctIndex === i;
               const revealed = isAnswered || isReview;
               return (
                 <button
@@ -646,15 +728,15 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
           <TextAnswerInput
             answered={isAnswered}
             onSubmit={(text) => submitTextAnswer(question.id, text)}
-            correctAnswer={isAnswered ? question.correctAnswer : undefined}
+            correctAnswer={isAnswered ? correctAnswer : undefined}
           />
         )}
 
-        {/* Explanation */}
-        {showExp && question.explanation && (
+        {/* Explanation (only after submit) */}
+        {showExp && explanation && (
           <div className="rounded-lg border bg-muted/50 p-3 space-y-1.5 text-sm">
             <p className="font-medium text-foreground">Explanation</p>
-            <p className="text-muted-foreground leading-relaxed">{question.explanation}</p>
+            <p className="text-muted-foreground leading-relaxed">{explanation}</p>
             {question.sourceReference && (
               <p className="text-xs text-muted-foreground italic flex items-center gap-1">
                 <FileText className="h-3 w-3" />

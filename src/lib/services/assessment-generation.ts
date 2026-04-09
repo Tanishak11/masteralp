@@ -11,6 +11,7 @@ import {
   filterChunksForGeneration,
   validateQuestions,
 } from "@/lib/services/assessment-quality";
+import { repairBias } from "@/lib/services/question-hygiene";
 import {
   extractAssessableUnits,
   type AssessableUnit,
@@ -716,7 +717,53 @@ export async function persistGeneratedQuestions(
       acceptedCount: persistValidation.accepted.length,
     });
   }
-  const cleanQuestions = persistValidation.accepted;
+
+  // ── Hygiene pass: shuffle MC options + length-normalise ──
+  //
+  // Kills the LLM's "always B / always the longest option" bias before
+  // any question reaches the database. Professor can still override each
+  // question via the question editor; this is the deterministic floor.
+  const hygieneInput = persistValidation.accepted.map((q) => {
+    const answerKey = q.answerKey as Record<string, unknown> | null;
+    const correctIndex =
+      answerKey && typeof answerKey.correctIndex === "number"
+        ? (answerKey.correctIndex as number)
+        : undefined;
+    return { ...q, correctIndex, type: q.type as string };
+  });
+  const hygieneResult = repairBias(
+    hygieneInput,
+    `assessment:${assessmentId}`,
+    { threshold: 0.3 }
+  );
+  // Map shuffled options + correctIndex back onto the original question
+  // shape (answerKey is an object, not a top-level field).
+  const cleanQuestions: GeneratedAssessmentQuestion[] = hygieneResult.repaired.map(
+    (q, i) => {
+      const original = persistValidation.accepted[i];
+      if (
+        original.type === "MULTIPLE_CHOICE" &&
+        Array.isArray(q.options) &&
+        typeof q.correctIndex === "number"
+      ) {
+        return {
+          ...original,
+          options: q.options,
+          answerKey: { correctIndex: q.correctIndex },
+        };
+      }
+      return original;
+    }
+  );
+  logger.info("persistGeneratedQuestions: hygiene applied", {
+    assessmentId,
+    biasScoreBefore: hygieneResult.before.biasScore,
+    biasScoreAfter: hygieneResult.after.biasScore,
+    positionBefore: hygieneResult.before.indexDistribution,
+    positionAfter: hygieneResult.after.indexDistribution,
+    longestIsCorrectAfter: hygieneResult.after.longestIsCorrect,
+    passes: hygieneResult.passes,
+  });
 
   const existingTopics = await db.topic.findMany({
     where: { courseId },

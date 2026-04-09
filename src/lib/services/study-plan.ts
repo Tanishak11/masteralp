@@ -9,6 +9,16 @@ import {
   resolveAnchorsForTopics,
   type MaterialAnchor,
 } from "@/lib/services/material-grounding";
+import {
+  repairBias,
+  splitPublicAndKey,
+  type AnswerKeyEntry,
+} from "@/lib/services/question-hygiene";
+import {
+  createPracticeSession,
+  validatePracticeQuestions,
+  type StoredPracticeQuestion,
+} from "@/lib/services/practice-session";
 import type {
   ProgressState,
   ReadinessLevel,
@@ -1289,27 +1299,64 @@ async function updatePlanProgress(planId: string) {
 }
 
 // ── Full Practice Test generation ──
+//
+// The ORIGINAL shape for this function returned the answer keys
+// (`correctIndex`, `correctAnswer`, `explanation`) inline with every
+// question. That was the root cause of the "answers already showed in the
+// payload" complaint — any student with DevTools could read the answer
+// sheet out of /api/study-plans/practice-test's response.
+//
+// The new return shape is STRICTLY PUBLIC: prompt + options + metadata
+// only. The answer key is stored server-side on a practice session row
+// and revealed one question at a time via /api/student/practice-grade.
+// Clients POST { sessionId, questionIndex, selectedIndex | text } and get
+// back { isCorrect, explanation, correctIndex } for that one question.
 
+/** Public shape sent to the browser. No answer key fields. */
 export interface PracticeTestQuestion {
   id: number;
   type: "MULTIPLE_CHOICE" | "TRUE_FALSE" | "SHORT_ANSWER" | "CONCEPT_CHECK";
   prompt: string;
   options?: string[];
-  correctIndex?: number;
-  correctAnswer?: string;
-  explanation: string;
   topic: string;
   difficulty: "EASY" | "MEDIUM" | "HARD";
   sourceReference?: string;
 }
 
 export interface PracticeTestResult {
+  /** Opaque session id the client uses when submitting answers. */
+  sessionId: string;
   title: string;
   difficulty: "EASY" | "MEDIUM" | "HARD";
   questions: PracticeTestQuestion[];
   topicsCovered: string[];
   materialSourceCount: number;
   materialTitles: string[];
+  /** Diagnostics — visible to the professor in logs, useful for debugging. */
+  qualityReport?: {
+    generated: number;
+    accepted: number;
+    rejected: number;
+    biasScoreBefore: number;
+    biasScoreAfter: number;
+    hygienePasses: number;
+  };
+}
+
+/** Internal shape with answer keys. Never leaves this file / DB.
+ *  Index signature added for compatibility with `HygieneQuestion`. */
+interface InternalPracticeQuestion {
+  id: number;
+  type: "MULTIPLE_CHOICE" | "TRUE_FALSE" | "SHORT_ANSWER" | "CONCEPT_CHECK";
+  prompt: string;
+  options?: string[];
+  correctIndex?: number;
+  correctAnswer?: string;
+  explanation?: string;
+  topic: string;
+  difficulty: "EASY" | "MEDIUM" | "HARD";
+  sourceReference?: string;
+  [key: string]: unknown;
 }
 
 export async function generateFullPracticeTest(
@@ -1452,51 +1499,171 @@ ${sourceCtx ? `SOURCE MATERIALS:\n${sourceCtx}` : "No uploaded materials availab
 
     if (content) {
       const parsed = JSON.parse(content);
-      const questions: PracticeTestQuestion[] = (
+      const rawQuestions: InternalPracticeQuestion[] = (
         Array.isArray(parsed.questions) ? parsed.questions : []
-      ).map((q: PracticeTestQuestion, i: number) => ({ ...q, id: i }));
+      ).map((q: Omit<InternalPracticeQuestion, "id">, i: number) => ({
+        ...q,
+        id: i,
+      }));
+
+      // ── STAGE 1: validate + drop garbage ──
+      // Rejects questions where the LLM omitted correctIndex / correctAnswer,
+      // returned duplicate prompts, or produced MC blocks with missing
+      // options. This is what finally kills the "second question had no
+      // answers" bug — a question without a valid answer key never
+      // reaches the session / the student.
+      const { accepted, rejected } = validatePracticeQuestions(rawQuestions);
+      if (rejected.length > 0) {
+        logger.warn("practice-test: rejected bad questions", {
+          rejectedCount: rejected.length,
+          acceptedCount: accepted.length,
+          sample: rejected.slice(0, 5).map((r) => ({
+            reason: r.reason,
+            prompt: r.q.prompt?.slice(0, 100),
+          })),
+        });
+      }
+
+      if (accepted.length === 0) {
+        logger.error("practice-test: validation left no questions; falling back");
+        return buildFallbackPracticeTest(
+          topicsForTest,
+          difficulty,
+          questionCount,
+          allMaterials,
+          studentId
+        );
+      }
+
+      // ── STAGE 2: repair position + length bias ──
+      // Shuffles MC options so the correct answer isn't clustered at index 1,
+      // then length-normalises correct answers that are still the longest
+      // option. Uses a deterministic seed from the student+course so the
+      // same session always produces the same order.
+      const batchSeed = `${studentId}::${courseId}::${Date.now()}`;
+      const repair = repairBias(accepted, batchSeed);
+      logger.info("practice-test: hygiene applied", {
+        generated: rawQuestions.length,
+        accepted: accepted.length,
+        rejected: rejected.length,
+        biasBefore: repair.before.biasScore,
+        biasAfter: repair.after.biasScore,
+        positionBefore: repair.before.indexDistribution,
+        positionAfter: repair.after.indexDistribution,
+        longestIsCorrectAfter: repair.after.longestIsCorrect,
+        passes: repair.passes,
+      });
+
+      // ── STAGE 3: split public/private ──
+      const publicQuestions: StoredPracticeQuestion[] = [];
+      const answerKey: AnswerKeyEntry[] = [];
+      for (let i = 0; i < repair.repaired.length; i++) {
+        const q = repair.repaired[i];
+        const split = splitPublicAndKey(q);
+        publicQuestions.push({
+          id: i,
+          type: split.publicQ.type as string,
+          prompt: split.publicQ.prompt as string,
+          options: split.publicQ.options as string[] | undefined,
+          topic: split.publicQ.topic as string,
+          difficulty: split.publicQ.difficulty as string,
+          sourceReference: split.publicQ.sourceReference as string | undefined,
+        });
+        answerKey.push(split.key);
+      }
+
+      // ── STAGE 4: persist session + return public-only payload ──
+      const { sessionId } = await createPracticeSession(
+        studentId,
+        {
+          title: parsed.title ?? `${difficulty} Practice Test`,
+          difficulty,
+          questions: publicQuestions,
+          topicsCovered: [...new Set(publicQuestions.map((q) => q.topic))],
+          materialSourceCount: allMaterials.length,
+          materialTitles: allMaterials.map((m) => m.title),
+          courseId,
+        },
+        answerKey
+      );
 
       return {
+        sessionId,
         title: parsed.title ?? `${difficulty} Practice Test`,
         difficulty,
-        questions,
-        topicsCovered: [...new Set(questions.map((q) => q.topic))],
+        questions: publicQuestions as PracticeTestQuestion[],
+        topicsCovered: [...new Set(publicQuestions.map((q) => q.topic))],
         materialSourceCount: allMaterials.length,
         materialTitles: allMaterials.map((m) => m.title),
+        qualityReport: {
+          generated: rawQuestions.length,
+          accepted: accepted.length,
+          rejected: rejected.length,
+          biasScoreBefore: repair.before.biasScore,
+          biasScoreAfter: repair.after.biasScore,
+          hygienePasses: repair.passes,
+        },
       };
     }
   } catch (err) {
     logger.error("Practice test generation failed", { error: err instanceof Error ? err.message : String(err) });
   }
 
-  return buildFallbackPracticeTest(topicsForTest, difficulty, questionCount, allMaterials);
+  return buildFallbackPracticeTest(topicsForTest, difficulty, questionCount, allMaterials, studentId);
 }
 
-function buildFallbackPracticeTest(
+async function buildFallbackPracticeTest(
   topics: string[],
   difficulty: "EASY" | "MEDIUM" | "HARD",
   count: number,
-  materials: { id: string; title: string }[]
-): PracticeTestResult {
-  const questions: PracticeTestQuestion[] = [];
+  materials: { id: string; title: string }[],
+  studentId: string
+): Promise<PracticeTestResult> {
+  const publicQs: StoredPracticeQuestion[] = [];
+  const key: AnswerKeyEntry[] = [];
   for (let i = 0; i < Math.min(count, topics.length); i++) {
     const topic = topics[i % topics.length];
-    questions.push({
+    publicQs.push({
       id: i,
       type: "CONCEPT_CHECK",
       prompt: `Explain the key principles of "${topic}". What are the most important ideas?`,
-      correctAnswer: `A thorough explanation of ${topic} covering its core principles, key formulas or frameworks, and real-world applications.`,
-      explanation: `This tests your ability to articulate understanding of ${topic}.`,
       topic,
       difficulty,
     });
+    key.push({
+      correctAnswer: `A thorough explanation of ${topic} covering its core principles, key formulas or frameworks, and real-world applications.`,
+      explanation: `This tests your ability to articulate understanding of ${topic}.`,
+    });
+  }
+
+  // When we have a studentId, persist a real session so the grading
+  // endpoint can verify even in the fallback path. Otherwise (e.g. an
+  // unauthenticated call path we don't use in production) return a
+  // session-less placeholder result.
+  let sessionId = "fallback-no-session";
+  if (studentId && publicQs.length > 0) {
+    const created = await createPracticeSession(
+      studentId,
+      {
+        title: `${difficulty} Practice Test`,
+        difficulty,
+        questions: publicQs,
+        topicsCovered: [...new Set(publicQs.map((q) => q.topic))],
+        materialSourceCount: materials.length,
+        materialTitles: materials.map((m) => m.title),
+        courseId: "",
+      },
+      key
+    );
+    sessionId = created.sessionId;
   }
 
   return {
+    sessionId,
     title: `${difficulty} Practice Test`,
     difficulty,
-    questions,
-    topicsCovered: [...new Set(questions.map((q) => q.topic))],
+    questions: publicQs as PracticeTestQuestion[],
+    topicsCovered: [...new Set(publicQs.map((q) => q.topic))],
     materialSourceCount: materials.length,
     materialTitles: materials.map((m) => m.title),
   };

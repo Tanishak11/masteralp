@@ -15,7 +15,9 @@ import {
   AlertTriangle,
   HelpCircle,
   TrendingUp,
+  EyeOff,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { DuplicateCourseButton } from "@/components/features/courses/course-actions";
 import { AiCourseSummary } from "@/components/features/analytics/ai-course-summary";
 
@@ -124,6 +126,13 @@ export default async function CourseOverviewPage({
     { label: "Avg Score", value: avgScore != null ? `${avgScore}%` : "\u2014", icon: TrendingUp },
   ];
 
+  // Draft assessments block students from seeing anything — surface them
+  // prominently so the professor can't miss them. This is the fix for the
+  // "I forgot to publish my assessment" complaint.
+  const draftAssessments = recentAssessments.filter(
+    (a) => a.status === "DRAFT"
+  );
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -132,6 +141,47 @@ export default async function CourseOverviewPage({
       >
         <DuplicateCourseButton courseId={courseId} />
       </PageHeader>
+
+      {/* Draft warning banner — impossible to miss */}
+      {draftAssessments.length > 0 && (
+        <Card className="border-2 border-warning bg-warning/5 dark:border-amber-700 dark:bg-amber-950/30">
+          <CardContent className="py-4">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-warning/15 dark:bg-amber-900/40">
+                <EyeOff className="h-5 w-5 text-warning dark:text-amber-400" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-warning dark:text-amber-300">
+                  {draftAssessments.length} unpublished assessment
+                  {draftAssessments.length === 1 ? "" : "s"} — students can&rsquo;t see {draftAssessments.length === 1 ? "it" : "them"} yet
+                </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Draft assessments are hidden from student dashboards. Open each
+                  one and hit <span className="font-medium">Publish</span> to make
+                  it visible.
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {draftAssessments.slice(0, 5).map((a) => (
+                    <Button
+                      key={a.id}
+                      size="sm"
+                      variant="outline"
+                      className="h-8 border-warning/50 text-warning hover:bg-warning/10 dark:border-amber-700 dark:text-amber-300"
+                      asChild
+                    >
+                      <Link
+                        href={`/professor/courses/${courseId}/assessments/${a.id}`}
+                      >
+                        Publish: {a.title.slice(0, 30)}{a.title.length > 30 ? "…" : ""}
+                      </Link>
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((stat) => (
@@ -258,31 +308,40 @@ export default async function CourseOverviewPage({
             />
           ) : (
             <ul className="divide-y divide-border">
-              {recentAssessments.map((assessment) => (
-                <li
-                  key={assessment.id}
-                  className="flex items-center justify-between py-2.5"
-                >
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium truncate">{assessment.title}</p>
-                    <p className="text-xs text-muted-foreground">
-                      {assessment._count.questions} questions &middot; {assessment._count.attempts} attempts
-                    </p>
-                  </div>
-                  <Badge
-                    variant={
-                      assessment.status === "PUBLISHED"
-                        ? "default"
-                        : assessment.status === "DRAFT"
-                        ? "secondary"
-                        : "outline"
-                    }
-                    className="shrink-0 ml-3"
-                  >
-                    {assessment.status.toLowerCase()}
-                  </Badge>
-                </li>
-              ))}
+              {recentAssessments.map((assessment) => {
+                const isDraft = assessment.status === "DRAFT";
+                return (
+                  <li key={assessment.id} className="py-2.5">
+                    <Link
+                      href={`/professor/courses/${courseId}/assessments/${assessment.id}`}
+                      className="flex items-center justify-between gap-3 -mx-2 rounded-md px-2 py-1 hover:bg-muted/40 transition-colors"
+                    >
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-2">
+                          <p className="text-sm font-medium truncate">{assessment.title}</p>
+                          {isDraft && (
+                            <EyeOff className="h-3.5 w-3.5 text-warning shrink-0" />
+                          )}
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {assessment._count.questions} questions &middot; {assessment._count.attempts} attempts
+                        </p>
+                      </div>
+                      {isDraft ? (
+                        <span className="shrink-0 inline-flex items-center gap-1 rounded-full border-2 border-warning/60 bg-warning/10 px-2.5 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-warning dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-300">
+                          Draft — hidden
+                        </span>
+                      ) : assessment.status === "PUBLISHED" ? (
+                        <Badge className="shrink-0">Published</Badge>
+                      ) : (
+                        <Badge variant="outline" className="shrink-0">
+                          {assessment.status.toLowerCase()}
+                        </Badge>
+                      )}
+                    </Link>
+                  </li>
+                );
+              })}
             </ul>
           )}
         </CardContent>

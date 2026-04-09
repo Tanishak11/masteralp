@@ -18,7 +18,10 @@ import {
   ClipboardList,
   Flame,
   CheckCircle2,
+  AlertCircle,
+  Zap,
 } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { PerformanceTrend } from "@/components/features/analytics/performance-trend";
 import { CourseLeaderboard } from "@/components/features/courses/course-leaderboard";
 
@@ -108,7 +111,26 @@ export default async function StudentCourseDetailPage({
     : null;
 
   const completedAssessmentIds = new Set(attempts.map((a) => a.assessmentId));
-  const pendingAssessments = assessments.filter((a) => !completedAssessmentIds.has(a.id));
+  // Safe in a Next.js server component: this file has no "use client" so
+  // it renders per-request on the server. `Date.now()` is fresh each
+  // request, not a re-render. The `react-hooks/purity` rule is a client-
+  // side invariant and doesn't apply here.
+  // eslint-disable-next-line react-hooks/purity
+  const nowMs = Date.now();
+  const pendingAssessments = assessments
+    .filter((a) => !completedAssessmentIds.has(a.id))
+    .map((a) => {
+      const closesAt = a.closesAt ? new Date(a.closesAt) : null;
+      const daysUntil = closesAt
+        ? Math.ceil((closesAt.getTime() - nowMs) / (1000 * 60 * 60 * 24))
+        : null;
+      return {
+        ...a,
+        daysUntil,
+        isOverdue: daysUntil !== null && daysUntil < 0,
+        isDueSoon: daysUntil !== null && daysUntil >= 0 && daysUntil <= 3,
+      };
+    });
 
   const misconceptionCount = conceptMastery.filter((m) => m.hasMisconceptions).length;
   const unstableCount = conceptMastery.filter((m) => m.isUnstable && !m.hasMisconceptions).length;
@@ -159,6 +181,95 @@ export default async function StudentCourseDetailPage({
           icon={Flame}
         />
       </div>
+
+      {/* Assignment hero — loud, impossible-to-miss CTA. Previously the
+          pending list was tucked into a small right-column card and
+          students were hunting for the assignment. */}
+      {pendingAssessments.length > 0 && (
+        <Card className="border-2 border-primary/50 bg-gradient-to-br from-primary/5 to-primary/[0.02] shadow-md">
+          <CardContent className="py-5">
+            <div className="flex items-start gap-4">
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 dark:bg-primary/20">
+                <Zap className="h-6 w-6 text-primary" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center gap-2 flex-wrap">
+                  <h2 className="text-lg font-semibold">
+                    {pendingAssessments.length === 1
+                      ? "1 assessment waiting for you"
+                      : `${pendingAssessments.length} assessments waiting for you`}
+                  </h2>
+                  <span className="inline-flex items-center gap-1 rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-primary">
+                    Take action
+                  </span>
+                </div>
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  Complete {pendingAssessments.length === 1 ? "this" : "these"}{" "}
+                  to move the needle on your mastery and study plan.
+                </p>
+                <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                  {pendingAssessments.slice(0, 4).map((a) => (
+                    <Link
+                      key={a.id}
+                      href={`/student/assessments/${a.id}`}
+                      className={`group flex items-center justify-between gap-3 rounded-lg border-2 bg-background p-3 transition-all hover:border-primary hover:shadow-md ${
+                        a.isOverdue
+                          ? "border-destructive/50"
+                          : a.isDueSoon
+                            ? "border-warning/50"
+                            : "border-border"
+                      }`}
+                    >
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-semibold truncate">{a.title}</p>
+                        <div className="mt-0.5 flex items-center gap-2 text-xs">
+                          <Badge
+                            variant="secondary"
+                            className="h-5 px-1.5 text-[10px] capitalize"
+                          >
+                            {a.type.toLowerCase()}
+                          </Badge>
+                          {a.isOverdue && (
+                            <span className="inline-flex items-center gap-0.5 text-destructive font-medium">
+                              <AlertCircle className="h-3 w-3" />
+                              Overdue
+                            </span>
+                          )}
+                          {a.isDueSoon && !a.isOverdue && a.daysUntil !== null && (
+                            <span className="inline-flex items-center gap-0.5 text-warning font-medium">
+                              <AlertCircle className="h-3 w-3" />
+                              Due in {a.daysUntil}
+                              {a.daysUntil === 0 ? " (today)" : "d"}
+                            </span>
+                          )}
+                          {a.daysUntil !== null && !a.isOverdue && !a.isDueSoon && a.closesAt && (
+                            <span className="text-muted-foreground">
+                              Due {new Date(a.closesAt).toLocaleDateString()}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <ArrowRight className="h-4 w-4 text-muted-foreground shrink-0 group-hover:text-primary group-hover:translate-x-0.5 transition-all" />
+                    </Link>
+                  ))}
+                </div>
+                {pendingAssessments.length > 4 && (
+                  <Button
+                    variant="link"
+                    className="h-auto p-0 mt-3 text-xs"
+                    asChild
+                  >
+                    <Link href="/student/assessments">
+                      View all {pendingAssessments.length} pending assessments
+                      <ArrowRight className="ml-1 h-3 w-3" />
+                    </Link>
+                  </Button>
+                )}
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {trendData.length >= 2 && (
         <PerformanceTrend data={trendData} title="Your score trend" />
@@ -250,42 +361,8 @@ export default async function StudentCourseDetailPage({
           </CardContent>
         </Card>
 
-        {/* Assessments list */}
+        {/* Assessments list — pending ones are shown in the hero above. */}
         <div className="space-y-6">
-          {pendingAssessments.length > 0 && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="font-medium flex items-center gap-2">
-                  <ClipboardList className="h-4 w-4" />
-                  Available assessments
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="space-y-2">
-                  {pendingAssessments.map((a) => (
-                    <Link
-                      key={a.id}
-                      href={`/student/assessments/${a.id}`}
-                      className="flex items-center justify-between rounded-lg border p-3 transition-colors hover:bg-muted/30"
-                    >
-                      <div>
-                        <p className="text-sm font-medium">{a.title}</p>
-                        {a.closesAt && (
-                          <p className="text-xs text-muted-foreground">
-                            Due {new Date(a.closesAt).toLocaleDateString()}
-                          </p>
-                        )}
-                      </div>
-                      <Badge variant="secondary" className="text-xs capitalize">
-                        {a.type.toLowerCase()}
-                      </Badge>
-                    </Link>
-                  ))}
-                </div>
-              </CardContent>
-            </Card>
-          )}
-
           <Card>
             <CardHeader>
               <CardTitle className="font-medium flex items-center gap-2">

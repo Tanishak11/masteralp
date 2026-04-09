@@ -43,10 +43,36 @@ export async function GET(
     return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
-  const materials = await db.courseMaterial.findMany({
-    where: { courseId },
+  // Serve from the modern `Material` table. The legacy `CourseMaterial`
+  // table is being retired — the two views were previously reading from
+  // different tables, which caused the "material added to General
+  // doesn't appear in the course-specific view" bug. Shape-compat with
+  // the old response so nothing downstream breaks.
+  const modernMaterials = await db.material.findMany({
+    where: { courseId, userId },
     orderBy: { updatedAt: "desc" },
+    select: {
+      id: true,
+      title: true,
+      materialType: true,
+      description: true,
+      storagePath: true,
+      tags: true,
+      createdAt: true,
+      updatedAt: true,
+    },
   });
+  const materials = modernMaterials.map((m) => ({
+    id: m.id,
+    title: m.title,
+    type: m.materialType,
+    description: m.description,
+    source: m.storagePath,
+    approvedForAi: true,
+    tags: m.tags ?? [],
+    createdAt: m.createdAt,
+    updatedAt: m.updatedAt,
+  }));
 
   return NextResponse.json({ materials });
 }

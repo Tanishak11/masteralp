@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
+import { useSearchParams } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -18,7 +19,7 @@ import { MaterialIntelligenceCard } from "@/components/features/materials/materi
 import { ExploreFilters } from "@/components/features/materials/explore-filters";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
-  FileText, Plus, Search, Loader2, Brain, BookOpen, Target,
+  FileText, Plus, Search, Brain, Target,
   BarChart3, Layers, AlertTriangle, CheckCircle2, Sparkles,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -81,7 +82,19 @@ interface CoverageData {
 
 interface Course { id: string; title: string; code: string; }
 
+// Three-way filter state for the Content Library so professors can slice
+// by scope without confusion:
+//   "all"          — every material the professor can see (general + courses)
+//   "general"      — only materials NOT assigned to a course
+//   "<courseId>"   — only materials assigned to that specific course
+type ScopeFilter = "all" | "general" | string;
+
 export default function ProfessorMaterialsPage() {
+  const searchParams = useSearchParams();
+  // Preset the scope from the URL (`?courseId=...`) so the legacy
+  // course-materials page can redirect here and land on the right view.
+  const urlCourseId = searchParams.get("courseId");
+
   const [materials, setMaterials] = useState<ExploreItem[]>([]);
   const [facets, setFacets] = useState<ExploreFacets>({ topics: [], concepts: [], difficulties: [], materialTypes: [], modules: [], categories: [], recommendedUses: [] });
   const [courses, setCourses] = useState<Course[]>([]);
@@ -89,11 +102,19 @@ export default function ProfessorMaterialsPage() {
   const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<"browse" | "coverage">("browse");
   const [search, setSearch] = useState("");
-  const [courseFilter, setCourseFilter] = useState<string | null>(null);
+  const [scope, setScope] = useState<ScopeFilter>(urlCourseId ?? "all");
   const [sortBy, setSortBy] = useState<string>("relevance");
   const [showUpload, setShowUpload] = useState(false);
-  const [uploadCourseId, setUploadCourseId] = useState<string | null>(null);
+  const [uploadCourseId, setUploadCourseId] = useState<string | null>(
+    urlCourseId ?? null
+  );
   const [totalCount, setTotalCount] = useState(0);
+
+  // Derived boolean: when true, we only want materials with courseId=null.
+  // The fetch below passes `scope=general` to the API.
+  const courseFilter =
+    scope === "all" || scope === "general" ? null : scope;
+  const generalOnly = scope === "general";
 
   const [filters, setFilters] = useState<{
     topic?: string; concept?: string; difficulty?: string;
@@ -117,6 +138,7 @@ export default function ProfessorMaterialsPage() {
       const params = new URLSearchParams();
       if (search) params.set("search", search);
       if (courseFilter) params.set("courseId", courseFilter);
+      if (generalOnly) params.set("scope", "general");
       if (sortBy) params.set("sortBy", sortBy);
       Object.entries(filters).forEach(([k, v]) => { if (v) params.set(k, v); });
 
@@ -132,7 +154,7 @@ export default function ProfessorMaterialsPage() {
     } finally {
       setLoading(false);
     }
-  }, [search, courseFilter, sortBy, filters]);
+  }, [search, courseFilter, generalOnly, sortBy, filters]);
 
   useEffect(() => { fetchMaterials(); }, [fetchMaterials]);
 
@@ -267,10 +289,11 @@ export default function ProfessorMaterialsPage() {
             </div>
             <div className="flex gap-2 flex-wrap">
               {courses.length > 0 && (
-                <Select value={courseFilter ?? "all"} onValueChange={(v) => setCourseFilter(v === "all" ? null : v)}>
-                  <SelectTrigger className="w-48 h-9"><SelectValue placeholder="All courses" /></SelectTrigger>
+                <Select value={scope} onValueChange={(v) => setScope(v ?? "all")}>
+                  <SelectTrigger className="w-52 h-9"><SelectValue placeholder="All materials" /></SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="all">All courses</SelectItem>
+                    <SelectItem value="all">All materials</SelectItem>
+                    <SelectItem value="general">General (unassigned)</SelectItem>
                     {courses.map((c) => (<SelectItem key={c.id} value={c.id}>{c.code}</SelectItem>))}
                   </SelectContent>
                 </Select>
