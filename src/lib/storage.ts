@@ -246,23 +246,37 @@ function encodePath(path: string): string {
 
 let cachedProvider: StorageProvider | null = null;
 
+/**
+ * Read an env var, trimming surrounding whitespace/newlines. Vercel's
+ * `vercel env add` via stdin can leave a trailing "\n" when the caller
+ * pipes with `echo`, which silently breaks `===` comparisons. Always go
+ * through this helper when reading env values that will be compared to
+ * a literal.
+ */
+function envTrim(name: string): string | undefined {
+  const raw = process.env[name];
+  if (raw === undefined) return undefined;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
 export function getStorage(): StorageProvider {
   if (cachedProvider) return cachedProvider;
 
-  const provider = (process.env.STORAGE_PROVIDER ?? "local").toLowerCase();
+  const provider = (envTrim("STORAGE_PROVIDER") ?? "local").toLowerCase();
 
   if (provider === "gcs") {
-    const bucket = process.env.GCS_BUCKET;
+    const bucket = envTrim("GCS_BUCKET");
     if (!bucket) {
       logger.warn("GCS_BUCKET not set, falling back to local storage");
       cachedProvider = new LocalStorageProvider();
     } else {
-      cachedProvider = new GCSStorageProvider(bucket, process.env.GCS_PROJECT_ID);
+      cachedProvider = new GCSStorageProvider(bucket, envTrim("GCS_PROJECT_ID"));
     }
   } else if (provider === "supabase") {
-    const url = process.env.SUPABASE_URL;
-    const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-    const bucket = process.env.SUPABASE_STORAGE_BUCKET ?? "materials";
+    const url = envTrim("SUPABASE_URL");
+    const key = envTrim("SUPABASE_SERVICE_ROLE_KEY");
+    const bucket = envTrim("SUPABASE_STORAGE_BUCKET") ?? "materials";
     if (!url || !key) {
       logger.warn(
         "STORAGE_PROVIDER=supabase but SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY not set — falling back to local storage. Uploads will fail on Vercel.",
