@@ -2,14 +2,24 @@ import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import {
   retrieveChunks,
-  buildSourceContext,
   analyzeCoverage,
+  extractCitedChunkIds,
 } from "@/lib/services/retrieval";
 import { getInsightsForMaterials } from "@/lib/services/material-analysis";
+import { resolveAnchorsForTopics } from "@/lib/services/material-grounding";
+import {
+  filterChunksForGeneration,
+  validateQuestions,
+} from "@/lib/services/assessment-quality";
+import {
+  extractAssessableUnits,
+  type AssessableUnit,
+} from "@/lib/services/assessable-units";
 import type {
-  MaterialIntelligence} from "@/lib/ai/materials-generation";
+  MaterialIntelligence,
+} from "@/lib/ai/materials-generation";
 import { type GenerationStatus } from "@/generated/prisma/client";
-import { getAIProvider } from "@/lib/ai/provider";
+import { getAIProvider, getActiveConfig } from "@/lib/ai/provider";
 
 // ── Types ──
 
@@ -192,78 +202,120 @@ function buildPolicyContext(policy: PolicyRules): string {
   return parts.join("\n");
 }
 
-// ── System Prompt Builder ──
+// ── System Prompt Builder (unit-first) ──
 
-function buildSystemPrompt(
+function buildUnitSystemPrompt(
   assessmentType: string,
-  hasIntelligence: boolean
+  guidance: ProfessorGuidance
 ): string {
   const typeDescriptions: Record<string, string> = {
-    QUIZ: "a short, focused quiz that checks understanding of specific topics. It should be quick to complete and tightly scoped.",
-    EXAM: "a comprehensive test with balanced coverage, varied question types, and appropriate rigor. It should evaluate deep understanding.",
+    QUIZ: "a short, focused quiz that checks understanding of specific topics.",
+    EXAM: "a comprehensive test with balanced coverage and varied question types.",
     BENCHMARK:
-      "a diagnostic benchmark assessment that establishes a baseline of student understanding. It should cover foundational topics broadly, provide strong diagnostic signal for identifying weak and strong areas, and be designed so results can directly personalize a student's study plan.",
+      "a diagnostic benchmark that establishes a baseline. Cover foundational topics broadly so weak and strong areas are clearly identifiable.",
   };
 
-  return `You are Atlas, an expert instructional designer and assessment writer. You are generating ${typeDescriptions[assessmentType] ?? "an assessment"}.
+  const allowedTypes =
+    guidance.questionTypes && guidance.questionTypes.length > 0
+      ? guidance.questionTypes.join(", ")
+      : "MULTIPLE_CHOICE, SHORT_ANSWER";
 
-CRITICAL RULES:
-1. Every question MUST be answerable using ONLY the provided source materials. Do NOT invent facts, formulas, or concepts not in the sources.
-2. Follow the professor's guidance as strong directional input for topic selection and emphasis.
-3. Apply the professor's policy/rules as hard constraints — they override defaults.
-4. Each question must be clear, well-worded, educationally valuable, and diagnostically useful.
-5. Do NOT create generic, obvious, or trivial questions. Each question should test real understanding.
-6. Do NOT repeat the same concept across multiple questions unless specifically requested.
-7. Vary question types as requested. For MULTIPLE_CHOICE: exactly 4 options. For MULTIPLE_SELECT: 4-6 options with 2+ correct. For TRUE_FALSE: a clear statement. For SHORT_ANSWER/LONG_ANSWER: a clear prompt.
-8. Provide an explanation for every answer that references the source material.
-9. Include a rationale for why each question was included — what it tests and why it matters.
-10. Classify each question as FOUNDATIONAL (recall/definition), APPLICATION (apply knowledge), DIAGNOSTIC (reveal misconceptions), or ANALYTICAL (synthesis/analysis).
-${hasIntelligence ? `11. Use extracted topics, concepts, and testable points to ensure balanced, meaningful coverage.
-12. Weight questions toward likely testable and high-importance content.
-13. Mark questions covering critical content with "isHighPriority": true.` : ""}
-${assessmentType === "BENCHMARK" ? `
-BENCHMARK-SPECIFIC RULES:
-- Design questions to DIAGNOSE where a student currently stands, not just test recall.
-- Cover foundational topics broadly so weak and strong areas are clearly identifiable.
-- Include questions at different difficulty levels for each major topic to measure depth of understanding.
-- Each topic should have enough questions to produce a reliable signal.
-- Results from this benchmark will be used to personalize the student's study plan.` : ""}
+  return `You are Atlas, an expert instructional designer. You are writing ${typeDescriptions[assessmentType] ?? "an assessment"}
+
+YOU WILL BE GIVEN A LIST OF ASSESSABLE UNITS. Each unit is a specific, self-contained fact that has already been extracted from the course materials by an upstream pipeline. Your job is to turn ONE unit into ONE question.
+
+HARD RULES (violations will be rejected and the question dropped):
+1. BANNED: never emit a prompt that says "Explain the key concepts covered", "Based on 'X': …", "Describe this section", "Tell me about the material", "In your own words, explain the section", or anything of that shape. These are banned templates.
+2. BANNED: never use "this section", "the material", "the document", "this chunk", "the content", or "this page" as a stand-in for a real concept name. Name the concept.
+3. REQUIRED: every prompt must name the concrete concept, procedure, term, or entity being tested — typically the \`title\` of the source unit.
+4. REQUIRED: the prompt must be answerable from the fact in the unit. Don't invent information outside the unit's \`fact\` body.
+5. REQUIRED: question type must be chosen from the allowed list: ${allowedTypes}. Match the question type to the unit type:
+   - DEFINITION → MULTIPLE_CHOICE with 4 options, or a short SHORT_ANSWER
+   - PROCEDURE  → MULTIPLE_CHOICE (next/previous step) or SHORT_ANSWER
+   - FORMULA    → MULTIPLE_CHOICE (what variable means / result of substitution) or SHORT_ANSWER
+   - CLAIM      → MULTIPLE_CHOICE or TRUE_FALSE
+   - MECHANISM  → SHORT_ANSWER or MULTIPLE_CHOICE
+   - CONTRAST   → MULTIPLE_CHOICE with a direct "which distinguishes A from B" framing
+   - EXAMPLE    → MULTIPLE_CHOICE with a scenario, or SHORT_ANSWER
+6. REQUIRED: if multiple_choice, provide exactly 4 plausible, disjoint options — distractors should be believable misconceptions, not obviously wrong. Use the unit's \`commonMisconception\` as one of the distractors when present.
+7. REQUIRED: provide a concrete answer key. For SHORT_ANSWER give 2–4 \`acceptedAnswers\` strings — real answers, not "see above" or placeholders.
+8. REQUIRED: provide a 1–2 sentence \`explanation\` that cites the relevant chunk by id. Don't just repeat the prompt.
+9. REQUIRED: include \`sourceChunks\` with the ids from the unit's \`sourceChunks\` list. These are the ONLY valid ids — never invent one.
+10. Honor professor guidance and policy rules as hard constraints.
+
+OUTPUT: generate EXACTLY one question per unit (in the same order the units are listed), no more, no fewer.${
+    assessmentType === "BENCHMARK"
+      ? `
+
+BENCHMARK ADDITIONS:
+- Vary difficulty across each topic so weak and strong areas become visible.
+- Prefer DIAGNOSTIC questions that surface likely misconceptions.`
+      : ""
+  }
 
 answerKey format by type:
-- MULTIPLE_CHOICE: { "correctIndex": 0 } (0-based index)
+- MULTIPLE_CHOICE: { "correctIndex": 0 }
 - MULTIPLE_SELECT: { "correctIndices": [0, 2] }
 - TRUE_FALSE: { "correct": true }
-- SHORT_ANSWER: { "acceptedAnswers": ["answer1", "answer2"] }
+- SHORT_ANSWER: { "acceptedAnswers": ["answer 1", "answer 2"] }
 - LONG_ANSWER: { "rubricPoints": ["key point 1", "key point 2"] }
 
-Return valid JSON matching this schema:
+Return valid JSON:
 {
   "title": "string",
-  "instructions": "string — brief student-facing instructions",
+  "instructions": "brief student-facing instructions",
   "questions": [{
     "type": "MULTIPLE_CHOICE" | "MULTIPLE_SELECT" | "TRUE_FALSE" | "SHORT_ANSWER" | "LONG_ANSWER",
-    "prompt": "string",
-    "options": ["string"] (for MC/MS only),
-    "answerKey": object (format above),
-    "explanation": "string referencing source material",
+    "prompt": "string — must name the concept",
+    "options": ["string"],
+    "answerKey": { ...format above },
+    "explanation": "string — cite chunks",
     "difficulty": "EASY" | "MEDIUM" | "HARD",
-    "points": number (1-5 based on difficulty and type),
-    "topic": "string — main topic this tests",
-    "subtopic": "string or null",
-    "concept": "string or null — specific concept tested",
-    "sourceReference": "material title or section name",
-    "rationale": "why this question was included",
+    "points": number,
+    "topic": "topic the question tests",
+    "concept": "specific concept tested",
+    "sourceReference": "material title / section",
+    "sourceChunks": ["chunkId1"],
+    "rationale": "why this unit was worth asking about",
     "questionCategory": "FOUNDATIONAL" | "APPLICATION" | "DIAGNOSTIC" | "ANALYTICAL",
-    "isHighPriority": boolean
+    "isHighPriority": boolean,
+    "unitId": "the id from the input units list"
   }],
   "coverageLevel": "HIGH" | "MEDIUM" | "LOW",
   "confidenceLevel": "HIGH" | "MEDIUM" | "LOW",
   "topicDistribution": { "topic": count },
   "difficultyDistribution": { "EASY": count, "MEDIUM": count, "HARD": count },
-  "warnings": ["string — issues found during generation"],
-  "generationSummary": "2-3 sentence description of what this assessment covers",
-  "designRationale": "why the assessment was designed this way, based on professor input"
+  "warnings": ["string"],
+  "generationSummary": "2-3 sentence summary",
+  "designRationale": "why this assessment was designed this way"
 }`;
+}
+
+// ── Prompt block: format assessable units for the LLM ──
+
+function buildUnitsPromptBlock(units: AssessableUnit[]): string {
+  if (units.length === 0) {
+    return "--- ASSESSABLE UNITS ---\n(No units extracted — do not generate questions; return an empty questions array.)";
+  }
+  const lines: string[] = ["--- ASSESSABLE UNITS (one question per unit) ---"];
+  for (const u of units) {
+    const chunkRefs =
+      u.sourceChunkIds.length > 0
+        ? u.sourceChunkIds.map((id) => `{{CHUNK:${id}}}`).join(" ")
+        : "(no chunks)";
+    lines.push("");
+    lines.push(`[Unit ${u.id} | ${u.type} | ${u.suggestedDifficulty} | ${u.cognitiveLevel}]`);
+    lines.push(`title: ${u.title}`);
+    if (u.topic) lines.push(`topic: ${u.topic}`);
+    if (u.concept) lines.push(`concept: ${u.concept}`);
+    lines.push(`fact: ${u.fact}`);
+    lines.push(`questionShape hint: ${u.questionShape}`);
+    if (u.commonMisconception) {
+      lines.push(`commonMisconception: ${u.commonMisconception}`);
+    }
+    lines.push(`sourceChunks: ${chunkRefs}`);
+  }
+  return lines.join("\n");
 }
 
 // ── Main Generation Function ──
@@ -288,7 +340,69 @@ export async function generateAssessment(
       select: { id: true, professorId: true },
     });
 
-    const chunks = await retrieveChunks({
+    // ── Build a grounded coverage plan before we ask the LLM anything ──
+    //
+    // Previously generation concatenated every topic hint the professor
+    // typed into one raw query string and threw it at retrieval. On a long
+    // textbook that meant the LLM saw random middle-of-course chunks and
+    // nothing targeted.
+    //
+    // The new flow:
+    //   1. Pull extracted topics + insights for the selected materials.
+    //   2. Compose a prioritized topic list: professor's "importantTopics"
+    //      first, then high-importance extracted topics, then the rest.
+    //   3. Resolve each topic → grounded anchors via material-grounding so
+    //      every topic has a concrete chunk to cite.
+    //   4. Retrieve a wider chunk set with topic + concept hints for LLM
+    //      context — this ranks by multi-signal score (not just text).
+    const intel = await getInsightsForMaterials(materialIds);
+
+    const guidanceTopics = guidance.importantTopics
+      ? guidance.importantTopics.split(",").map((s) => s.trim()).filter(Boolean)
+      : [];
+    const requiredTopics = guidance.requiredTopics
+      ? guidance.requiredTopics.split(",").map((s) => s.trim()).filter(Boolean)
+      : [];
+    const extractedHighPriorityTopics =
+      intel?.topics
+        ?.filter((t: { importance?: string }) => t.importance === "HIGH")
+        .map((t: { name: string }) => t.name) ?? [];
+    const extractedOtherTopics =
+      intel?.topics
+        ?.filter((t: { importance?: string }) => t.importance !== "HIGH")
+        .map((t: { name: string }) => t.name) ?? [];
+    const allTopicHints = dedupe([
+      ...guidanceTopics,
+      ...requiredTopics,
+      ...extractedHighPriorityTopics,
+      ...extractedOtherTopics,
+    ]).slice(0, 18);
+
+    const allConceptHints = (intel?.concepts ?? [])
+      .map((c: { name: string }) => c.name)
+      .slice(0, 20);
+
+    const allowedUserIds = course?.professorId
+      ? [userId, course.professorId]
+      : undefined;
+
+    // Resolve anchors per topic — each anchor carries materialId +
+    // chunkId + section + page, so the LLM can ground questions
+    // directly to specific content and we can persist the link when
+    // saving questions.
+    const topicResolutions = await resolveAnchorsForTopics(allTopicHints, {
+      courseId,
+      userId,
+      allowedUserIds,
+      materialIds,
+      perTopicLimit: 3,
+    });
+
+    // Retrieve a focused chunk set. We pre-rank hard, so the top 36
+    // signal-bearing chunks are almost always enough for both unit
+    // extraction and grounding citation. Bigger topK just means more
+    // junk for the extractor to read.
+    const rawChunks = await retrieveChunks({
       materialIds,
       query: [
         guidance.importantTopics,
@@ -297,70 +411,240 @@ export async function generateAssessment(
       ]
         .filter(Boolean)
         .join(" "),
-      topK: 60,
+      topicHints: allTopicHints,
+      conceptHints: allConceptHints,
+      topK: 36,
       userId,
-      allowedUserIds: course?.professorId ? [userId, course.professorId] : undefined,
+      allowedUserIds,
+      includeUnmatched: true,
     });
 
-    const sourceContext = buildSourceContext(chunks, 14000);
-    const intel = await getInsightsForMaterials(materialIds);
+    // ── STAGE 0: Chunk quality gate ──
+    //
+    // Reject announcements, slide titles, logistics, broken OCR, page
+    // footers, and heading-only chunks BEFORE they can ever reach the
+    // LLM. This is the single biggest defence against the previous
+    // "Based on 'ANNOUNCEMENTS': Explain the key concepts" behaviour:
+    // the chunk those questions came from is now rejected at the door.
+    const qualityFilter = filterChunksForGeneration(rawChunks);
+    const chunks = qualityFilter.kept.map((k) => k.chunk);
+
+    logger.info("Assessment generation: chunk quality gate", {
+      assessmentId,
+      totalChunks: qualityFilter.total,
+      kept: qualityFilter.kept.length,
+      rejected: qualityFilter.rejected.length,
+      rejectReasons: qualityFilter.rejected
+        .slice(0, 6)
+        .map((r) => `${r.chunk.sectionTitle ?? "?"}: ${r.quality.reasons.join(", ")}`),
+    });
+
+    // If the gate killed everything — materials may be pure logistics or
+    // empty — fall through with a hard failure instead of emitting junk.
+    if (chunks.length === 0) {
+      throw new Error(
+        "No usable content was found in the selected materials. The chunks " +
+          "were rejected as non-academic (announcements, logistics, empty " +
+          "headings, or broken extraction). Please check the materials or " +
+          "add substantive content."
+      );
+    }
+
+    // We no longer build sourceContext for stage 2 — the assessable units
+    // carry self-contained facts, so re-sending raw chunk text doubles
+    // the prompt and latency for no quality gain. The extractor pass
+    // consumes the chunks directly from `qualityFilter.kept`.
     const intelligenceContext = buildIntelligenceContext(
       intel as unknown as MaterialIntelligence | undefined
     );
-    const hasIntelligence = intelligenceContext.length > 0;
 
     const topicNames =
       intel?.topics?.map((t: { name: string }) => t.name) ?? [];
     const coverage = analyzeCoverage(chunks, [
       ...topicNames,
-      ...(guidance.importantTopics
-        ? guidance.importantTopics.split(",").map((s) => s.trim())
-        : []),
+      ...guidanceTopics,
     ]);
 
-    const materialTitles = [
-      ...new Set(chunks.map((c) => c.materialTitle)),
-    ];
+    // Build a topic→anchor cheat sheet for the LLM.
+    const coverageBriefParts: string[] = [];
+    for (const res of topicResolutions) {
+      if (res.anchors.length === 0) continue;
+      const anchorLine = res.anchors
+        .map((a) => {
+          const sec = a.sectionTitle ? `[${a.sectionTitle}] ` : "";
+          const pg = a.pageNumber ? ` p.${a.pageNumber}` : "";
+          return `    • ${sec}${a.materialTitle}${pg} {{CHUNK:${a.chunkId}}}`;
+        })
+        .join("\n");
+      coverageBriefParts.push(`- ${res.topic} (${res.coverage})\n${anchorLine}`);
+    }
+    const coverageBrief =
+      coverageBriefParts.length > 0
+        ? `\n--- GROUNDING BRIEF (topic → best chunks) ---\n${coverageBriefParts.join(
+            "\n"
+          )}\n`
+        : "";
+
+    const materialTitles = [...new Set(chunks.map((c) => c.materialTitle))];
+
+    // ── STAGE 1: Assessable unit extraction ──
+    //
+    // Before we ask the generator to write questions, we pull out concrete
+    // assessable units from the (now cleaned) chunks: definitions, proce-
+    // dures, formulas, claims, mechanisms, contrasts, examples. Each unit
+    // carries a self-contained fact, a question-shape hint, difficulty,
+    // and source chunk ids. This is what finally kills the "explain the
+    // material" degeneration — units are specific by construction.
+    const unitExtraction = await extractAssessableUnits(qualityFilter.kept, {
+      targetCount: guidance.questionCount,
+      topicHints: allTopicHints,
+      conceptHints: allConceptHints,
+      materialTitles,
+    });
+
+    logger.info("Assessment generation: unit extraction", {
+      assessmentId,
+      unitCount: unitExtraction.units.length,
+      usedFallback: unitExtraction.usedFallback,
+      fallbackReason: unitExtraction.fallbackReason,
+      targetCount: guidance.questionCount,
+      sampleUnits: unitExtraction.units
+        .slice(0, 3)
+        .map((u) => `${u.type}: ${u.title}`),
+    });
 
     const guidanceContext = buildGuidanceContext(guidance);
     const policyContext = buildPolicyContext(policy);
 
-    const systemPrompt = buildSystemPrompt(assessmentType, hasIntelligence);
+    // ── STAGE 2: Generate questions FROM units, not chunks ──
+    //
+    // Each unit becomes exactly one question with a shape that matches its
+    // type (DEFINITION → "what is X?", PROCEDURE → "what is the correct
+    // next step?", CONTRAST → "how does A differ from B?", etc.). The
+    // prompt is deliberately narrow so the LLM can't degrade into a
+    // generic template.
+    const systemPrompt = buildUnitSystemPrompt(assessmentType, guidance);
+    const unitsContext = buildUnitsPromptBlock(unitExtraction.units);
 
-    const userPrompt = `Generate a ${assessmentType.toLowerCase()} assessment with ${guidance.questionCount} questions.
+    const userPrompt = `Generate a ${assessmentType.toLowerCase()} of exactly ${guidance.questionCount} high-quality questions, ONE per assessable unit below.
 
 ${guidanceContext}
 
 ${policyContext}
 
-Materials used: ${materialTitles.join(", ")}
+Materials in scope: ${materialTitles.join(", ")}
 ${intelligenceContext}
+${coverageBrief}
 
-SOURCE MATERIALS:
-${sourceContext}`;
+${unitsContext}
+
+CITATION RULES:
+- For every question, include in "sourceChunks" the chunk ids listed in that unit's sourceChunks line (format: {{CHUNK:<id>}}).
+- Never emit a question whose prompt says "this section", "the material", "based on X:", or asks to "explain the key concepts covered". These are banned templates.
+- Every question prompt MUST name the specific concept / procedure / term it is asking about.
+- Base each question ONLY on the \`fact\` body of its unit — do not hallucinate details the unit doesn't contain.`;
 
     const ai = getAIProvider();
-    let result: GeneratedAssessmentResult;
-
-    const aiContent = await ai.generateText({
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-      maxTokens: 8000,
-      temperature: 0.5,
-      json: true,
+    const activeCfg = getActiveConfig();
+    logger.info("Assessment generation: invoking LLM", {
+      assessmentId,
+      provider: activeCfg?.provider ?? "unknown",
+      model: activeCfg?.model ?? "unknown",
+      unitCount: unitExtraction.units.length,
+      chunkCount: chunks.length,
     });
 
-    if (!aiContent) {
-      result = buildFallbackAssessment(
+    let result: GeneratedAssessmentResult | null = null;
+    let generationFallbackReason: string | null = null;
+
+    if (unitExtraction.units.length === 0) {
+      // Nothing to generate from. Don't emit template junk.
+      generationFallbackReason = "no_assessable_units";
+    } else {
+      // Budget per question: ~420 tokens covers a 4-option MC with
+      // options + answerKey + explanation + rationale + sourceChunks
+      // array + concept/topic/category metadata. Plus ~600 tokens
+      // of top-level scaffolding (title, instructions, distributions,
+      // warnings). Capped at 12000 so we never truncate mid-JSON for
+      // typical assessment sizes (15-25 questions). For very large
+      // assessments we'd want batched generation, but this is fine for
+      // now.
+      const budget = Math.max(2500, guidance.questionCount * 420 + 600);
+      const aiContent = await ai.generateText({
+        messages: [
+          { role: "system", content: systemPrompt },
+          { role: "user", content: userPrompt },
+        ],
+        maxTokens: Math.min(budget, 12000),
+        temperature: 0.4,
+        json: true,
+      });
+
+      if (!aiContent) {
+        generationFallbackReason = "llm_returned_null";
+      } else {
+        try {
+          result = JSON.parse(aiContent) as GeneratedAssessmentResult;
+        } catch (parseErr) {
+          generationFallbackReason = "llm_json_parse_failed";
+          logger.error("Assessment generation: LLM JSON parse failed", {
+            assessmentId,
+            error: parseErr instanceof Error ? parseErr.message : String(parseErr),
+          });
+        }
+      }
+    }
+
+    // ── STAGE 3: Post-generation validation ──
+    //
+    // Every generated question is run through the validator. Anything
+    // that matches a banned template, references "this section" without
+    // naming a concept, has an empty answer key, or duplicates another
+    // question is dropped. The result is the clean set.
+    if (result && Array.isArray(result.questions)) {
+      const before = result.questions.length;
+      const validated = validateQuestions(result.questions);
+      if (validated.rejected.length > 0) {
+        logger.warn("Assessment generation: validator rejected questions", {
+          assessmentId,
+          rejectedCount: validated.rejected.length,
+          beforeCount: before,
+          afterCount: validated.accepted.length,
+          sampleRejections: validated.rejected.slice(0, 5).map((r) => ({
+            prompt: r.question.prompt?.slice(0, 140) ?? "(no prompt)",
+            issues: r.issues.map((i) => i.code),
+          })),
+        });
+      }
+      result.questions = validated.accepted;
+      result.warnings = [
+        ...(Array.isArray(result.warnings) ? result.warnings : []),
+        ...(validated.rejected.length > 0
+          ? [
+              `${validated.rejected.length} generated question(s) were rejected by the quality validator (banned template, missing concept reference, or empty answer).`,
+            ]
+          : []),
+      ];
+    }
+
+    // If generation failed or the validator emptied the set, we emit a
+    // STRICT fallback that never produces template questions. It only
+    // builds fact-backed questions directly from the assessable units
+    // the extractor found. If that still comes up empty, we throw —
+    // better no assessment than a garbage one.
+    if (!result || !Array.isArray(result.questions) || result.questions.length === 0) {
+      logger.warn("Assessment generation: using strict unit fallback", {
+        assessmentId,
+        reason: generationFallbackReason ?? "validator_emptied_result",
+        unitCount: unitExtraction.units.length,
+      });
+      result = buildStrictUnitFallback(
         assessmentType,
         guidance,
-        chunks,
-        materialTitles
+        unitExtraction.units,
+        materialTitles,
+        generationFallbackReason ?? "validator_emptied_result"
       );
-    } else {
-      result = JSON.parse(aiContent) as GeneratedAssessmentResult;
     }
 
     result.sourceAttribution = materialTitles;
@@ -413,7 +697,27 @@ export async function persistGeneratedQuestions(
   assessmentId: string,
   courseId: string,
   questions: GeneratedAssessmentQuestion[]
-): Promise<{ created: number; topicsCreated: string[]; conceptsCreated: string[] }> {
+): Promise<{
+  created: number;
+  topicsCreated: string[];
+  conceptsCreated: string[];
+  questionsWithSource: number;
+  materialQuestionCounts: Record<string, number>;
+}> {
+  // Safety net: even if generateAssessment's validator path somehow let
+  // a banned-template question through, the validator runs again here
+  // before anything touches the database. We'd rather persist fewer,
+  // better questions than a full set of garbage.
+  const persistValidation = validateQuestions(questions);
+  if (persistValidation.rejected.length > 0) {
+    logger.warn("persistGeneratedQuestions: validator rejected at persist time", {
+      assessmentId,
+      rejectedCount: persistValidation.rejected.length,
+      acceptedCount: persistValidation.accepted.length,
+    });
+  }
+  const cleanQuestions = persistValidation.accepted;
+
   const existingTopics = await db.topic.findMany({
     where: { courseId },
     select: { id: true, name: true },
@@ -433,7 +737,7 @@ export async function persistGeneratedQuestions(
   const newTopics: string[] = [];
   const newConcepts: string[] = [];
 
-  for (const q of questions) {
+  for (const q of cleanQuestions) {
     if (q.topic && !topicMap.has(q.topic.toLowerCase())) {
       const created = await db.topic.create({
         data: { courseId, name: q.topic, sortOrder: topicMap.size },
@@ -450,15 +754,102 @@ export async function persistGeneratedQuestions(
     }
   }
 
+  // Resolve the chunk ids the AI cited. Previously this field was dropped
+  // on the floor and `Question.sourceMaterialId` was never populated — the
+  // whole traceability story was broken at persistence time.
+  const allCitedChunkIds = new Set<string>();
+  for (const q of cleanQuestions) {
+    if (Array.isArray(q.sourceChunks)) {
+      for (const raw of q.sourceChunks) {
+        if (typeof raw === "string") {
+          // Accept either a bare cuid or a "{{CHUNK:xxx}}" wrapper.
+          const m = /^[a-z0-9]{20,}$/i.test(raw)
+            ? raw
+            : extractCitedChunkIds(raw)[0];
+          if (m) allCitedChunkIds.add(m);
+        }
+      }
+    }
+  }
+
+  const citedChunks = allCitedChunkIds.size
+    ? await db.materialChunk.findMany({
+        where: { id: { in: Array.from(allCitedChunkIds) } },
+        select: { id: true, materialId: true },
+      })
+    : [];
+  const chunkIdToMaterial = new Map(
+    citedChunks.map((c) => [c.id, c.materialId] as const)
+  );
+
+  // Also build a fallback map: if the AI cited a chunk id we don't
+  // recognise but mentioned a material *title* in sourceReference, fall
+  // back to finding a materialId by title.
+  const materialByTitle = new Map<string, string>();
+  if (cleanQuestions.some((q) => q.sourceReference)) {
+    const titles = Array.from(
+      new Set(
+        cleanQuestions
+          .map((q) => q.sourceReference?.split("—")[0].trim())
+          .filter((t): t is string => !!t)
+      )
+    );
+    if (titles.length > 0) {
+      const materialsByTitle = await db.material.findMany({
+        where: { title: { in: titles } },
+        select: { id: true, title: true },
+      });
+      for (const m of materialsByTitle) materialByTitle.set(m.title, m.id);
+    }
+  }
+
   await db.question.deleteMany({ where: { assessmentId } });
 
   let created = 0;
-  for (let i = 0; i < questions.length; i++) {
-    const q = questions[i];
+  let questionsWithSource = 0;
+  const materialQuestionCounts: Record<string, number> = {};
+
+  for (let i = 0; i < cleanQuestions.length; i++) {
+    const q = cleanQuestions[i];
     const topicId = q.topic ? topicMap.get(q.topic.toLowerCase()) : undefined;
     const conceptId = q.concept
       ? conceptMap.get(q.concept.toLowerCase())
       : undefined;
+
+    // Pick the first chunk the AI actually cited and resolve it to a
+    // (materialId, chunkId) pair. If none of the cited chunks are in our
+    // index, fall back to the material whose title matches
+    // `sourceReference`, so we still persist SOMETHING useful.
+    let sourceMaterialId: string | null = null;
+    let sourceMaterialChunkId: string | null = null;
+
+    if (Array.isArray(q.sourceChunks)) {
+      for (const raw of q.sourceChunks) {
+        if (typeof raw !== "string") continue;
+        const candidate = /^[a-z0-9]{20,}$/i.test(raw)
+          ? raw
+          : extractCitedChunkIds(raw)[0];
+        if (!candidate) continue;
+        const matId = chunkIdToMaterial.get(candidate);
+        if (matId) {
+          sourceMaterialId = matId;
+          sourceMaterialChunkId = candidate;
+          break;
+        }
+      }
+    }
+
+    if (!sourceMaterialId && q.sourceReference) {
+      const matTitle = q.sourceReference.split("—")[0].trim();
+      const matId = materialByTitle.get(matTitle);
+      if (matId) sourceMaterialId = matId;
+    }
+
+    if (sourceMaterialId) {
+      questionsWithSource++;
+      materialQuestionCounts[sourceMaterialId] =
+        (materialQuestionCounts[sourceMaterialId] ?? 0) + 1;
+    }
 
     await db.question.create({
       data: {
@@ -473,61 +864,196 @@ export async function persistGeneratedQuestions(
         sortOrder: i,
         topics: topicId ? { create: [{ topicId }] } : undefined,
         concepts: conceptId ? { create: [{ conceptId }] } : undefined,
+        // NEW: persist per-question provenance to the uploaded material.
+        sourceMaterialId: sourceMaterialId ?? undefined,
+        sourceMaterialChunkId: sourceMaterialChunkId ?? undefined,
       },
     });
     created++;
   }
 
-  const totalPoints = questions.reduce((s, q) => s + (q.points || 1), 0);
+  const totalPoints = cleanQuestions.reduce((s, q) => s + (q.points || 1), 0);
   await db.assessment.update({
     where: { id: assessmentId },
     data: { totalPoints },
   });
 
-  return { created, topicsCreated: newTopics, conceptsCreated: newConcepts };
+  return {
+    created,
+    topicsCreated: newTopics,
+    conceptsCreated: newConcepts,
+    questionsWithSource,
+    materialQuestionCounts,
+  };
 }
 
-// ── Fallback ──
+// ── Helper: dedupe preserving order ──
 
-function buildFallbackAssessment(
+function dedupe<T>(values: T[]): T[] {
+  const seen = new Set<T>();
+  const out: T[] = [];
+  for (const v of values) {
+    if (!seen.has(v)) {
+      seen.add(v);
+      out.push(v);
+    }
+  }
+  return out;
+}
+
+// ── Strict unit fallback ──
+//
+// The OLD fallback emitted `Based on "${chunk.sectionTitle}": Explain the key
+// concepts covered in this section.` — the exact garbage the professor was
+// seeing. It took whatever chunk happened to be first and wrapped its
+// heading in a template. That's gone.
+//
+// The new strict fallback builds questions ONLY from already-extracted
+// assessable units (which are specific by construction) and refuses to emit
+// anything that would fail the validator. If there are no usable units, we
+// return an empty-question result with a clear warning — this lets the
+// caller surface a real error to the professor instead of presenting junk
+// as a finished assessment.
+
+function buildStrictUnitFallback(
   assessmentType: string,
   guidance: ProfessorGuidance,
-  chunks: { text: string; sectionTitle: string | null; materialTitle: string; pageNumber: number | null }[],
-  materialTitles: string[]
+  units: AssessableUnit[],
+  materialTitles: string[],
+  reason: string
 ): GeneratedAssessmentResult {
   const questions: GeneratedAssessmentQuestion[] = [];
-  const used = chunks.slice(0, guidance.questionCount);
 
-  for (let i = 0; i < Math.min(guidance.questionCount, used.length); i++) {
-    const chunk = used[i];
-    questions.push({
-      type: "SHORT_ANSWER",
-      prompt: `Based on "${chunk.sectionTitle || "the material"}": Explain the key concepts covered in this section.`,
-      answerKey: { acceptedAnswers: [chunk.text.slice(0, 200)] },
-      explanation: `From "${chunk.materialTitle}"${chunk.pageNumber ? ` (page ${chunk.pageNumber})` : ""}.`,
-      difficulty: "MEDIUM",
-      points: 2,
-      topic: chunk.sectionTitle ?? "General",
-      sourceReference: chunk.materialTitle,
-      rationale: "Tests understanding of key section content",
-      questionCategory: "FOUNDATIONAL",
-      isHighPriority: false,
-    });
+  // Prefer higher-worthiness units first, cap at guidance.questionCount.
+  const picked = [...units]
+    .sort((a, b) => b.worthiness - a.worthiness)
+    .slice(0, guidance.questionCount);
+
+  for (const u of picked) {
+    const q = unitToQuestion(u);
+    if (!q) continue;
+    questions.push(q);
+  }
+
+  const warnings: string[] = [];
+  if (questions.length === 0) {
+    warnings.push(
+      `Atlas could not generate questions from the selected materials (${reason}). ` +
+        "The materials may be mostly announcements, slide titles, or thin content. " +
+        "Try selecting different materials or adding more substantive content."
+    );
+  } else if (questions.length < guidance.questionCount) {
+    warnings.push(
+      `Only ${questions.length} of ${guidance.questionCount} requested questions could be generated from the available content. ` +
+        "Atlas refuses to pad with generic template questions."
+    );
+  }
+  warnings.push(
+    `Atlas fell back to deterministic question construction (reason: ${reason}). The questions are built directly from the extracted assessable units — review and edit as needed.`
+  );
+
+  return {
+    title: `${assessmentType.charAt(0) + assessmentType.slice(1).toLowerCase()} — ${materialTitles[0] ?? "Course materials"}`,
+    instructions: "Answer each question using the concepts from your course materials.",
+    questions,
+    coverageLevel: questions.length >= guidance.questionCount * 0.7 ? "MEDIUM" : "LOW",
+    confidenceLevel: "LOW",
+    topicDistribution: questions.reduce<Record<string, number>>((acc, q) => {
+      const k = q.topic || "General";
+      acc[k] = (acc[k] ?? 0) + 1;
+      return acc;
+    }, {}),
+    difficultyDistribution: questions.reduce<Record<string, number>>((acc, q) => {
+      acc[q.difficulty] = (acc[q.difficulty] ?? 0) + 1;
+      return acc;
+    }, {}),
+    warnings,
+    sourceAttribution: materialTitles,
+    generationSummary: `Constructed ${questions.length} questions directly from extracted course units. AI generation was skipped (${reason}).`,
+    designRationale:
+      "Strict unit fallback: each question is derived from a single, specific assessable unit (a definition, procedure, formula, claim, mechanism, contrast, or example) extracted from the materials. Generic template questions are explicitly forbidden.",
+  };
+}
+
+/**
+ * Turn one assessable unit into a concrete question. Each unit type gets
+ * its own question-shape. Returns null if the unit isn't shaped well
+ * enough to make a safe question.
+ */
+function unitToQuestion(u: AssessableUnit): GeneratedAssessmentQuestion | null {
+  const title = u.title.trim();
+  if (!title) return null;
+  const fact = u.fact.trim();
+  if (fact.length < 15) return null;
+
+  // All strict-fallback questions are SHORT_ANSWER because the model
+  // can't reliably hand-build distractors for MC in the fallback path.
+  // Professors can edit them to MC if they want.
+  let prompt: string;
+  const accepted: string[] = [];
+  switch (u.type) {
+    case "DEFINITION":
+      prompt = `Define the term "${title}". Explain what it means in the context of the course material.`;
+      accepted.push(fact);
+      break;
+    case "PROCEDURE":
+      prompt = `Describe the key steps in "${title}" in the correct order.`;
+      accepted.push(fact);
+      break;
+    case "FORMULA":
+      prompt = `Explain the formula for "${title}". What does each variable represent, and what does the formula compute?`;
+      accepted.push(fact);
+      break;
+    case "CLAIM":
+      prompt = `Is the following claim supported by the course material: "${fact}"? Justify your answer.`;
+      accepted.push(fact);
+      break;
+    case "MECHANISM":
+      prompt = `Explain how "${title}" works. Describe the mechanism or cause-and-effect relationship.`;
+      accepted.push(fact);
+      break;
+    case "CONTRAST":
+      prompt = `Explain the key distinction(s) described in "${title}". What makes one thing different from the other?`;
+      accepted.push(fact);
+      break;
+    case "EXAMPLE":
+      prompt = `Walk through the example of "${title}" and explain the reasoning at each step.`;
+      accepted.push(fact);
+      break;
+  }
+
+  // Belt-and-suspenders: run the same validator as the AI path so the
+  // fallback cannot accidentally emit a banned shape either.
+  const checkPrompt = prompt.toLowerCase();
+  if (
+    /explain the key concepts covered/.test(checkPrompt) ||
+    /^explain the (section|material|content)/.test(checkPrompt)
+  ) {
+    return null;
   }
 
   return {
-    title: `${assessmentType} — Generated Assessment`,
-    instructions: "Answer all questions based on the course materials.",
-    questions,
-    coverageLevel: "LOW",
-    confidenceLevel: "LOW",
-    topicDistribution: {},
-    difficultyDistribution: { MEDIUM: questions.length },
-    warnings: [
-      "Generated without AI. Questions are basic review prompts. Consider editing them.",
-    ],
-    sourceAttribution: materialTitles,
-    generationSummary: `A basic ${assessmentType.toLowerCase()} with ${questions.length} review questions.`,
-    designRationale: "Fallback generation from section headings.",
+    type: "SHORT_ANSWER",
+    prompt,
+    answerKey: { acceptedAnswers: accepted },
+    explanation: `This question tests the ${u.type.toLowerCase()} "${title}". Fact: ${fact}`,
+    difficulty: u.suggestedDifficulty,
+    points: u.suggestedDifficulty === "HARD" ? 4 : u.suggestedDifficulty === "EASY" ? 1 : 2,
+    topic: u.topic ?? title,
+    concept: u.concept ?? title,
+    sourceReference: title,
+    sourceChunks: u.sourceChunkIds,
+    rationale: `This unit is a ${u.type.toLowerCase()} extracted directly from the source materials and scored ${Math.round(
+      u.worthiness * 100
+    )}% for question-worthiness.`,
+    questionCategory:
+      u.cognitiveLevel === "RECALL"
+        ? "FOUNDATIONAL"
+        : u.cognitiveLevel === "APPLICATION"
+          ? "APPLICATION"
+          : u.cognitiveLevel === "ANALYSIS"
+            ? "ANALYTICAL"
+            : "DIAGNOSTIC",
+    isHighPriority: u.worthiness >= 0.8,
   };
 }

@@ -36,10 +36,24 @@ export interface AssessmentContextData {
 }
 
 export interface SourceReference {
+  /** Atlas-native id of the parent material. Present when the reference
+   *  came from the material-grounding resolver; absent for legacy / AI
+   *  text-only references. */
+  materialId?: string;
   materialTitle: string;
+  /** Atlas-native chunk id. Enables deep-linking from a mission to the
+   *  exact section of the material that grounds it. */
+  chunkId?: string;
   sectionTitle?: string;
   pageNumber?: number;
   role?: "student" | "professor";
+  /** Human-readable explanation of why this anchor was picked, e.g.
+   *  "curriculum-linked to this topic" or "defines concept X". */
+  matchReason?: string;
+  /** 0–1 grounding confidence from the resolver. */
+  confidence?: number;
+  /** Short excerpt from the chunk for inline preview. */
+  snippet?: string;
 }
 
 export interface TopicExplanation {

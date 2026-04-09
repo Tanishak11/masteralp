@@ -99,6 +99,31 @@ export async function POST(
       result.questions
     );
 
+    // Refresh assessment↔material linkage now that we have accurate
+    // per-material question counts from persistence. `generateAssessment`
+    // creates initial links with count=0; here we overwrite them with the
+    // real numbers so the professor "used in" view is trustworthy.
+    try {
+      const { linkAssessmentToMaterials } = await import(
+        "@/lib/services/material-graph"
+      );
+      const materialIdsWithQuestions = Object.keys(
+        persistResult.materialQuestionCounts
+      );
+      if (materialIdsWithQuestions.length > 0) {
+        await linkAssessmentToMaterials(
+          assessment.id,
+          materialIdsWithQuestions,
+          {
+            role: "source",
+            questionCounts: persistResult.materialQuestionCounts,
+          }
+        );
+      }
+    } catch {
+      // best-effort; the initial links are already in place
+    }
+
     return NextResponse.json(
       {
         assessment: { id: assessment.id },
@@ -107,6 +132,8 @@ export async function POST(
           questionsCreated: persistResult.created,
           topicsCreated: persistResult.topicsCreated,
           conceptsCreated: persistResult.conceptsCreated,
+          questionsWithSource: persistResult.questionsWithSource,
+          materialQuestionCounts: persistResult.materialQuestionCounts,
           coverageLevel: result.coverageLevel,
           confidenceLevel: result.confidenceLevel,
           warnings: result.warnings,

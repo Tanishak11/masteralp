@@ -190,13 +190,62 @@ export function getProviderOption(id: AIProviderKey): AIProviderOption | undefin
 let activeProvider: AIProvider | null = null;
 let activeConfig: { provider: AIProviderKey; model: string } | null = null;
 
+/**
+ * Pick the best available provider when `AI_PROVIDER` is not explicitly set:
+ * prefer OpenAI → Anthropic → Gemini → fallback, based on which API keys
+ * are present in the environment. Previously this defaulted to the
+ * template-only FallbackProvider whenever AI_PROVIDER was unset, which
+ * silently destroyed generation quality on deployments that just had an
+ * API key set. This was the root cause of the "Based on X: Explain the
+ * key concepts covered in this section" bug — the fallback question
+ * builder was firing because the factory never picked up OpenAI.
+ */
+function autoDetectProviderKey(): AIProviderKey {
+  const openai = process.env.OPENAI_API_KEY;
+  if (openai && openai !== "sk-placeholder" && openai.length > 10) return "openai";
+  if (process.env.ANTHROPIC_API_KEY) return "anthropic";
+  if (process.env.GEMINI_API_KEY) return "gemini";
+  return "fallback";
+}
+
+/**
+ * Default model per provider when `AI_MODEL` is not explicitly set.
+ * We pick models that balance quality with cost for assessment generation:
+ *   - OpenAI: gpt-4o-mini (fast, cheap, good enough for grounded generation
+ *     with strong prompts). Callers that need higher quality can upgrade
+ *     via `AI_MODEL=gpt-4o` or via the professor's Settings page.
+ *   - Anthropic: claude-sonnet-4 (best default for reasoning)
+ *   - Gemini: gemini-2.0-flash (fast default)
+ */
+function autoDetectModel(providerKey: AIProviderKey): string | undefined {
+  if (process.env.AI_MODEL) return process.env.AI_MODEL;
+  switch (providerKey) {
+    case "openai":
+      return "gpt-4o-mini";
+    case "anthropic":
+      return "claude-sonnet-4-20250514";
+    case "gemini":
+      return "gemini-2.0-flash";
+    default:
+      return undefined;
+  }
+}
+
 export function getAIProvider(): AIProvider {
   if (activeProvider) return activeProvider;
 
-  const providerKey = (process.env.AI_PROVIDER as AIProviderKey) || "fallback";
-  const model = process.env.AI_MODEL;
+  const envProvider = process.env.AI_PROVIDER as AIProviderKey | undefined;
+  const providerKey: AIProviderKey = envProvider ?? autoDetectProviderKey();
+  const model = autoDetectModel(providerKey);
 
-  return createProvider(providerKey, model);
+  const provider = createProvider(providerKey, model);
+
+  // Cache + record the active config so the insight panel can display
+  // "analyzed with gpt-4o-mini" instead of "analyzed with atlas-analyzer".
+  activeProvider = provider;
+  activeConfig = { provider: providerKey, model: model ?? "default" };
+
+  return provider;
 }
 
 export function createProvider(

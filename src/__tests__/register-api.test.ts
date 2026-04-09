@@ -142,20 +142,35 @@ describe("POST /api/auth/register", () => {
     expect(res.status).toBe(429);
   });
 
-  it("rejects email from wrong domain", async () => {
+  it("accepts any email domain (open registration)", async () => {
+    // The university-domain allowlist was removed in favour of open
+    // registration. Any valid email should be accepted.
     const { db } = await import("@/lib/db");
     vi.mocked(db.user.findUnique).mockResolvedValue(null);
     vi.mocked(db.university.findFirst).mockResolvedValue({
       id: "uni-1", name: "Demo University", slug: "demo-university", domain: "demo.edu",
       createdAt: new Date(), updatedAt: new Date(), settings: null, ssoEnabled: false,
     });
+    vi.mocked(db.user.create).mockResolvedValue({
+      id: "user-other",
+      name: "Other Student",
+      email: "student@other.edu",
+      role: "STUDENT",
+      passwordHash: "hashed",
+      universityId: "uni-1",
+      avatarUrl: null,
+      onboardedAt: null,
+      preferences: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
 
     const res = await POST(makeRequest({
       ...validStudent, email: "student@other.edu",
     }));
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(201);
     const body = await res.json();
-    expect(body.error).toContain("@demo.edu");
+    expect(body.user.email).toBe("student@other.edu");
   });
 
   it("bootstraps a university when none exists", async () => {

@@ -9,7 +9,40 @@ import {
   clearStaleMarker,
 } from "@/lib/services/study-plan-freshness";
 
-export async function scoreAttempt(attemptId: string) {
+// ───────────────────────────────────────────────────────────────────────────
+//  scoring.ts
+//
+//  TWO-STAGE SCORING (the fix for the 2.6-minute submit hang)
+//
+//  Stage A — `gradeAttempt(attemptId)` — purely deterministic, fast.
+//    - Walks the responses, marks each one isCorrect / awardedPoints
+//    - Updates attempt totals and sets status = GRADED
+//    - Logs the ASSESSMENT_SUBMITTED event
+//    - Returns in < 1 second
+//
+//  Stage B — `enrichAttemptAfterGrading(attemptId)` — slow AI work,
+//    runs in the background after the response has been sent to the
+//    student. Includes:
+//      - generateDiagnosticProfile (mastery + signal classification)
+//      - generateRemediationPlan
+//      - markStudyPlansStaleForStudent
+//      - generateStudyPlan (multiple LLM calls; this was the 2-min path)
+//      - clearStaleMarker on success
+//    Failures here are logged but never block the student from seeing
+//    their grade.
+//
+//  Backwards-compat shim `scoreAttempt` is kept so any existing callers
+//  that still want the full pipeline can opt in by awaiting it; the
+//  submit route uses the fast path explicitly.
+// ───────────────────────────────────────────────────────────────────────────
+
+interface GradeResult {
+  totalAwarded: number;
+  maxPossible: number;
+  percentage: number;
+}
+
+export async function gradeAttempt(attemptId: string): Promise<GradeResult> {
   const attempt = await db.assessmentAttempt.findUnique({
     where: { id: attemptId },
     include: {
@@ -142,38 +175,84 @@ export async function scoreAttempt(attemptId: string) {
     },
   });
 
-  try {
-    await generateDiagnosticProfile(attemptId);
-    await generateRemediationPlan(attemptId);
-  } catch (err) {
-    logger.error("Failed to generate diagnostic/remediation", { error: err instanceof Error ? err.message : String(err) });
+  return { totalAwarded, maxPossible, percentage };
+}
+
+/**
+ * Background enrichment that runs AFTER the student has already received
+ * their grade. Generates diagnostic profile, remediation plan, and a fresh
+ * study plan. NEVER throws — all failures are logged.
+ *
+ * Safe to call as a fire-and-forget from the submit route.
+ */
+export async function enrichAttemptAfterGrading(attemptId: string): Promise<void> {
+  const attempt = await db.assessmentAttempt.findUnique({
+    where: { id: attemptId },
+    select: {
+      studentId: true,
+      assessment: { select: { course: { select: { id: true } } } },
+    },
+  });
+  if (!attempt) {
+    logger.warn("enrichAttemptAfterGrading: attempt not found", { attemptId });
+    return;
   }
 
-  // Mark study plan stale BEFORE attempting regeneration. If regeneration
-  // fails, the marker persists so the next view can retry / show a banner.
-  // On success, clear the marker for the regenerated plan.
-  const courseId = attempt.assessment.course?.id;
-  if (courseId) {
-    await markStudyPlansStaleForStudent(
-      attempt.studentId,
-      courseId,
-      "assessment_submitted",
+  try {
+    await generateDiagnosticProfile(attemptId);
+  } catch (err) {
+    logger.error("enrichAttempt: diagnostic profile failed", {
       attemptId,
-    ).catch((err) => {
-      logger.warn("Failed to mark study plan stale", {
-        error: err instanceof Error ? err.message : String(err),
-      });
+      error: err instanceof Error ? err.message : String(err),
     });
   }
 
   try {
-    if (courseId) {
-      const plan = await generateStudyPlan(attempt.studentId, courseId);
-      if (plan?.id) {
-        await clearStaleMarker(plan.id).catch(() => {});
-      }
+    await generateRemediationPlan(attemptId);
+  } catch (err) {
+    logger.error("enrichAttempt: remediation plan failed", {
+      attemptId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  const courseId = attempt.assessment.course?.id;
+  if (!courseId) return;
+
+  // Mark stale BEFORE attempting regeneration so a banner can render
+  // if the regen call dies mid-flight.
+  await markStudyPlansStaleForStudent(
+    attempt.studentId,
+    courseId,
+    "assessment_submitted",
+    attemptId
+  ).catch((err) => {
+    logger.warn("enrichAttempt: stale-mark failed", {
+      attemptId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  });
+
+  try {
+    const plan = await generateStudyPlan(attempt.studentId, courseId);
+    if (plan?.id) {
+      await clearStaleMarker(plan.id).catch(() => {});
     }
   } catch (err) {
-    logger.error("Failed to generate study plan", { error: err instanceof Error ? err.message : String(err) });
+    logger.error("enrichAttempt: study plan generation failed", {
+      attemptId,
+      error: err instanceof Error ? err.message : String(err),
+    });
   }
+}
+
+/**
+ * Backwards-compatible wrapper. Runs the full pipeline in series. Slow.
+ * The submit route uses `gradeAttempt` + fire-and-forget enrichment
+ * instead — this exists only for callers that explicitly need the full
+ * synchronous pipeline (e.g., admin-side reprocessing scripts).
+ */
+export async function scoreAttempt(attemptId: string): Promise<void> {
+  await gradeAttempt(attemptId);
+  await enrichAttemptAfterGrading(attemptId);
 }

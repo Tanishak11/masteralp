@@ -1,17 +1,10 @@
-import OpenAI from "openai";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
-import { buildSourceContext } from "@/lib/services/retrieval";
+import { getAIProvider, getActiveConfig } from "@/lib/ai/provider";
 import type { MaterialChunk } from "@/generated/prisma/client";
 
-function getClient(): OpenAI | null {
-  const key = process.env.OPENAI_API_KEY;
-  if (!key || key === "sk-placeholder") return null;
-  return new OpenAI({ apiKey: key });
-}
-
-const MODEL = "gpt-4o-mini";
-const ANALYSIS_VERSION = 2;
+const MODEL_LABEL_FALLBACK = "atlas-analyzer";
+const ANALYSIS_VERSION = 3;
 
 // ── Types ──
 
@@ -86,6 +79,24 @@ export async function analyzeMaterial(materialId: string): Promise<void> {
   try {
     const analysis = await runAnalysis(material.title, material.chunks);
 
+    // Resolve chunk-level provenance for every extracted topic and concept.
+    // The AI returns names only; we map those names back to the actual
+    // chunks they appear in so downstream retrieval can jump straight to
+    // the right section without re-scanning the text.
+    const topicAnchors = buildTopicChunkAnchors(
+      analysis.topics,
+      material.chunks
+    );
+    const conceptAnchors = buildConceptChunkAnchors(
+      analysis.concepts,
+      material.chunks
+    );
+
+    // Classify every chunk's "shape" so retrieval and generation can prefer
+    // definitions for concept checks, examples for application questions,
+    // exercises for drill practice, etc.
+    const chunkLabels = classifyChunkShapes(material.chunks);
+
     await db.$transaction(async (tx) => {
       await tx.materialInsight.deleteMany({ where: { materialId } });
       await tx.materialTopicEntry.deleteMany({ where: { materialId } });
@@ -116,13 +127,14 @@ export async function analyzeMaterial(materialId: string): Promise<void> {
           moduleDetected: analysis.moduleDetected,
           chapterDetected: analysis.chapterDetected,
           keyQuestions: analysis.keyQuestions as unknown as object,
-          modelUsed: MODEL,
+          modelUsed: resolveActiveModelLabel(),
           version: ANALYSIS_VERSION,
         },
       });
 
       let topicIdx = 0;
       for (const topic of analysis.topics) {
+        const anchors = topicAnchors.get(topic.name.toLowerCase()) ?? [];
         await tx.materialTopicEntry.create({
           data: {
             materialId,
@@ -131,13 +143,18 @@ export async function analyzeMaterial(materialId: string): Promise<void> {
             parentTopic: topic.parentTopic,
             importance: topic.importance,
             isInferred: topic.isInferred,
-            sourceChunks: topic.subtopics,
+            // FIX: previously this column was populated with subtopic *names*.
+            // We now store a structured list of `{ id, section }` anchors
+            // pointing at the actual chunks the topic is grounded in, so
+            // retrieval can jump straight to the right section.
+            sourceChunks: anchors as unknown as object,
             sortOrder: topicIdx++,
           },
         });
       }
 
       for (const concept of analysis.concepts) {
+        const anchors = conceptAnchors.get(concept.name.toLowerCase()) ?? [];
         await tx.materialConceptEntry.create({
           data: {
             materialId,
@@ -146,7 +163,19 @@ export async function analyzeMaterial(materialId: string): Promise<void> {
             category: concept.category,
             relatedTopics: concept.relatedTopics,
             isInferred: concept.isInferred,
+            sourceChunks: anchors as unknown as object,
           },
+        });
+      }
+
+      // Persist per-chunk shape labels so retrieval can prefer the right
+      // kind of chunk for the task at hand (definition / example / formula /
+      // exercise / general).
+      for (const [chunkId, label] of chunkLabels) {
+        if (!label) continue;
+        await tx.materialChunk.update({
+          where: { id: chunkId },
+          data: { semanticLabel: label },
         });
       }
 
@@ -196,27 +225,45 @@ export async function analyzeMaterial(materialId: string): Promise<void> {
 
 // ── AI Analysis ──
 
+function resolveActiveModelLabel(): string {
+  const cfg = getActiveConfig();
+  if (cfg) return `${cfg.provider}:${cfg.model}`;
+  const envProvider = process.env.AI_PROVIDER;
+  const envModel = process.env.AI_MODEL;
+  if (envProvider && envModel) return `${envProvider}:${envModel}`;
+  if (envProvider) return envProvider;
+  return MODEL_LABEL_FALLBACK;
+}
+
 async function runAnalysis(
   title: string,
-  chunks: Pick<MaterialChunk, "text" | "sectionTitle" | "chunkIndex" | "pageNumber" | "tokenCount">[]
+  chunks: Pick<MaterialChunk, "id" | "text" | "sectionTitle" | "chunkIndex" | "pageNumber" | "tokenCount">[]
 ): Promise<MaterialAnalysisResult> {
-  const client = getClient();
-  if (!client) {
-    logger.warn("No OpenAI client — using fallback", { component: "material-analysis" });
-    return buildFallbackAnalysis(title, chunks);
-  }
+  // Route through the unified AI provider so configured Gemini / Claude /
+  // OpenAI deployments all work. Previously this function ignored the
+  // provider abstraction and called OpenAI directly, which silently fell
+  // back to a useless template-only analysis on Gemini/Anthropic installs.
+  const ai = getAIProvider();
 
-  const retrievalChunks = chunks.map((c) => ({
-    id: "",
-    materialId: "",
-    materialTitle: title,
-    text: c.text,
-    chunkIndex: c.chunkIndex,
-    pageNumber: c.pageNumber,
-    sectionTitle: c.sectionTitle,
-    relevanceScore: 1,
-  }));
-  const sourceContext = buildSourceContext(retrievalChunks, 14000);
+  // Build the context ourselves here so we can embed section titles and
+  // page numbers without relying on retrieval's `{{CHUNK:id}}` markers
+  // (we want plain text for the analyzer to reason over cleanly).
+  const contextParts: string[] = [];
+  let ctxTokens = 0;
+  const MAX_CONTEXT_TOKENS = 14000;
+  for (const c of chunks) {
+    const header = c.sectionTitle
+      ? `\n[Section: ${c.sectionTitle}${c.pageNumber ? ` — page ${c.pageNumber}` : ""}]`
+      : c.pageNumber
+        ? `\n[Page ${c.pageNumber}]`
+        : "";
+    const entry = `${header}\n${c.text}\n`;
+    const entryTokens = Math.ceil(entry.length / 4);
+    if (ctxTokens + entryTokens > MAX_CONTEXT_TOKENS) break;
+    contextParts.push(entry);
+    ctxTokens += entryTokens;
+  }
+  const sourceContext = contextParts.join("\n");
 
   const systemPrompt = `You are Atlas, an expert academic material analyst. Analyze uploaded course materials and produce structured academic intelligence for an intelligent learning platform.
 
@@ -285,19 +332,22 @@ Return valid JSON matching this schema:
   const userPrompt = `Analyze this academic material titled "${title}" and produce structured intelligence.\n\nSOURCE MATERIAL:\n${sourceContext}`;
 
   try {
-    const response = await client.chat.completions.create({
-      model: MODEL,
+    const content = await ai.generateText({
       messages: [
         { role: "system", content: systemPrompt },
         { role: "user", content: userPrompt },
       ],
-      max_tokens: 6000,
+      maxTokens: 6000,
       temperature: 0.3,
-      response_format: { type: "json_object" },
+      json: true,
     });
 
-    const content = response.choices[0]?.message?.content;
-    if (!content) return buildFallbackAnalysis(title, chunks);
+    if (!content) {
+      logger.warn("Material analysis AI call returned empty — using fallback", {
+        component: "material-analysis",
+      });
+      return buildFallbackAnalysis(title, chunks);
+    }
 
     const parsed = JSON.parse(content) as MaterialAnalysisResult;
 
@@ -327,6 +377,200 @@ Return valid JSON matching this schema:
     return buildFallbackAnalysis(title, chunks);
   }
 }
+
+// ── Chunk-level provenance + shape classification ─────────────────────────
+
+type ChunkLike = Pick<
+  MaterialChunk,
+  "id" | "text" | "sectionTitle" | "chunkIndex" | "pageNumber"
+>;
+
+interface ChunkAnchorRecord {
+  id: string;
+  section: string | null;
+  page: number | null;
+  idx: number;
+}
+
+/**
+ * Given the AI's extracted topics and the actual chunks the file was split
+ * into, return a Map<topicNameLower, ChunkAnchorRecord[]> identifying the
+ * chunk IDs that ground each topic. This is the key piece that makes
+ * retrieval v2 and the material grounding service actually work — without
+ * it, every "sourceChunks" list is empty and retrieval has to fall back to
+ * raw text matching.
+ *
+ * Algorithm:
+ *   1. If the topic name appears verbatim in a chunk's text or section
+ *      heading, claim it.
+ *   2. If any token of the topic name (length > 3) appears in the chunk's
+ *      section heading, claim it as a weaker match.
+ *   3. Otherwise fall back to a keyword-count match across all tokens.
+ * We keep at most 6 anchors per topic, the first being the strongest.
+ */
+function buildTopicChunkAnchors(
+  topics: ExtractedTopic[],
+  chunks: ChunkLike[]
+): Map<string, ChunkAnchorRecord[]> {
+  const out = new Map<string, ChunkAnchorRecord[]>();
+  for (const topic of topics) {
+    const needle = topic.name.trim().toLowerCase();
+    if (!needle) continue;
+    const tokens = needle
+      .split(/\s+/)
+      .filter((t) => t.length > 3 && !STOPWORDS.has(t));
+
+    const scored: { chunk: ChunkLike; score: number }[] = [];
+    for (const c of chunks) {
+      const text = c.text.toLowerCase();
+      const section = (c.sectionTitle ?? "").toLowerCase();
+      let score = 0;
+      if (text.includes(needle)) score += 10;
+      if (section.includes(needle)) score += 15;
+      if (score === 0 && tokens.length > 0) {
+        let hits = 0;
+        for (const t of tokens) {
+          if (text.includes(t)) hits++;
+          if (section.includes(t)) hits += 2;
+        }
+        if (hits > 0) score = Math.min(hits, 8);
+      }
+      if (score > 0) scored.push({ chunk: c, score });
+    }
+
+    scored.sort((a, b) => b.score - a.score);
+    const anchors: ChunkAnchorRecord[] = scored.slice(0, 6).map((s) => ({
+      id: s.chunk.id,
+      section: s.chunk.sectionTitle,
+      page: s.chunk.pageNumber,
+      idx: s.chunk.chunkIndex,
+    }));
+    out.set(needle, anchors);
+  }
+  return out;
+}
+
+/** Same idea for concepts. Concepts tend to be shorter names so we also
+ *  accept a match if the definition text appears in the chunk. */
+function buildConceptChunkAnchors(
+  concepts: ExtractedConcept[],
+  chunks: ChunkLike[]
+): Map<string, ChunkAnchorRecord[]> {
+  const out = new Map<string, ChunkAnchorRecord[]>();
+  for (const concept of concepts) {
+    const needle = concept.name.trim().toLowerCase();
+    if (!needle) continue;
+    const defFragment =
+      (concept.definition ?? "").trim().toLowerCase().slice(0, 60) || null;
+
+    const scored: { chunk: ChunkLike; score: number }[] = [];
+    for (const c of chunks) {
+      const text = c.text.toLowerCase();
+      const section = (c.sectionTitle ?? "").toLowerCase();
+      let score = 0;
+      if (text.includes(needle)) score += 10;
+      if (section.includes(needle)) score += 12;
+      if (defFragment && text.includes(defFragment)) score += 4;
+      if (score > 0) scored.push({ chunk: c, score });
+    }
+
+    scored.sort((a, b) => b.score - a.score);
+    out.set(
+      needle,
+      scored.slice(0, 4).map((s) => ({
+        id: s.chunk.id,
+        section: s.chunk.sectionTitle,
+        page: s.chunk.pageNumber,
+        idx: s.chunk.chunkIndex,
+      }))
+    );
+  }
+  return out;
+}
+
+/**
+ * Classify each chunk by shape so retrieval can prefer "definition" chunks
+ * for concept checks, "example" chunks for applied practice, "formula"
+ * chunks for computation questions, and so on. Cheap and deterministic.
+ */
+function classifyChunkShapes(chunks: ChunkLike[]): Map<string, string | null> {
+  const out = new Map<string, string | null>();
+  for (const c of chunks) {
+    const text = c.text;
+    const lower = text.toLowerCase();
+    const labels: string[] = [];
+
+    // Formulas: lots of math symbols or equals signs per line
+    const mathDensity =
+      (lower.match(/[=+\-/*^∑∫√≈≤≥≠]/g) || []).length / Math.max(text.length, 1);
+    if (mathDensity > 0.01) labels.push("formula");
+
+    // Definitions: "X is a...", "X refers to...", "defined as"
+    if (
+      /\b(is|are)\s+(a|an|the)\s+[a-z]/i.test(text) ||
+      /\bdefined as\b/i.test(text) ||
+      /\brefers to\b/i.test(text) ||
+      /:\s*[A-Z]/.test(text.slice(0, 200))
+    ) {
+      labels.push("definition");
+    }
+
+    // Examples / worked problems
+    if (
+      /\b(for example|e\.g\.|such as|consider|suppose|imagine|worked example)\b/i.test(
+        text
+      ) ||
+      /\bstep\s*\d/i.test(text)
+    ) {
+      labels.push("example");
+    }
+
+    // Exercises / practice sets
+    if (
+      /\bexercise\b/i.test(text) ||
+      /\bpractice\b/i.test(text) ||
+      /\bproblem\s*\d/i.test(text) ||
+      /^\s*\d+\.\s+/m.test(text)
+    ) {
+      labels.push("exercise");
+    }
+
+    // Narrative / prose (default fallback)
+    if (labels.length === 0) labels.push("general");
+
+    out.set(c.id, labels.slice(0, 3).join(","));
+  }
+  return out;
+}
+
+const STOPWORDS = new Set([
+  "the",
+  "and",
+  "for",
+  "with",
+  "into",
+  "from",
+  "this",
+  "that",
+  "these",
+  "those",
+  "which",
+  "what",
+  "when",
+  "where",
+  "about",
+  "over",
+  "some",
+  "many",
+  "most",
+  "such",
+  "their",
+  "there",
+  "between",
+  "under",
+  "above",
+  "into",
+]);
 
 // ── Course Taxonomy Linking ──
 

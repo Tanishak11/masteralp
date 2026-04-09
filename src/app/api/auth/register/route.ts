@@ -56,15 +56,9 @@ export async function POST(req: Request) {
       });
     }
 
-    if (university.domain) {
-      const emailDomain = email.split("@")[1]?.toLowerCase();
-      if (emailDomain !== university.domain.toLowerCase()) {
-        return NextResponse.json(
-          { error: `Only emails from @${university.domain} are allowed` },
-          { status: 403 }
-        );
-      }
-    }
+    // Open registration: no email-domain restriction. Any valid email can
+    // sign up. To re-enable a domain allowlist, gate on `university.domain`
+    // here (or read from an env var like ALLOWED_EMAIL_DOMAINS).
 
     const passwordHash = await hash(password, 12);
 

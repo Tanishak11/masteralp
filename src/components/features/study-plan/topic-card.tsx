@@ -33,10 +33,15 @@ interface MissionItem {
 }
 
 interface SourceRef {
+  materialId?: string;
   materialTitle: string;
+  chunkId?: string;
   sectionTitle?: string;
   pageNumber?: number;
   role?: string;
+  matchReason?: string;
+  confidence?: number;
+  snippet?: string;
 }
 
 interface PracticeQ {
@@ -325,21 +330,47 @@ export function TopicCard({
               </p>
             )}
 
-            {/* Source attribution */}
+            {/* Source attribution — anchors are now clickable and deep-link
+                to the exact chunk in the student's materials page. */}
             {sources.length > 0 && (
-              <div className="mt-2.5 flex flex-wrap gap-1.5">
-                {sources.slice(0, 3).map((src, i) => (
-                  <SourceBadge
-                    key={i}
-                    type={(src.role as "student" | "professor") ?? "student"}
-                    title={src.materialTitle}
-                    detail={src.sectionTitle ?? (src.pageNumber ? `p.${src.pageNumber}` : undefined)}
-                  />
-                ))}
-                {sources.length > 3 && (
-                  <span className="text-xs text-muted-foreground self-center">
-                    +{sources.length - 3} more
-                  </span>
+              <div className="mt-2.5 space-y-1.5">
+                <div className="flex flex-wrap gap-1.5">
+                  {sources.slice(0, 3).map((src, i) => (
+                    <SourceBadge
+                      key={i}
+                      type={(src.role as "student" | "professor") ?? "student"}
+                      title={src.materialTitle}
+                      detail={
+                        src.sectionTitle ??
+                        (src.pageNumber ? `p.${src.pageNumber}` : undefined)
+                      }
+                      materialId={src.materialId}
+                      chunkId={src.chunkId}
+                      matchReason={src.matchReason}
+                    />
+                  ))}
+                  {sources.length > 3 && (
+                    <span className="text-xs text-muted-foreground self-center">
+                      +{sources.length - 3} more
+                    </span>
+                  )}
+                </div>
+                {/* When the primary anchor has a "why this" reason, surface
+                    it so the student knows why Atlas picked this section
+                    specifically. This is the biggest trust lever on the
+                    student side. */}
+                {sources[0]?.matchReason && sources[0]?.materialId && (
+                  <p className="text-[11px] text-muted-foreground italic leading-relaxed">
+                    <span className="font-medium not-italic text-foreground/80">
+                      Why this:
+                    </span>{" "}
+                    {sources[0].matchReason}
+                    {sources[0].snippet && (
+                      <span className="block mt-0.5 opacity-80 not-italic">
+                        &ldquo;{sources[0].snippet}&rdquo;
+                      </span>
+                    )}
+                  </p>
                 )}
               </div>
             )}

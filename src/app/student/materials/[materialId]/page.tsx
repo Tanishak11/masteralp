@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useState, useEffect } from "react";
+import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -123,8 +123,15 @@ interface MaterialDetail {
 export default function MaterialDetailPage() {
   const params = useParams();
   const router = useRouter();
+  const searchParams = useSearchParams();
   const queryClient = useQueryClient();
   const [userSelectedTab, setUserSelectedTab] = useState<string | null>(null);
+
+  // Deep-link target: the study plan's SourceBadge links to this page with
+  // `?chunk=<chunkId>`. When that's set, force-open the "Chunks" tab and
+  // scroll the target chunk into view with a highlight so the student
+  // doesn't have to hunt for it.
+  const targetChunkId = searchParams.get("chunk");
 
   const { data: material = null, isLoading: loading } = useQuery({
     queryKey: ["student-material", params.materialId],
@@ -180,6 +187,25 @@ export default function MaterialDetailPage() {
     }
   };
 
+  // Scroll + highlight the target chunk when the material is ready.
+  // Must be declared BEFORE the early returns so the hook order is stable.
+  const materialIsReady = material?.processingStatus === "READY";
+  useEffect(() => {
+    if (!targetChunkId || !material || !materialIsReady) return;
+    const id = `chunk-${targetChunkId}`;
+    const t = setTimeout(() => {
+      const el = document.getElementById(id);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+        el.classList.add("ring-2", "ring-primary/60", "ring-offset-2", "ring-offset-background");
+        setTimeout(() => {
+          el.classList.remove("ring-2", "ring-primary/60", "ring-offset-2", "ring-offset-background");
+        }, 2500);
+      }
+    }, 250);
+    return () => clearTimeout(t);
+  }, [targetChunkId, material, materialIsReady]);
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-20">
@@ -197,7 +223,7 @@ export default function MaterialDetailPage() {
   const isAnalyzed = material.analysisStatus === "COMPLETED" && material.insight !== null;
   const job = material.processingJobs[0];
   const insight = material.insight;
-  const defaultTab = isAnalyzed ? "intelligence" : "content";
+  const defaultTab = targetChunkId ? "chunks" : isAnalyzed ? "intelligence" : "content";
   const activeTab = userSelectedTab ?? defaultTab;
 
   return (
@@ -402,9 +428,13 @@ export default function MaterialDetailPage() {
           <TabsContent value="chunks">
             <div className="space-y-3">
               {material.chunks.map((chunk) => (
-                <Card key={chunk.id}>
+                <Card
+                  key={chunk.id}
+                  id={`chunk-${chunk.id}`}
+                  className={chunk.id === targetChunkId ? "transition-all" : undefined}
+                >
                   <CardContent className="pt-4 pb-4">
-                    <div className="flex items-center gap-2 mb-2">
+                    <div className="flex items-center gap-2 mb-2 flex-wrap">
                       <Badge variant="outline" className="text-[10px]">
                         Chunk {chunk.chunkIndex + 1}
                       </Badge>
@@ -418,11 +448,27 @@ export default function MaterialDetailPage() {
                           Page {chunk.pageNumber}
                         </span>
                       )}
+                      {chunk.id === targetChunkId && (
+                        <Badge className="text-[10px] bg-primary/10 text-primary">
+                          Your study plan pointer
+                        </Badge>
+                      )}
                       <span className="text-[10px] text-muted-foreground ml-auto">
                         ~{chunk.tokenCount} tokens
                       </span>
                     </div>
-                    <p className="text-sm leading-relaxed line-clamp-4">{chunk.text}</p>
+                    {/* When this is the targeted chunk, show the full text
+                        instead of clamping — the student came here to read
+                        this section. */}
+                    <p
+                      className={
+                        chunk.id === targetChunkId
+                          ? "text-sm leading-relaxed whitespace-pre-wrap"
+                          : "text-sm leading-relaxed line-clamp-4"
+                      }
+                    >
+                      {chunk.text}
+                    </p>
                   </CardContent>
                 </Card>
               ))}

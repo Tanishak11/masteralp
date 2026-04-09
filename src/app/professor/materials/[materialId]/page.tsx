@@ -84,6 +84,25 @@ interface MaterialInsight {
   modelUsed: string;
   version: number;
   generatedAt: string;
+  // Optional fields extracted by the v3 analyzer. May be missing on
+  // materials analyzed before the upgrade.
+  recommendedUses?: string[];
+  learningObjectives?: string[];
+  prerequisiteTopics?: string[];
+  assessmentRelevance?: {
+    examLikelihood?: string;
+    questionTypes?: string[];
+    testableDepth?: string;
+  };
+  estimatedStudyMins?: number;
+  keyQuestions?: string[];
+}
+
+interface ChunkAnchor {
+  id: string;
+  section: string | null;
+  page: number | null;
+  idx: number;
 }
 
 interface TopicEntry {
@@ -93,7 +112,10 @@ interface TopicEntry {
   parentTopic: string | null;
   importance: string;
   isInferred: boolean;
-  sourceChunks: string[];
+  // Either the new structured anchor array OR the legacy string[]. The
+  // UI handles both for backwards compatibility with materials analyzed
+  // before the v3 upgrade.
+  sourceChunks: ChunkAnchor[] | string[] | null;
   sortOrder: number;
   courseTopicId: string | null;
   linkSource: "EXACT" | "FUZZY" | "AI_INFERRED" | "MANUAL" | "UNLINKED";
@@ -107,6 +129,7 @@ interface ConceptEntry {
   category: string | null;
   relatedTopics: string[];
   isInferred: boolean;
+  sourceChunks: ChunkAnchor[] | null;
   courseConceptId: string | null;
   linkSource: "EXACT" | "FUZZY" | "AI_INFERRED" | "MANUAL" | "UNLINKED";
   linkConfidence: number | null;
@@ -679,38 +702,55 @@ function InsightPanel({
         </Card>
       )}
 
+      {/* Best-use panel — lets the professor see at a glance what Atlas
+          thinks this material is best suited for (pre-exam review, deep
+          dive, remediation, etc.) and why. */}
+      <BestUsePanel insight={insight} />
+
       {/* Topics */}
       {topics.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
               <Tag className="h-4 w-4 text-info" />
-              Detected Topics ({topics.length})
+              What this teaches ({topics.length} topics)
             </CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Each topic shows how many chunks ground it — higher counts
+              mean the topic is thoroughly covered by this material.
+            </p>
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
-              {topics.map((topic, i) => (
-                <div key={i} className="flex items-start gap-3 p-3 rounded-lg bg-muted/50">
-                  <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-medium">{topic.name}</span>
-                      <ImportanceBadge importance={topic.importance} />
-                      {topic.isInferred && (
-                        <Badge variant="outline" className="text-[10px] text-violet-600 border-violet-200 dark:text-violet-400 dark:border-violet-800">
-                          Inferred
-                        </Badge>
-                      )}
-                      {topic.parentTopic && (
-                        <span className="text-[10px] text-muted-foreground">under: {topic.parentTopic}</span>
+              {topics.map((topic, i) => {
+                const anchorCount = countAnchorChunks(topic.sourceChunks);
+                return (
+                  <div key={i} className="flex items-start gap-3 p-3 rounded-lg bg-muted/50">
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-medium">{topic.name}</span>
+                        <ImportanceBadge importance={topic.importance} />
+                        {topic.isInferred && (
+                          <Badge variant="outline" className="text-[10px] text-violet-600 border-violet-200 dark:text-violet-400 dark:border-violet-800">
+                            Inferred
+                          </Badge>
+                        )}
+                        {anchorCount > 0 && (
+                          <Badge variant="outline" className="text-[10px]">
+                            {anchorCount} chunk{anchorCount === 1 ? "" : "s"}
+                          </Badge>
+                        )}
+                        {topic.parentTopic && (
+                          <span className="text-[10px] text-muted-foreground">under: {topic.parentTopic}</span>
+                        )}
+                      </div>
+                      {topic.description && (
+                        <p className="text-xs text-muted-foreground mt-1">{topic.description}</p>
                       )}
                     </div>
-                    {topic.description && (
-                      <p className="text-xs text-muted-foreground mt-1">{topic.description}</p>
-                    )}
                   </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           </CardContent>
         </Card>
@@ -875,4 +915,194 @@ function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+// Count how many chunk anchors a topic/concept entry has. Accepts both
+// the new structured array `{id, section, page, idx}[]` and the legacy
+// string[] shape so materials analyzed before the v3 upgrade still work.
+function countAnchorChunks(
+  sourceChunks: ChunkAnchor[] | string[] | null | undefined
+): number {
+  if (!Array.isArray(sourceChunks)) return 0;
+  return sourceChunks.length;
+}
+
+const BEST_USE_LABELS: Record<
+  string,
+  { label: string; description: string; accent: string }
+> = {
+  PRE_EXAM_REVIEW: {
+    label: "Pre-exam review",
+    description: "Good for last-mile review before a test — dense and testable",
+    accent: "bg-destructive/10 text-destructive",
+  },
+  REMEDIATION: {
+    label: "Remediation",
+    description: "Best for filling gaps after a weak assessment result",
+    accent: "bg-warning/10 text-warning",
+  },
+  LECTURE_COMPANION: {
+    label: "Lecture companion",
+    description: "Pairs with lecture content — good daily reference",
+    accent: "bg-info/10 text-info",
+  },
+  DEEP_DIVE: {
+    label: "Deep dive",
+    description: "Rigorous, longer-form — use when building expertise",
+    accent: "bg-violet-50 text-violet-700 dark:bg-violet-950/30 dark:text-violet-400",
+  },
+  QUICK_REFERENCE: {
+    label: "Quick reference",
+    description: "Short, scannable — good lookup, light on teaching",
+    accent: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400",
+  },
+  PRACTICE: {
+    label: "Practice drill",
+    description: "Has exercises or problem sets — use for hands-on work",
+    accent: "bg-success/10 text-success",
+  },
+  FOUNDATIONAL: {
+    label: "Foundational",
+    description: "Core concepts required for the rest of the course",
+    accent: "bg-primary/10 text-primary",
+  },
+  SUPPLEMENTARY: {
+    label: "Supplementary",
+    description: "Extra context — not essential but useful",
+    accent: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400",
+  },
+};
+
+function BestUsePanel({ insight }: { insight: MaterialInsight }) {
+  const uses = Array.isArray(insight.recommendedUses)
+    ? insight.recommendedUses
+    : [];
+  const objectives = Array.isArray(insight.learningObjectives)
+    ? insight.learningObjectives
+    : [];
+  const prerequisites = Array.isArray(insight.prerequisiteTopics)
+    ? insight.prerequisiteTopics
+    : [];
+  const examLikelihood =
+    insight.assessmentRelevance?.examLikelihood ?? "MEDIUM";
+  const testableDepth = insight.assessmentRelevance?.testableDepth ?? "";
+
+  if (
+    uses.length === 0 &&
+    objectives.length === 0 &&
+    prerequisites.length === 0 &&
+    !testableDepth
+  ) {
+    return null;
+  }
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Sparkles className="h-4 w-4 text-primary" />
+          How Atlas recommends using this material
+        </CardTitle>
+        <p className="text-xs text-muted-foreground">
+          Based on the extracted content, depth, and structure
+        </p>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {uses.length > 0 && (
+          <div>
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
+              Best for
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              {uses.map((u, i) => {
+                const cfg = BEST_USE_LABELS[u];
+                if (!cfg) {
+                  return (
+                    <div
+                      key={i}
+                      className="rounded-lg border bg-muted/30 px-3 py-2"
+                    >
+                      <p className="text-sm font-medium">{u}</p>
+                    </div>
+                  );
+                }
+                return (
+                  <div
+                    key={i}
+                    className="rounded-lg border bg-muted/30 px-3 py-2"
+                  >
+                    <div className="flex items-center gap-2 mb-1">
+                      <Badge className={`text-[10px] ${cfg.accent}`}>
+                        {cfg.label}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-muted-foreground leading-relaxed">
+                      {cfg.description}
+                    </p>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {objectives.length > 0 && (
+          <div>
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
+              Learning objectives
+            </p>
+            <ul className="space-y-1">
+              {objectives.slice(0, 6).map((o, i) => (
+                <li key={i} className="text-sm text-muted-foreground flex gap-2">
+                  <span className="text-primary">→</span>
+                  <span className="leading-relaxed">{o}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+
+        {testableDepth && (
+          <div>
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
+              Assessment fit
+            </p>
+            <div className="rounded-lg border bg-muted/30 px-3 py-2">
+              <div className="flex items-center gap-2 mb-1">
+                <Badge
+                  className={`text-[10px] ${
+                    examLikelihood === "HIGH"
+                      ? "bg-destructive/10 text-destructive"
+                      : examLikelihood === "LOW"
+                        ? "bg-success/10 text-success"
+                        : "bg-warning/10 text-warning"
+                  }`}
+                >
+                  {examLikelihood} exam likelihood
+                </Badge>
+              </div>
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                {testableDepth}
+              </p>
+            </div>
+          </div>
+        )}
+
+        {prerequisites.length > 0 && (
+          <div>
+            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-2">
+              Prerequisites
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {prerequisites.map((p, i) => (
+                <Badge key={i} variant="outline" className="text-[10px]">
+                  {p}
+                </Badge>
+              ))}
+            </div>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
 }

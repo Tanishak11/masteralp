@@ -1,6 +1,10 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { scoreAttempt } from "@/lib/services/scoring";
+import { logger } from "@/lib/logger";
+import {
+  gradeAttempt,
+  enrichAttemptAfterGrading,
+} from "@/lib/services/scoring";
 
 import { requireAuth, isErrorResponse } from "@/lib/api-utils";
 export async function POST(
@@ -49,7 +53,7 @@ export async function POST(
     });
   }
 
-  const updatedAttempt = await db.assessmentAttempt.update({
+  await db.assessmentAttempt.update({
     where: { id: attemptId },
     data: {
       status: "SUBMITTED",
@@ -60,7 +64,40 @@ export async function POST(
     },
   });
 
-  await scoreAttempt(attemptId);
+  // Synchronous: deterministic grading. Fast (~1s).
+  // This sets totalScore / maxPossible / percentage / status=GRADED.
+  const grade = await gradeAttempt(attemptId);
 
-  return NextResponse.json({ attempt: updatedAttempt });
+  // Fire-and-forget: AI-heavy enrichment (diagnostic, remediation, study
+  // plan regeneration). Previously this was awaited, which is what made
+  // the submit endpoint take 2.6 minutes. The student now gets an instant
+  // response with their grade; the enrichment finishes in the background
+  // and shows up the next time the study plan / diagnostic page is opened.
+  enrichAttemptAfterGrading(attemptId).catch((err) => {
+    logger.error("Background enrichment after submit failed", {
+      attemptId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  });
+
+  // Re-fetch the attempt with its now-graded fields so the client can
+  // immediately render the score.
+  const gradedAttempt = await db.assessmentAttempt.findUnique({
+    where: { id: attemptId },
+    select: {
+      id: true,
+      status: true,
+      totalScore: true,
+      maxPossible: true,
+      percentage: true,
+      submittedAt: true,
+      duration: true,
+    },
+  });
+
+  return NextResponse.json({
+    attempt: gradedAttempt,
+    grade,
+    enrichmentStatus: "PENDING",
+  });
 }

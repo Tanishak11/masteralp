@@ -5,6 +5,10 @@ import { logEvent } from "@/lib/services/events";
 import { recordActivity } from "@/lib/services/streaks";
 import { retrieveChunks, buildSourceContext } from "@/lib/services/retrieval";
 import { getInsightsForMaterials } from "@/lib/services/material-analysis";
+import {
+  resolveAnchorsForTopics,
+  type MaterialAnchor,
+} from "@/lib/services/material-grounding";
 import type {
   ProgressState,
   ReadinessLevel,
@@ -374,10 +378,43 @@ export async function generateStudyPlan(studentId: string, courseId: string) {
   let materialCtx: MaterialContextData | null = null;
   const sourceRefs: SourceReference[] = [];
 
+  // ── Per-topic anchors: resolved BEFORE retrieval so we can feed the LLM
+  //    a grounding brief AND persist chunk-level anchors onto each mission.
+  //    This replaces the old "concatenate weak topics into one query" hack.
+  const topicAnchorMap = new Map<string, MaterialAnchor[]>();
+  if (allMaterialIds.length > 0 && weakTopicNames.length > 0) {
+    try {
+      const resolutions = await resolveAnchorsForTopics(weakTopicNames, {
+        courseId,
+        userId: studentId,
+        allowedUserIds: [studentId, ...professorIds],
+        materialIds: allMaterialIds,
+        perTopicLimit: 3,
+      });
+      for (const res of resolutions) {
+        topicAnchorMap.set(res.topic.toLowerCase(), res.anchors);
+      }
+    } catch (err) {
+      logger.warn("Failed to resolve per-topic anchors for study plan", {
+        studentId,
+        courseId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
   if (allMaterialIds.length > 0) {
     const chunks = await retrieveChunks({
       materialIds: allMaterialIds,
+      // Keep the text query for the raw BM25 fallback path, but the big
+      // retrieval signal now comes from topicHints + conceptHints which
+      // the v2 ranker uses to bias scoring toward material sections that
+      // actually cover the student's weak areas.
       query: weakTopicNames.join(" "),
+      topicHints: weakTopicNames,
+      conceptHints: entries
+        .filter((e) => e.conceptId && e.score < 80)
+        .map((e) => e.name),
       topK: 40,
       userId: studentId,
       allowedUserIds: [studentId, ...professorIds],
@@ -610,16 +647,35 @@ export async function generateStudyPlan(studentId: string, courseId: string) {
 
     const practiceQs = aiTopic?.practiceQuestions ?? buildFallbackPractice(entry);
 
-    const topicSourceRefs = aiTopic?.sourceReferences
-      ? aiTopic.sourceReferences.map((ref) => ({ materialTitle: ref }))
-      : sourceRefs
-          .filter(
-            (r) =>
-              r.sectionTitle
-                ?.toLowerCase()
-                .includes(entry.name.toLowerCase()) || false
-          )
-          .slice(0, 3);
+    // Resolved chunk-level anchors take priority: they carry materialId,
+    // chunkId, sectionTitle, pageNumber, matchReason AND confidence, so
+    // the student UI can deep-link to the right section with a real
+    // "why this for you right now" explanation. Fall back to the AI's
+    // sourceReferences strings, and finally to section-name guessing.
+    const resolved = topicAnchorMap.get(entry.name.toLowerCase()) ?? [];
+    const topicSourceRefs: SourceReference[] =
+      resolved.length > 0
+        ? resolved.map((a) => ({
+            materialId: a.materialId,
+            materialTitle: a.materialTitle,
+            chunkId: a.chunkId,
+            sectionTitle: a.sectionTitle ?? undefined,
+            pageNumber: a.pageNumber ?? undefined,
+            role: a.role,
+            matchReason: a.matchReason,
+            confidence: a.confidence,
+            snippet: a.snippet,
+          }))
+        : aiTopic?.sourceReferences
+          ? aiTopic.sourceReferences.map((ref) => ({ materialTitle: ref }))
+          : sourceRefs
+              .filter(
+                (r) =>
+                  r.sectionTitle
+                    ?.toLowerCase()
+                    .includes(entry.name.toLowerCase()) || false
+              )
+              .slice(0, 3);
 
     const prefix =
       type === "MISCONCEPTION_CORRECTION"
@@ -627,6 +683,10 @@ export async function generateStudyPlan(studentId: string, courseId: string) {
         : type === "PRACTICE_DRILL"
           ? "Practice"
           : "Learn";
+
+    const hasGroundedAnchor = topicSourceRefs.some(
+      (r) => r.materialId && r.chunkId
+    );
 
     missions.push({
       conceptId: entry.conceptId,
@@ -644,7 +704,7 @@ export async function generateStudyPlan(studentId: string, courseId: string) {
       practiceQuestions: practiceQs,
       readinessStatus: missionReadiness(entry.score, false),
       masteryScore: entry.score,
-      items: buildMissionItems(type, entry.name),
+      items: buildMissionItems(type, entry.name, hasGroundedAnchor),
       sortOrder: sortIdx++,
     });
   }
@@ -766,6 +826,13 @@ export async function generateStudyPlan(studentId: string, courseId: string) {
   await db.studyMission.deleteMany({ where: { planId: plan.id } });
 
   for (const m of missions) {
+    // Pick the first grounded anchor as the "primary" material for the
+    // mission. REVIEW_MATERIAL items inherit that materialId so clicking
+    // them in the UI deep-links to the right file and chunk.
+    const primaryAnchor = (m.sourceAttribution ?? [])
+      .find((s) => s.materialId && s.chunkId);
+    const primaryMaterialId = primaryAnchor?.materialId ?? null;
+
     await db.studyMission.create({
       data: {
         planId: plan.id,
@@ -790,17 +857,37 @@ export async function generateStudyPlan(studentId: string, courseId: string) {
         targetDate: m.targetDate,
         sortOrder: m.sortOrder,
         items: {
-          create: m.items.map((item, idx) => ({
-            type: item.type as
-              | "READ_EXPLANATION"
-              | "ANSWER_QUESTION"
-              | "REVIEW_MATERIAL"
-              | "CONFIDENCE_CHECK"
-              | "REFLECTION"
-              | "CUSTOM",
-            title: item.title,
-            sortOrder: idx,
-          })),
+          create: m.items.map((item, idx) => {
+            const isReviewItem = item.type === "REVIEW_MATERIAL";
+            return {
+              type: item.type as
+                | "READ_EXPLANATION"
+                | "ANSWER_QUESTION"
+                | "REVIEW_MATERIAL"
+                | "CONFIDENCE_CHECK"
+                | "REFLECTION"
+                | "CUSTOM",
+              title: item.title,
+              sortOrder: idx,
+              // NEW: wire the material link onto review items so clicking
+              // them in the student UI opens the exact section.
+              materialId:
+                isReviewItem && primaryMaterialId ? primaryMaterialId : null,
+              // Also stash the chunk id + section info into the `content`
+              // JSON column so the UI can show "Read page 42, Section 3.2"
+              // without re-fetching.
+              content:
+                isReviewItem && primaryAnchor
+                  ? ({
+                      chunkId: primaryAnchor.chunkId,
+                      sectionTitle: primaryAnchor.sectionTitle,
+                      pageNumber: primaryAnchor.pageNumber,
+                      matchReason: primaryAnchor.matchReason,
+                      snippet: primaryAnchor.snippet,
+                    } as unknown as object)
+                  : undefined,
+            };
+          }),
         },
       },
     });
@@ -890,14 +977,26 @@ function estimateStudyTime(entry: MasteryEntry): number {
 
 function buildMissionItems(
   type: string,
-  name: string
+  name: string,
+  hasAnchor: boolean
 ): { type: string; title: string }[] {
   if (type === "MISCONCEPTION_CORRECTION") {
-    return [
+    const items: { type: string; title: string }[] = [];
+    // When the mission has a grounded anchor, lead with reading the
+    // material section so the student confronts the correct concept
+    // directly instead of just re-reading the AI explanation.
+    if (hasAnchor) {
+      items.push({
+        type: "REVIEW_MATERIAL",
+        title: `Read the section on ${name} from your materials`,
+      });
+    }
+    items.push(
       { type: "READ_EXPLANATION", title: "Read corrective explanation" },
       { type: "ANSWER_QUESTION", title: "Answer targeted practice questions" },
-      { type: "CONFIDENCE_CHECK", title: "Rate your updated confidence" },
-    ];
+      { type: "CONFIDENCE_CHECK", title: "Rate your updated confidence" }
+    );
+    return items;
   }
   if (type === "PRACTICE_DRILL") {
     return [
