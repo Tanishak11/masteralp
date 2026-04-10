@@ -28,6 +28,7 @@ import {
   CheckCircle2,
   Sparkles,
   Loader2,
+  TrendingUp,
 } from "lucide-react";
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -297,6 +298,23 @@ export default function StudyPlanPage() {
         completedMissions={planDerivation.completedCount}
         totalMissions={planDerivation.totalMissions}
       />
+
+      {/* "From your latest assessment" banner — surfaces the attempt that
+          drove the current plan. Stamped onto the plan by
+          materializeAttemptIntoStudyPlan during enrichAttemptSync, so the
+          banner appears the very first time the student lands here after
+          submitting. The banner pulses softly when the user arrived from
+          a `?fromAttempt=` deep link (e.g. the per-attempt remediation
+          page now redirects here) so they immediately know their plan
+          was just refreshed. */}
+      {selectedPlan?.lastAttempt && (
+        <LastAttemptBanner
+          attempt={selectedPlan.lastAttempt}
+          highlight={
+            searchParams.get("fromAttempt") === selectedPlan.lastAttempt.attemptId
+          }
+        />
+      )}
 
       {/* Freshness banner — only when plan is regenerating */}
       {freshness?.isStale && (
@@ -673,6 +691,113 @@ function Accordion({
           {children}
         </CardContent>
       )}
+    </Card>
+  );
+}
+
+// ── "From your latest assessment" banner ──────────────────────────────────
+//
+// Surfaces the attempt that drove the current plan, with a deep-link
+// back to the assessment results. This is the bridge that makes the
+// dedicated study plan tab feel CONTINUOUS with the assessment flow —
+// the student can clearly see "this plan was built from this exact
+// attempt → 67% on Midterm 1" and click straight back to the results.
+//
+// When `highlight=true` (the user just arrived from a `?fromAttempt=`
+// deep link, e.g. the redirected per-attempt remediation page), the
+// banner gets a soft pulsing border so it's the first thing they see.
+
+import type { LastAttemptContext } from "@/lib/services/study-plan-intelligence";
+
+function LastAttemptBanner({
+  attempt,
+  highlight,
+}: {
+  attempt: LastAttemptContext;
+  highlight: boolean;
+}) {
+  const score = Math.round(attempt.percentage);
+  const tone =
+    score >= 80
+      ? { label: "Strong", color: "text-success", bg: "bg-success/10", border: "border-success/40" }
+      : score >= 60
+        ? { label: "Solid", color: "text-info", bg: "bg-info/10", border: "border-info/40" }
+        : score >= 40
+          ? { label: "Improving", color: "text-warning", bg: "bg-warning/10", border: "border-warning/40" }
+          : { label: "Needs work", color: "text-destructive", bg: "bg-destructive/10", border: "border-destructive/40" };
+
+  const submittedDate = attempt.submittedAt
+    ? new Date(attempt.submittedAt).toLocaleDateString(undefined, {
+        month: "short",
+        day: "numeric",
+      })
+    : null;
+
+  return (
+    <Card
+      className={cn(
+        "overflow-hidden transition-all",
+        highlight ? "ring-2 ring-primary/30 shadow-md" : ""
+      )}
+    >
+      <CardContent className="py-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="flex items-center gap-3 flex-1 min-w-0">
+            <div
+              className={cn(
+                "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl",
+                tone.bg,
+                tone.color
+              )}
+            >
+              <TrendingUp className="h-5 w-5" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Plan refreshed by your latest attempt
+              </p>
+              <p className="mt-0.5 text-sm font-semibold leading-snug truncate">
+                {attempt.assessmentTitle}
+              </p>
+              {attempt.weakTopicNames.length > 0 && (
+                <p className="mt-0.5 text-xs text-muted-foreground line-clamp-1">
+                  Focusing on:{" "}
+                  <span className="font-medium text-foreground">
+                    {attempt.weakTopicNames.slice(0, 3).join(", ")}
+                    {attempt.weakTopicNames.length > 3
+                      ? ` +${attempt.weakTopicNames.length - 3} more`
+                      : ""}
+                  </span>
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="flex items-center gap-3 sm:flex-col sm:items-end">
+            <div className="text-right">
+              <p
+                className={cn(
+                  "text-2xl font-bold tabular-nums leading-none",
+                  tone.color
+                )}
+              >
+                {score}%
+              </p>
+              <p className="text-[11px] text-muted-foreground mt-0.5">
+                {tone.label}
+                {submittedDate ? ` · ${submittedDate}` : ""}
+              </p>
+            </div>
+            <Button variant="outline" size="sm" asChild>
+              <Link
+                href={`/student/assessments/${attempt.assessmentId}/results/${attempt.attemptId}`}
+              >
+                View results
+                <ArrowRight className="ml-1 h-3 w-3" />
+              </Link>
+            </Button>
+          </div>
+        </div>
+      </CardContent>
     </Card>
   );
 }

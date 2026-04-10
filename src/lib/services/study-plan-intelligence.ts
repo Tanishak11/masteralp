@@ -150,6 +150,15 @@ export interface ConfidenceInsights {
   recommendation: string;
 }
 
+export interface LastAttemptContext {
+  attemptId: string;
+  assessmentId: string;
+  assessmentTitle: string;
+  percentage: number;
+  submittedAt: string;
+  weakTopicNames: string[];
+}
+
 export interface SmartPlan {
   id: string;
   status: string;
@@ -158,6 +167,11 @@ export interface SmartPlan {
   readinessScore: number | null;
   readinessLevel: string | null;
   version: number;
+  /** Surfaced from `assessmentContext.lastAttempt` so the UI can render
+   *  a "From your <Assessment X> attempt — 67%" banner without an extra
+   *  query. Stamped by materializeAttemptIntoStudyPlan and preserved
+   *  across the async LLM upgrade pass in generateStudyPlan. */
+  lastAttempt: LastAttemptContext | null;
   materialContext: Record<string, unknown> | null;
   assessmentContext: Record<string, unknown> | null;
   course: { id: string; title: string; code: string };
@@ -356,19 +370,44 @@ export async function computeSmartStudyView(studentId: string): Promise<SmartStu
   );
 
   // Build smart plans
-  const smartPlans: SmartPlan[] = activePlans.map((p) => ({
-    id: p.id,
-    status: p.status,
-    progressState: p.progressState,
-    overview: p.overview,
-    readinessScore: p.readinessScore,
-    readinessLevel: p.readinessLevel,
-    version: p.version,
-    materialContext: p.materialContext as Record<string, unknown> | null,
-    assessmentContext: p.assessmentContext as Record<string, unknown> | null,
-    course: p.course,
-    missions: p.missions.map((m) => enrichMission(m, topicReadiness)),
-  }));
+  const smartPlans: SmartPlan[] = activePlans.map((p) => {
+    // Surface assessmentContext.lastAttempt as a top-level field on the
+    // SmartPlan so the UI doesn't have to dig through a generic JSON
+    // blob. Stamped by materializeAttemptIntoStudyPlan.
+    const ctx = p.assessmentContext as Record<string, unknown> | null;
+    const rawLastAttempt =
+      ctx && typeof ctx === "object" && "lastAttempt" in ctx
+        ? (ctx.lastAttempt as Record<string, unknown> | null)
+        : null;
+    const lastAttempt =
+      rawLastAttempt && typeof rawLastAttempt === "object"
+        ? ({
+            attemptId: String(rawLastAttempt.attemptId ?? ""),
+            assessmentId: String(rawLastAttempt.assessmentId ?? ""),
+            assessmentTitle: String(rawLastAttempt.assessmentTitle ?? ""),
+            percentage: Number(rawLastAttempt.percentage ?? 0),
+            submittedAt: String(rawLastAttempt.submittedAt ?? ""),
+            weakTopicNames: Array.isArray(rawLastAttempt.weakTopicNames)
+              ? (rawLastAttempt.weakTopicNames as unknown[]).map((s) => String(s))
+              : [],
+          } as LastAttemptContext)
+        : null;
+
+    return {
+      id: p.id,
+      status: p.status,
+      progressState: p.progressState,
+      overview: p.overview,
+      readinessScore: p.readinessScore,
+      readinessLevel: p.readinessLevel,
+      version: p.version,
+      lastAttempt,
+      materialContext: p.materialContext as Record<string, unknown> | null,
+      assessmentContext: p.assessmentContext as Record<string, unknown> | null,
+      course: p.course,
+      missions: p.missions.map((m) => enrichMission(m, topicReadiness)),
+    };
+  });
 
   // Build personalized copy
   const greeting = buildGreeting(now);

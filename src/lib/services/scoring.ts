@@ -3,6 +3,7 @@ import { logger } from "@/lib/logger";
 import { generateDiagnosticProfile } from "@/lib/services/diagnostics";
 import { generateRemediationPlan } from "@/lib/services/remediation";
 import { generateStudyPlan } from "@/lib/services/study-plan";
+import { materializeAttemptIntoStudyPlan } from "@/lib/services/materialize-attempt";
 import { logEvent } from "@/lib/services/events";
 import {
   markStudyPlansStaleForStudent,
@@ -225,6 +226,29 @@ export async function enrichAttemptSync(attemptId: string): Promise<void> {
     await generateRemediationPlan(attemptId);
   } catch (err) {
     logger.error("enrichAttempt: remediation plan failed", {
+      attemptId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  // ── Materialise the attempt into the unified StudyPlan ──
+  //
+  // This is the fix for the two-pipeline problem: the dedicated
+  // /student/study-plan tab used to render an empty state right after
+  // submit because the LLM-rich generateStudyPlan() runs async via
+  // `after()` and takes 60-120s. Now we also write deterministic
+  // StudyMission rows INLINE here, using the diagnostic profile we
+  // just created. The async pass still upgrades them to LLM-rich
+  // versions afterwards.
+  try {
+    const result = await materializeAttemptIntoStudyPlan(attemptId);
+    logger.info("enrichAttempt: materialised attempt", {
+      attemptId,
+      status: result.status,
+      missionCount: result.missionCount,
+    });
+  } catch (err) {
+    logger.error("enrichAttempt: materialise failed", {
       attemptId,
       error: err instanceof Error ? err.message : String(err),
     });

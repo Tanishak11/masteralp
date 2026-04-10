@@ -795,8 +795,35 @@ export async function generateStudyPlan(studentId: string, courseId: string) {
 
   const existing = await db.studyPlan.findUnique({
     where: { studentId_courseId: { studentId, courseId } },
-    select: { version: true },
+    select: { version: true, assessmentContext: true },
   });
+
+  // Preserve any `lastAttempt` context that was stamped onto the plan by
+  // the inline materializer in enrichAttemptSync. The async LLM-rich
+  // upgrade path runs ~60-120s after the materializer, and without this
+  // merge it would silently strip the "From your <X> attempt" banner the
+  // student sees on the dedicated study plan tab.
+  const existingCtx =
+    (existing?.assessmentContext as Record<string, unknown> | null) ?? null;
+  const carriedLastAttempt =
+    existingCtx && typeof existingCtx === "object" && "lastAttempt" in existingCtx
+      ? (existingCtx as { lastAttempt?: unknown }).lastAttempt
+      : undefined;
+
+  // Build the merged assessmentContext as a plain JSON-safe value via
+  // JSON.parse(JSON.stringify(...)) — Prisma's `Json` field type doesn't
+  // accept arbitrary `Record<string, unknown>` directly, so we round-trip
+  // through JSON to satisfy InputJsonValue.
+  const mergedAssessmentCtxJson = (() => {
+    if (!assessmentCtx && !carriedLastAttempt) return null;
+    const base: Record<string, unknown> = assessmentCtx
+      ? (JSON.parse(JSON.stringify(assessmentCtx)) as Record<string, unknown>)
+      : {};
+    if (carriedLastAttempt !== undefined) {
+      base.lastAttempt = carriedLastAttempt as unknown;
+    }
+    return JSON.parse(JSON.stringify(base));
+  })();
 
   const plan = await db.studyPlan.upsert({
     where: { studentId_courseId: { studentId, courseId } },
@@ -807,9 +834,7 @@ export async function generateStudyPlan(studentId: string, courseId: string) {
       materialContext: materialCtx
         ? JSON.parse(JSON.stringify(materialCtx))
         : undefined,
-      assessmentContext: assessmentCtx
-        ? JSON.parse(JSON.stringify(assessmentCtx))
-        : undefined,
+      assessmentContext: mergedAssessmentCtxJson ?? undefined,
       readinessScore,
       readinessLevel,
       version: (existing?.version ?? 0) + 1,
@@ -824,9 +849,7 @@ export async function generateStudyPlan(studentId: string, courseId: string) {
       materialContext: materialCtx
         ? JSON.parse(JSON.stringify(materialCtx))
         : null,
-      assessmentContext: assessmentCtx
-        ? JSON.parse(JSON.stringify(assessmentCtx))
-        : null,
+      assessmentContext: mergedAssessmentCtxJson,
       readinessScore,
       readinessLevel,
       version: 1,
