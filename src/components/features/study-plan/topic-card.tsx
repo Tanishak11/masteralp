@@ -601,6 +601,7 @@ function PracticeInline({
         </div>
       )}
 
+      {/* MC / TF options */}
       {question.options && question.options.length > 0 && (
         <div className="space-y-1.5">
           {question.options.map((option, i) => {
@@ -629,6 +630,24 @@ function PracticeInline({
             );
           })}
         </div>
+      )}
+
+      {/* Text answer (SHORT_ANSWER / CONCEPT_CHECK / TRUE_FALSE without
+          options — the AI sometimes generates these types without an
+          options array). We show a free-text input and reveal the model
+          answer on submit. */}
+      {(!question.options || question.options.length === 0) && (
+        <TextAnswerInline
+          answered={showResult}
+          disabled={confidence === null}
+          correctAnswer={showResult ? (question.correctAnswer ?? question.explanation) : undefined}
+          onSubmit={(text) => {
+            // We can't do client-side comparison for text answers.
+            // Mark as "answered" (always index 0) and let the
+            // confidence + reveal flow handle the feedback.
+            if (text.trim().length > 0) handleAnswer(0);
+          }}
+        />
       )}
 
       {!showResult && confidence === null && (
@@ -673,6 +692,66 @@ function PracticeInline({
             {questionIndex + 1 >= totalQuestions ? "See results" : "Next question"}
           </Button>
         </div>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Free-text answer input for SHORT_ANSWER / CONCEPT_CHECK / TRUE_FALSE
+ * questions that don't have an options array. Shows a textarea, a submit
+ * button, and — once answered — reveals the model answer.
+ */
+function TextAnswerInline({
+  answered,
+  disabled,
+  correctAnswer,
+  onSubmit,
+}: {
+  answered: boolean;
+  disabled: boolean;
+  correctAnswer?: string;
+  onSubmit: (text: string) => void;
+}) {
+  const [text, setText] = useState("");
+  return (
+    <div className="space-y-2">
+      {!answered ? (
+        <>
+          <textarea
+            value={text}
+            onChange={(e) => setText(e.target.value)}
+            disabled={disabled}
+            placeholder={disabled ? "Rate your confidence first" : "Type your answer..."}
+            rows={2}
+            className={cn(
+              "w-full resize-none rounded-lg border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-1 focus:ring-primary",
+              disabled && "opacity-60 cursor-not-allowed"
+            )}
+          />
+          <Button
+            size="sm"
+            disabled={disabled || text.trim().length === 0}
+            onClick={() => onSubmit(text)}
+          >
+            Submit answer
+          </Button>
+        </>
+      ) : (
+        <>
+          {text && (
+            <div className="rounded-lg border bg-muted/20 px-3 py-2 text-sm">
+              <p className="text-xs font-medium text-muted-foreground mb-0.5">Your answer</p>
+              {text}
+            </div>
+          )}
+          {correctAnswer && (
+            <div className="rounded-lg border border-success/30 bg-success/10 dark:bg-emerald-950 px-3 py-2 text-sm">
+              <p className="text-xs font-medium text-success dark:text-emerald-300 mb-0.5">Model answer</p>
+              {correctAnswer}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

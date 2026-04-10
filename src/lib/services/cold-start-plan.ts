@@ -925,22 +925,31 @@ function formatColdStartExplanation(t: ColdStartAITopic): string {
 }
 
 function buildFallbackPractice(topic: DiscoveredTopic): PracticeQuestion[] {
+  // Use TRUE_FALSE with explicit options instead of CONCEPT_CHECK so the
+  // inline renderer in topic-card.tsx always has clickable answer buttons.
+  // CONCEPT_CHECK is great for the practice-test modal (which has a
+  // TextAnswerInput), but the inline PracticeInline component works best
+  // with options — this avoids the "question without answer options" bug.
   return [
     {
-      type: "CONCEPT_CHECK",
-      prompt: `In your own words, what is "${topic.name}" and why is it foundational to this course?`,
-      explanation: `This is an open-ended check — focus on whether you can explain it without looking, then compare your answer to the source material.`,
+      type: "TRUE_FALSE",
+      prompt: `True or false: "${topic.name}" is a foundational concept that other topics in this course build on.`,
+      options: ["True", "False"],
+      correctIndex: 0,
+      explanation: `${topic.name} is marked as a core topic in your course materials. Understanding it early helps everything else click.`,
       topic: topic.name,
       difficulty: "EASY",
-      rationale: `Tests baseline familiarity with ${topic.name}.`,
+      rationale: `Tests baseline awareness of ${topic.name}.`,
     },
     {
-      type: "CONCEPT_CHECK",
-      prompt: `Give one concrete example of "${topic.name}" from the course material.`,
-      explanation: `Concrete examples are the bridge between memorisation and real understanding.`,
+      type: "TRUE_FALSE",
+      prompt: `True or false: You could explain "${topic.name}" to a classmate right now without looking at your notes.`,
+      options: ["True — I could explain it", "False — I'd need to review first"],
+      correctIndex: 0,
+      explanation: `This is a self-check. If you answered "False", that's the most honest and useful signal — it tells Atlas exactly where to focus your plan.`,
       topic: topic.name,
-      difficulty: "MEDIUM",
-      rationale: `Tests applied understanding of ${topic.name}.`,
+      difficulty: "EASY",
+      rationale: `Self-assessment of ${topic.name} familiarity.`,
     },
   ];
 }
