@@ -71,90 +71,179 @@ export function UploadDropzone({ folderId, courseId, onUploadComplete, compact }
 
     setIsUploading(true);
 
-    const formData = new FormData();
-    for (const f of pendingFiles) {
-      formData.append("files", f.file);
-    }
-    if (folderId) formData.append("folderId", folderId);
-    if (courseId) formData.append("courseId", courseId);
-
+    // Mark everything we're about to attempt as uploading.
     setFiles((prev) =>
       prev.map((f) =>
-        f.status === "pending" ? { ...f, status: "uploading" as const, progress: 50 } : f
+        f.status === "pending"
+          ? { ...f, status: "uploading" as const, progress: 10 }
+          : f
       )
     );
 
-    try {
-      const res = await fetch("/api/materials/upload", {
-        method: "POST",
-        body: formData,
-      });
-
-      const raw = await res.text();
-      let data: { error?: string; materials?: { id: string; title: string }[] } = {};
-      try {
-        data = raw ? (JSON.parse(raw) as typeof data) : {};
-      } catch {
-        const snippet = raw.slice(0, 120).trim();
-        const msg =
-          res.status === 413
-            ? "File too large for the server (try a smaller file or raise the upload limit)."
-            : snippet
-              ? `Server error (${res.status}): ${snippet}`
-              : `Upload failed (${res.status} ${res.statusText || "error"})`;
-        setFiles((prev) =>
-          prev.map((f) =>
-            f.status === "uploading" ? { ...f, status: "error" as const, error: msg } : f
-          )
-        );
-        toast.error(msg);
-        return;
-      }
-
-      if (!res.ok) {
-        setFiles((prev) =>
-          prev.map((f) =>
-            f.status === "uploading"
-              ? { ...f, status: "error" as const, error: data.error ?? "Upload failed" }
-              : f
-          )
-        );
-        toast.error(data.error ?? "Upload failed");
-      } else {
-        const uploaded = data.materials ?? [];
-        setFiles((prev) =>
-          prev.map((f) => {
-            if (f.status !== "uploading") return f;
-            const match = uploaded.find(
-              (m: { title: string }) =>
-                f.file.name.replace(/\.[^/.]+$/, "").replace(/[_-]/g, " ") === m.title
-            );
-            return match
-              ? { ...f, status: "done" as const, progress: 100, materialId: match.id }
-              : { ...f, status: "done" as const, progress: 100 };
-          })
-        );
-
-        const count = uploaded.length;
-        toast.success(`${count} file${count !== 1 ? "s" : ""} uploaded and processing`);
-        onUploadComplete?.();
-      }
-    } catch (err) {
-      const message =
-        err instanceof Error && err.message
-          ? err.message
-          : "Could not reach the server. Check your connection and that the app is running.";
+    const setError = (id: string, error: string) => {
       setFiles((prev) =>
         prev.map((f) =>
-          f.status === "uploading"
-            ? { ...f, status: "error" as const, error: message }
+          f.id === id ? { ...f, status: "error" as const, error } : f
+        )
+      );
+    };
+
+    const setDone = (id: string, materialId?: string) => {
+      setFiles((prev) =>
+        prev.map((f) =>
+          f.id === id
+            ? { ...f, status: "done" as const, progress: 100, materialId }
             : f
         )
       );
-      toast.error(message);
-    } finally {
-      setIsUploading(false);
+    };
+
+    const setProgress = (id: string, progress: number) => {
+      setFiles((prev) =>
+        prev.map((f) => (f.id === id ? { ...f, progress } : f))
+      );
+    };
+
+    let successCount = 0;
+
+    // We upload files sequentially so per-file progress is trivially
+    // attributable and we don't hammer Supabase with concurrent PUTs from
+    // the same browser tab.
+    for (const uf of pendingFiles) {
+      try {
+        // 1) Handshake: ask server for a direct upload URL + signature.
+        const handshakeRes = await fetch("/api/materials/upload/signed-url", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fileName: uf.file.name,
+            mimeType: uf.file.type,
+            fileSize: uf.file.size,
+          }),
+        });
+
+        if (!handshakeRes.ok) {
+          const err = await handshakeRes
+            .json()
+            .then((j) => j.error as string | undefined)
+            .catch(() => undefined);
+          setError(uf.id, err ?? "Could not start upload");
+          toast.error(err ?? "Could not start upload");
+          continue;
+        }
+
+        const handshake = (await handshakeRes.json()) as
+          | {
+              supportsDirect: true;
+              upload: {
+                method: "PUT" | "POST";
+                url: string;
+                headers?: Record<string, string>;
+              };
+              path: string;
+              expiresAt: number;
+              signature: string;
+            }
+          | {
+              supportsDirect: false;
+              path: string;
+              expiresAt: number;
+              signature: string;
+            };
+
+        if (handshake.supportsDirect) {
+          // 2a) PUT bytes directly to Supabase. XHR gives us upload progress
+          //     (fetch doesn't expose upload progress in most browsers yet).
+          await uploadWithProgress(
+            handshake.upload.url,
+            handshake.upload.method,
+            handshake.upload.headers ?? {},
+            uf.file,
+            (pct) => setProgress(uf.id, Math.max(10, Math.min(95, pct)))
+          );
+        } else {
+          // 2b) Legacy proxy upload: hit the multipart endpoint. Only used
+          //     in local dev where Vercel's body limit doesn't apply.
+          const fd = new FormData();
+          fd.append("files", uf.file);
+          if (folderId) fd.append("folderId", folderId);
+          if (courseId) fd.append("courseId", courseId);
+          const legacyRes = await fetch("/api/materials/upload", {
+            method: "POST",
+            body: fd,
+          });
+          if (!legacyRes.ok) {
+            const raw = await legacyRes.text();
+            const msg =
+              legacyRes.status === 413
+                ? "File too large for the server."
+                : raw.slice(0, 160) ||
+                  `Upload failed (${legacyRes.status})`;
+            setError(uf.id, msg);
+            toast.error(msg);
+            continue;
+          }
+          const legacyData = (await legacyRes.json()) as {
+            materials?: { id: string; title: string }[];
+          };
+          const m = legacyData.materials?.[0];
+          setDone(uf.id, m?.id);
+          successCount += 1;
+          continue;
+        }
+
+        // 3) Finalize: server creates the Material row and starts processing.
+        const finalizeRes = await fetch(
+          "/api/materials/upload/finalize",
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              path: handshake.path,
+              signature: handshake.signature,
+              expiresAt: handshake.expiresAt,
+              originalFileName: uf.file.name,
+              mimeType: uf.file.type,
+              fileSize: uf.file.size,
+              folderId: folderId ?? null,
+              courseId: courseId ?? null,
+            }),
+          }
+        );
+
+        if (!finalizeRes.ok) {
+          const err = await finalizeRes
+            .json()
+            .then((j) => j.error as string | undefined)
+            .catch(() => undefined);
+          setError(uf.id, err ?? "Could not finalize upload");
+          toast.error(err ?? "Could not finalize upload");
+          continue;
+        }
+
+        const finalizeData = (await finalizeRes.json()) as {
+          material?: { id: string; title: string };
+        };
+        setDone(uf.id, finalizeData.material?.id);
+        successCount += 1;
+      } catch (err) {
+        const message =
+          err instanceof Error && err.message
+            ? err.message
+            : "Could not reach the server.";
+        setError(uf.id, message);
+        toast.error(message);
+      }
     }
+
+    if (successCount > 0) {
+      toast.success(
+        `${successCount} file${successCount !== 1 ? "s" : ""} uploaded and processing`
+      );
+      onUploadComplete?.();
+    }
+
+    setIsUploading(false);
   }, [files, folderId, courseId, onUploadComplete]);
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
@@ -270,10 +359,21 @@ export function UploadDropzone({ folderId, courseId, onUploadComplete, compact }
                   <p className="text-sm font-medium truncate">{f.file.name}</p>
                   <p className="text-xs text-muted-foreground">
                     {formatSize(f.file.size)}
+                    {f.status === "uploading" && (
+                      <span className="ml-2">{f.progress}%</span>
+                    )}
                     {f.error && (
                       <span className="text-destructive ml-2">{f.error}</span>
                     )}
                   </p>
+                  {f.status === "uploading" && (
+                    <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-muted">
+                      <div
+                        className="h-full rounded-full bg-primary transition-[width]"
+                        style={{ width: `${f.progress}%` }}
+                      />
+                    </div>
+                  )}
                 </div>
                 {f.status === "pending" && (
                   <button
@@ -323,4 +423,44 @@ function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+/**
+ * Upload a File via XHR so we get real upload progress events. The modern
+ * `fetch` API still doesn't expose progress on the request body in most
+ * browsers, so XHR remains the right tool for this job.
+ */
+function uploadWithProgress(
+  url: string,
+  method: "PUT" | "POST",
+  headers: Record<string, string>,
+  file: File,
+  onProgress: (percent: number) => void
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open(method, url, true);
+    for (const [k, v] of Object.entries(headers)) {
+      xhr.setRequestHeader(k, v);
+    }
+    xhr.upload.onprogress = (evt) => {
+      if (evt.lengthComputable) {
+        onProgress(Math.round((evt.loaded / evt.total) * 100));
+      }
+    };
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve();
+      } else {
+        reject(
+          new Error(
+            `Upload failed (${xhr.status}): ${xhr.responseText.slice(0, 200) || xhr.statusText}`
+          )
+        );
+      }
+    };
+    xhr.onerror = () => reject(new Error("Network error during upload"));
+    xhr.onabort = () => reject(new Error("Upload aborted"));
+    xhr.send(file);
+  });
 }

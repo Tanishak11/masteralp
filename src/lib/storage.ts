@@ -2,11 +2,38 @@ import { mkdir, readFile, writeFile, unlink } from "fs/promises";
 import { dirname, join } from "path";
 import { logger } from "@/lib/logger";
 
+export interface SignedUploadTicket {
+  /** HTTP method the client should use to upload the file. */
+  method: "PUT" | "POST";
+  /** Absolute URL the client should upload to. */
+  url: string;
+  /** Optional headers the client must send (e.g. Content-Type). */
+  headers?: Record<string, string>;
+  /** Opaque token Supabase returns; included here so the route can re-sign if needed. */
+  token?: string;
+}
+
 export interface StorageProvider {
   save(path: string, data: Buffer, contentType?: string): Promise<string>;
   read(path: string): Promise<Buffer>;
   delete(path: string): Promise<void>;
   getSignedUrl(path: string, expiresInSeconds?: number): Promise<string>;
+  /**
+   * Return a ticket the browser can use to upload directly to the storage
+   * backend, bypassing the Next.js / Vercel serverless request body limit.
+   * Return `null` if the provider cannot do direct upload (e.g. LocalStorage
+   * in dev) — callers should fall back to proxying through the server route.
+   */
+  createSignedUploadUrl(
+    path: string,
+    contentType?: string
+  ): Promise<SignedUploadTicket | null>;
+  /**
+   * Return true if an object already exists at `path`. Used by the finalize
+   * route to verify the client actually uploaded before we mark the material
+   * ready for processing.
+   */
+  exists(path: string): Promise<boolean>;
 }
 
 const UPLOADS_DIR = join(process.cwd(), "uploads");
@@ -30,6 +57,24 @@ class LocalStorageProvider implements StorageProvider {
   async getSignedUrl(path: string): Promise<string> {
     return `/uploads/${path}`;
   }
+
+  /**
+   * Local dev has no CDN to upload to directly — caller falls back to the
+   * legacy multipart POST to `/api/materials/upload`, which works fine in
+   * dev because Vercel's body limit doesn't apply locally.
+   */
+  async createSignedUploadUrl(): Promise<SignedUploadTicket | null> {
+    return null;
+  }
+
+  async exists(path: string): Promise<boolean> {
+    try {
+      await readFile(join(UPLOADS_DIR, path));
+      return true;
+    } catch {
+      return false;
+    }
+  }
 }
 
 class GCSStorageProvider implements StorageProvider {
@@ -48,7 +93,10 @@ class GCSStorageProvider implements StorageProvider {
           const storage = new Storage({
             ...(this.projectId && { projectId: this.projectId }),
           });
-          return storage.bucket(this.bucketName);
+          // The real GCS Bucket type is a superset of our minimal stub; cast
+          // through unknown so we don't pull @google-cloud/storage into the
+          // type graph at compile time.
+          return storage.bucket(this.bucketName) as unknown as GCSBucket;
         } catch {
           throw new Error(
             "@google-cloud/storage is not installed. Run: npm install @google-cloud/storage"
@@ -88,6 +136,21 @@ class GCSStorageProvider implements StorageProvider {
     });
     return url;
   }
+
+  // Direct upload not yet implemented for GCS — fall back to server proxy.
+  async createSignedUploadUrl(): Promise<SignedUploadTicket | null> {
+    return null;
+  }
+
+  async exists(path: string): Promise<boolean> {
+    try {
+      const bucket = await this.getBucket();
+      const [ok] = await bucket.file(path).exists();
+      return ok;
+    } catch {
+      return false;
+    }
+  }
 }
 
 // Minimal type for the GCS bucket to avoid requiring @google-cloud/storage at compile time
@@ -97,6 +160,7 @@ type GCSBucket = {
     download(): Promise<[Buffer]>;
     delete(options?: Record<string, unknown>): Promise<unknown>;
     getSignedUrl(options: Record<string, unknown>): Promise<[string]>;
+    exists(): Promise<[boolean]>;
   };
 };
 
@@ -229,6 +293,81 @@ class SupabaseStorageProvider implements StorageProvider {
     // The API returns a path like "/object/sign/bucket/path?token=...". Join
     // it with baseUrl/storage/v1 to form the absolute URL.
     return `${this.baseUrl}/storage/v1${relative.startsWith("/") ? "" : "/"}${relative}`;
+  }
+
+  /**
+   * Ask Supabase Storage for a one-time signed upload URL so the browser can
+   * PUT the file bytes directly to Supabase, bypassing Vercel's 4.5 MB
+   * serverless request body limit.
+   *
+   * Supabase REST call:
+   *   POST /storage/v1/object/upload/sign/{bucket}/{path}
+   *
+   * Response: { url: "/object/upload/sign/{bucket}/{path}?token=..." }
+   *
+   * The client then uploads with:
+   *   PUT {baseUrl}/storage/v1{relativeUrl}
+   *   Headers: x-upsert: true, Content-Type: <mime>
+   */
+  async createSignedUploadUrl(
+    path: string,
+    contentType?: string
+  ): Promise<SignedUploadTicket | null> {
+    const endpoint = `${this.baseUrl}/storage/v1/object/upload/sign/${encodeURIComponent(
+      this.bucket
+    )}/${encodePath(path)}`;
+
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: this.authHeaders({ "Content-Type": "application/json" }),
+      body: JSON.stringify({}),
+    });
+
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw new Error(
+        `Supabase Storage createSignedUploadUrl failed (${res.status}): ${text.slice(0, 400)}`
+      );
+    }
+
+    const json = (await res.json()) as {
+      url?: string;
+      signedURL?: string;
+      token?: string;
+    };
+    const relative = json.url ?? json.signedURL;
+    if (!relative) {
+      throw new Error(
+        "Supabase Storage createSignedUploadUrl returned no url field"
+      );
+    }
+
+    // Absolute URL the browser will PUT to. Supabase returns a path that
+    // already includes `?token=…`, so we just prefix with baseUrl + /storage/v1.
+    const absoluteUrl = `${this.baseUrl}/storage/v1${
+      relative.startsWith("/") ? "" : "/"
+    }${relative}`;
+
+    return {
+      method: "PUT",
+      url: absoluteUrl,
+      headers: {
+        "x-upsert": "true",
+        ...(contentType ? { "Content-Type": contentType } : {}),
+      },
+      token: json.token,
+    };
+  }
+
+  async exists(path: string): Promise<boolean> {
+    // HEAD on the standard object endpoint returns 200 if the object exists
+    // and 404 if it doesn't — no body transferred. Supabase Storage's REST
+    // layer is a thin proxy over Postgres metadata so this is cheap.
+    const res = await fetch(this.objectUrl(path), {
+      method: "HEAD",
+      headers: this.authHeaders(),
+    });
+    return res.ok;
   }
 }
 
