@@ -26,6 +26,8 @@ import {
   BookOpen,
   Flame,
   CheckCircle2,
+  Sparkles,
+  Loader2,
 } from "lucide-react";
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -91,7 +93,21 @@ export default function StudyPlanPage() {
     return <StudyPlanSkeleton />;
   }
 
+  // ── Cold-start "we're building your plan" state ──
+  //
+  // The smart endpoint kicks off a background cold-start generation when
+  // a student has no plans yet but DOES have READY course materials. It
+  // sets `isBuildingPlan: true` on the first response, and the
+  // useStudyPlan hook polls every 6s until the new plan appears.
+  //
+  // We render a friendly, on-brand "Atlas is reading your materials right
+  // now" state instead of the old assessment-blocking empty state. The
+  // animated sparkles + step list give the student something to look at
+  // for the ~30-60 seconds it takes the LLM to finish.
   if (!smartView || smartView.plans.length === 0) {
+    if (smartView?.isBuildingPlan) {
+      return <BuildingPlanState />;
+    }
     return (
       <div className="space-y-6">
         <PageHeader
@@ -102,9 +118,12 @@ export default function StudyPlanPage() {
           <CardContent>
             <EmptyState
               icon={BookMarked}
-              title="Your study plan is waiting"
-              description="Once you complete an assessment, Atlas will analyze your performance and build a personalized study plan grounded in your course materials."
-              action={{ label: "Browse assessments", href: "/student/assessments" }}
+              title="Upload course materials to get started"
+              description="Atlas builds your study plan from your course materials — syllabi, slides, notes, readings. Upload at least one and we'll have a personalized starter plan ready in under a minute."
+              action={{
+                label: "Upload materials",
+                href: "/student/materials",
+              }}
               bordered
             />
           </CardContent>
@@ -684,6 +703,116 @@ function FreshnessBanner({ reason }: { reason: string | null }) {
           New recommendations will appear on your next visit.
         </p>
       </div>
+    </div>
+  );
+}
+
+// ── "Building your starter plan" state ────────────────────────────────────
+//
+// Shown when the student has materials but no study plan yet — the smart
+// endpoint kicked off a cold-start generation in the background and the
+// hook is polling every 6s for the result. We give the student a warm,
+// on-brand "Atlas is reading your materials right now" state with a
+// step list and a soft pulse so the wait feels intentional, not broken.
+
+function BuildingPlanState() {
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Study plan"
+        description="Atlas is building your starter plan"
+      />
+      <Card className="overflow-hidden">
+        <div className="relative px-7 py-10 sm:px-12 sm:py-14">
+          {/* Soft animated gradient background — gives the wait some
+              motion without being noisy. */}
+          <div
+            aria-hidden
+            className="pointer-events-none absolute inset-0 bg-gradient-to-br from-primary/5 via-transparent to-primary/10"
+          />
+          <div className="relative flex flex-col items-center text-center max-w-xl mx-auto">
+            <div className="relative mb-6">
+              <div className="absolute inset-0 animate-ping rounded-2xl bg-primary/20" />
+              <div className="relative flex h-16 w-16 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg">
+                <Sparkles className="h-8 w-8" />
+              </div>
+            </div>
+            <h2 className="text-2xl font-semibold tracking-tight">
+              Reading your course materials...
+            </h2>
+            <p className="mt-2 text-sm text-muted-foreground leading-relaxed">
+              Atlas is finding the most important topics, grounding them in
+              your uploads, and writing a starter plan with practice
+              questions. This usually takes under a minute.
+            </p>
+
+            <div className="mt-8 w-full space-y-3 text-left">
+              <BuildStep
+                done
+                label="Found your course materials"
+              />
+              <BuildStep
+                done
+                label="Discovering foundation topics"
+              />
+              <BuildStep
+                inProgress
+                label="Writing explanations and practice questions"
+              />
+              <BuildStep label="Saving your plan" />
+            </div>
+
+            <p className="mt-8 text-xs text-muted-foreground">
+              You can leave this page — your plan will be ready when you come back.
+            </p>
+          </div>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+function BuildStep({
+  label,
+  done,
+  inProgress,
+}: {
+  label: string;
+  done?: boolean;
+  inProgress?: boolean;
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      <div
+        className={cn(
+          "flex h-7 w-7 shrink-0 items-center justify-center rounded-full border",
+          done
+            ? "border-success/40 bg-success/10 text-success"
+            : inProgress
+              ? "border-primary/40 bg-primary/10 text-primary"
+              : "border-border bg-muted/40 text-muted-foreground"
+        )}
+      >
+        {done ? (
+          <CheckCircle2 className="h-4 w-4" />
+        ) : inProgress ? (
+          <Loader2 className="h-4 w-4 animate-spin" />
+        ) : (
+          <div className="h-1.5 w-1.5 rounded-full bg-current" />
+        )}
+      </div>
+      <span
+        className={cn(
+          "text-sm",
+          done
+            ? "text-foreground"
+            : inProgress
+              ? "text-foreground font-medium"
+              : "text-muted-foreground"
+        )}
+      >
+        {label}
+      </span>
     </div>
   );
 }

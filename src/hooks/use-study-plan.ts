@@ -17,6 +17,16 @@ export function useStudyPlan() {
       return res.json();
     },
     staleTime: 30_000,
+    // While the server is building a cold-start plan in the background,
+    // refetch every 6 seconds so the UI flips from the "building" state
+    // to the real plan as soon as it's ready. The flag goes false on the
+    // very next response after generation finishes.
+    refetchInterval: (q) => {
+      const data = q.state.data;
+      if (data?.isBuildingPlan) return 6_000;
+      return false;
+    },
+    refetchIntervalInBackground: false,
   });
 
   const refresh = useCallback(() => {

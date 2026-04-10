@@ -21,6 +21,12 @@ export interface SmartStudyView {
   /** Aggregated freshness signal across all plans — surfaces a refresh
    *  banner on the main study plan page when any plan needs regeneration. */
   freshness: FreshnessSummary;
+
+  /** True when the student has no plans yet but the smart endpoint has
+   *  kicked off cold-start generation in the background. The UI should
+   *  show a friendly "building your plan" state and refetch periodically
+   *  until plans appear. Added by the smart route, not by computeSmartStudyView. */
+  isBuildingPlan?: boolean;
 }
 
 export interface FreshnessSummary {
