@@ -245,6 +245,33 @@ Key API routes:
 | POST | `/api/courses/[id]/interventions/bulk` | Bulk interventions |
 | GET | `/api/courses/[id]/reports` | Analytics reports |
 
+## Documentation
+
+Atlas includes auto-generated project documentation in the `/docs/` folder:
+
+| File | Contents |
+|------|----------|
+| `docs/project-overview.md` | What the project does, features, folder map, API routes, models, roles |
+| `docs/code-map.md` | Full listing of every page, API route, service, and component folder |
+| `docs/user-flows.md` | End-to-end flows for Professor, Student, and Admin roles |
+| `docs/architecture.md` | Tech stack, system diagram, auth flow, data model domains |
+
+### Regenerate docs
+
+```bash
+npm run docs            # one-shot: scans the codebase and rewrites /docs/
+npm run docs:watch      # watch mode: re-generates on file changes in src/ and prisma/
+```
+
+The generator script lives at `scripts/generate-docs.mjs`. It scans pages, API routes, Prisma models, services, and components, then writes `project-overview.md` and `code-map.md` with live counts. `user-flows.md` and `architecture.md` are hand-written with auto-updated timestamps.
+
+### What files are generated automatically
+
+- `docs/project-overview.md` — fully regenerated (dynamic stats + static prose)
+- `docs/code-map.md` — fully regenerated (tables of pages, routes, services)
+- `docs/user-flows.md` — timestamp only (content is hand-maintained)
+- `docs/architecture.md` — timestamp only (content is hand-maintained)
+
 ## License
 
 Private — All rights reserved.

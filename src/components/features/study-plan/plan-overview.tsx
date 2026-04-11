@@ -1,6 +1,5 @@
 "use client";
 
-import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { ReadinessIndicator } from "./readiness-indicator";
 import { MaterialSummary } from "./source-badge";
@@ -34,53 +33,44 @@ interface PlanOverviewProps {
 }
 
 const PROGRESS_LABELS: Record<string, { label: string; color: string }> = {
-  BASELINE_ESTABLISHED: { label: "Starting point captured", color: "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300" },
-  GAPS_IDENTIFIED: { label: "Focus areas identified", color: "bg-warning/10 text-warning dark:bg-amber-900 dark:text-amber-300" },
-  FOCUSED_PRACTICE: { label: "Working through plan", color: "bg-info/10 text-info dark:bg-blue-900 dark:text-blue-300" },
-  PROGRESS_SHOWING: { label: "Improvement confirmed", color: "bg-success/10 text-success dark:bg-emerald-900 dark:text-emerald-300" },
-  OUTCOME_CONFIRMED: { label: "Mastery achieved", color: "bg-success/10 text-success dark:bg-emerald-900 dark:text-emerald-300" },
+  BASELINE_ESTABLISHED: { label: "Starting point captured", color: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300" },
+  GAPS_IDENTIFIED: { label: "Focus areas identified", color: "bg-warning/10 text-warning" },
+  FOCUSED_PRACTICE: { label: "Working through plan", color: "bg-info/10 text-info" },
+  PROGRESS_SHOWING: { label: "Improvement confirmed", color: "bg-success/10 text-success" },
+  OUTCOME_CONFIRMED: { label: "Mastery achieved", color: "bg-success/10 text-success" },
 };
 
 export function PlanOverview({
-  courseCode,
-  courseTitle,
-  overview,
-  readinessScore,
-  readinessLevel,
-  progressState,
-  materialContext,
-  assessmentContext,
-  streak,
-  totalMissions,
-  completedMissions,
-  totalEstimatedMinutes,
-  misconceptionCount,
-  gapCount,
-  version,
+  courseCode, courseTitle, overview, readinessScore, readinessLevel, progressState,
+  materialContext, assessmentContext, streak, totalMissions, completedMissions,
+  totalEstimatedMinutes, misconceptionCount, gapCount, version,
 }: PlanOverviewProps) {
   const progress = progressState ? PROGRESS_LABELS[progressState] : null;
 
   return (
-    <Card className="border-primary/20 bg-gradient-to-br from-primary/[0.02] to-transparent overflow-hidden">
-      <CardContent className="p-6">
+    <div className="atlas-card overflow-hidden animate-in-up">
+      {/* Gradient accent */}
+      <div className="h-1 bg-gradient-to-r from-primary via-primary/60 to-transparent" />
+
+      <div className="p-6">
         <div className="flex flex-col md:flex-row md:items-start gap-6">
           {/* Left: info */}
           <div className="flex-1 min-w-0 space-y-4">
             <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-lg font-semibold">
+              <div className="flex items-center gap-2.5 flex-wrap">
+                <h2 className="text-lg font-bold tracking-tight">
                   {courseCode} · {courseTitle}
                 </h2>
                 <StreakBadge streak={streak} />
               </div>
-              <div className="flex items-center gap-2 mt-1.5 flex-wrap">
+              <div className="flex items-center gap-2 mt-2 flex-wrap">
                 {progress && (
-                  <Badge className={`text-xs font-normal ${progress.color}`}>
+                  <Badge className={`text-[11px] font-semibold ${progress.color}`}>
                     {progress.label}
                   </Badge>
                 )}
-                <span className="text-xs text-muted-foreground">
-                  v{version} · {completedMissions}/{totalMissions} topics complete
+                <span className="text-[11px] text-muted-foreground font-medium">
+                  v{version} · {completedMissions}/{totalMissions} complete
                 </span>
               </div>
             </div>
@@ -91,49 +81,44 @@ export function PlanOverview({
               </p>
             )}
 
-            {/* Stats row */}
-            <div className="flex items-center gap-4 flex-wrap text-xs text-muted-foreground">
+            {/* Stats */}
+            <div className="flex items-center gap-5 flex-wrap text-xs">
               {misconceptionCount > 0 && (
-                <span className="flex items-center gap-1 text-destructive">
-                  <Zap className="h-4 w-4" />
+                <span className="flex items-center gap-1.5 font-semibold text-destructive">
+                  <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-destructive/10"><Zap className="h-3 w-3" /></div>
                   {misconceptionCount} misconception{misconceptionCount !== 1 ? "s" : ""}
                 </span>
               )}
               {gapCount > 0 && (
-                <span className="flex items-center gap-1 text-warning">
-                  <Target className="h-4 w-4" />
+                <span className="flex items-center gap-1.5 font-semibold text-warning">
+                  <div className="flex h-6 w-6 items-center justify-center rounded-lg bg-warning/10"><Target className="h-3 w-3" /></div>
                   {gapCount} gap{gapCount !== 1 ? "s" : ""}
                 </span>
               )}
               {totalEstimatedMinutes > 0 && (
-                <span className="flex items-center gap-1">
-                  <Clock className="h-4 w-4" />
-                  ~{Math.round(totalEstimatedMinutes / 60)}h {totalEstimatedMinutes % 60}m total
+                <span className="flex items-center gap-1.5 text-muted-foreground font-medium">
+                  <Clock className="h-3.5 w-3.5" />
+                  ~{Math.round(totalEstimatedMinutes / 60)}h {totalEstimatedMinutes % 60}m
                 </span>
               )}
-              <span className="flex items-center gap-1">
-                <BookOpen className="h-4 w-4" />
-                {totalMissions} topic{totalMissions !== 1 ? "s" : ""}
+              <span className="flex items-center gap-1.5 text-muted-foreground font-medium">
+                <BookOpen className="h-3.5 w-3.5" />
+                {totalMissions} topics
               </span>
             </div>
 
-            {/* Material attribution */}
             {materialContext?.sources && materialContext.sources.length > 0 && (
-              <MaterialSummary
-                sources={materialContext.sources}
-                coverageLevel={materialContext.coverageLevel}
-              />
+              <MaterialSummary sources={materialContext.sources} coverageLevel={materialContext.coverageLevel} />
             )}
 
-            {/* Retake target */}
             {assessmentContext?.retakeEligible && assessmentContext.assessmentTitle && (
-              <div className="flex items-center gap-2 rounded-lg bg-violet-50 dark:bg-violet-950 border border-violet-200 dark:border-violet-800 px-3 py-2 text-sm">
-                <TrendingUp className="h-4 w-4 text-violet-600 shrink-0" />
+              <div className="flex items-center gap-2.5 rounded-xl bg-violet-50 dark:bg-violet-950/50 border border-violet-200 dark:border-violet-800/50 px-4 py-3 text-sm">
+                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-violet-100 dark:bg-violet-900 shrink-0">
+                  <TrendingUp className="h-4 w-4 text-violet-600 dark:text-violet-400" />
+                </div>
                 <span className="text-violet-700 dark:text-violet-300">
-                  Preparing for retake: <strong>{assessmentContext.assessmentTitle}</strong>
-                  {assessmentContext.originalScore != null && (
-                    <> · Original score: {Math.round(assessmentContext.originalScore)}%</>
-                  )}
+                  Retake prep: <strong>{assessmentContext.assessmentTitle}</strong>
+                  {assessmentContext.originalScore != null && <> · {Math.round(assessmentContext.originalScore)}%</>}
                 </span>
               </div>
             )}
@@ -141,17 +126,10 @@ export function PlanOverview({
 
           {/* Right: readiness ring */}
           <div className="shrink-0 flex flex-col items-center">
-            <ReadinessIndicator
-              score={readinessScore ?? 0}
-              level={readinessLevel ?? "NOT_STARTED"}
-              size="lg"
-            />
-            <span className="mt-1 text-[10px] text-muted-foreground uppercase tracking-wider">
-              Readiness
-            </span>
+            <ReadinessIndicator score={readinessScore ?? 0} level={readinessLevel ?? "NOT_STARTED"} size="lg" />
           </div>
         </div>
-      </CardContent>
-    </Card>
+      </div>
+    </div>
   );
 }

@@ -4,12 +4,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useState } from "react";
 import { useStudyPlan } from "@/hooks/use-study-plan";
+import { useStartSession } from "@/hooks/use-session";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/layout/empty-state";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { NextStepHero } from "@/components/features/study-plan/next-step-hero";
+import { ConceptPath } from "@/components/features/study-plan/concept-path";
 import { cn } from "@/lib/utils";
 import type {
   SmartMission,
@@ -29,6 +31,8 @@ import {
   Sparkles,
   Loader2,
   TrendingUp,
+  Play,
+  Route,
 } from "lucide-react";
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -60,7 +64,9 @@ export default function StudyPlanPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { data: smartView, isLoading } = useStudyPlan();
+  const startSession = useStartSession();
   const [showFullPath, setShowFullPath] = useState(false);
+  const [showConceptPath, setShowConceptPath] = useState(false);
   const [showPracticeLab, setShowPracticeLab] = useState(false);
 
   // ── Course scope ──
@@ -80,6 +86,16 @@ export default function StudyPlanPage() {
       ? `/student/study-plan/focus?highlight=${missionId}`
       : "/student/study-plan/focus";
     router.push(url);
+  }
+
+  async function startSessionForTopic(topicName: string, courseId: string, missionId?: string) {
+    try {
+      const state = await startSession.mutateAsync({ topicName, courseId, missionId });
+      router.push(`/student/study-plan/session/${state.id}`);
+    } catch {
+      // Fallback to focus page if session start fails
+      openMission(missionId);
+    }
   }
 
   function selectCourse(courseId: string) {
@@ -321,6 +337,32 @@ export default function StudyPlanPage() {
         <FreshnessBanner reason={freshness.reason} />
       )}
 
+      {/* Resume session banner — shown when an active session exists */}
+      {smartView.activeSession && smartView.activeSession.courseId === selectedPlan?.course.id && (
+        <Card className="border-2 border-primary/40 bg-primary/5">
+          <CardContent className="py-4">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15">
+                <Play className="h-5 w-5 text-primary" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold">Resume your session</p>
+                <p className="text-xs text-muted-foreground">
+                  {smartView.activeSession.topicName} · {smartView.activeSession.phase.toLowerCase().replace("_", " ")} phase
+                </p>
+              </div>
+              <Button
+                size="sm"
+                onClick={() => router.push(`/student/study-plan/session/${smartView.activeSession!.sessionId}`)}
+              >
+                Resume
+                <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
       {/* THE HERO — one dominant next step. No siblings at its weight. */}
       {heroAction ? (
         <NextStepHero
@@ -331,7 +373,10 @@ export default function StudyPlanPage() {
           courseName={heroAction.courseName}
           urgency={heroAction.urgency}
           masteryScore={heroAction.masteryScore}
-          onStart={() => openMission(heroAction.missionId ?? undefined)}
+          onStart={() => {
+            const topicName = heroAction.title.replace(/^(Fix|Learn|Practice|Retake Prep|Correct|Review|Master):\s*/i, "");
+            startSessionForTopic(topicName, heroAction.courseId, heroAction.missionId ?? undefined);
+          }}
         />
       ) : (
         // All missions complete for this course — still a clean empty
@@ -361,6 +406,19 @@ export default function StudyPlanPage() {
         <AlternativesRow alternatives={alternatives} />
       )}
 
+      {/* Learning path — visual concept graph */}
+      {selectedPlan?.course.id && (
+        <Accordion
+          open={showConceptPath}
+          onToggle={() => setShowConceptPath((v) => !v)}
+          title="Your learning path"
+          subtitle="Concept mastery map — click a node to start a session"
+          icon={<Route className="h-4 w-4" />}
+        >
+          <ConceptPath courseId={selectedPlan.course.id} maxNodes={12} />
+        </Accordion>
+      )}
+
       {/* Progressive disclosure — the course's full path */}
       {planDerivation.orderedMissions.length > 0 && (
         <Accordion
@@ -378,13 +436,19 @@ export default function StudyPlanPage() {
                   key={m.id}
                   type="button"
                   onClick={() => openMission(m.id)}
-                  className="flex w-full items-center gap-3 rounded-lg border border-border p-3 text-left transition-colors hover:bg-muted/30"
+                  className={cn(
+                    "mission-card flex w-full items-center gap-3 text-left",
+                    isComplete && "opacity-60",
+                    !isComplete && m.urgency === "critical" && "mission-card-critical",
+                    !isComplete && m.urgency === "important" && "mission-card-important",
+                    !isComplete && m.urgency !== "critical" && m.urgency !== "important" && "mission-card-normal"
+                  )}
                 >
                   <div
                     className={cn(
-                      "flex h-6 w-6 items-center justify-center rounded-full shrink-0",
+                      "flex h-8 w-8 items-center justify-center rounded-xl shrink-0",
                       isComplete
-                        ? "bg-success/15 text-success"
+                        ? "bg-success/10 text-success"
                         : m.urgency === "critical"
                           ? "bg-destructive/10 text-destructive"
                           : m.urgency === "important"
@@ -393,30 +457,30 @@ export default function StudyPlanPage() {
                     )}
                   >
                     {isComplete ? (
-                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <CheckCircle2 className="h-4 w-4" />
                     ) : (
-                      <Target className="h-3.5 w-3.5" />
+                      <Target className="h-4 w-4" />
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
                     <p
                       className={cn(
-                        "text-sm font-medium truncate",
+                        "text-sm font-semibold truncate",
                         isComplete && "text-muted-foreground line-through"
                       )}
                     >
                       {m.title}
                     </p>
-                    <p className="text-xs text-muted-foreground line-clamp-1">
+                    <p className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5">
                       {m.whyShown}
                     </p>
                   </div>
                   {m.estimatedMinutes && (
-                    <span className="text-[11px] text-muted-foreground shrink-0">
-                      {m.estimatedMinutes} min
+                    <span className="atlas-chip bg-muted/50 text-muted-foreground px-2 py-0.5 text-[10px] shrink-0">
+                      {m.estimatedMinutes}m
                     </span>
                   )}
-                  <ArrowRight className="h-4 w-4 text-muted-foreground shrink-0" />
+                  <ArrowRight className="h-4 w-4 text-muted-foreground/40 shrink-0" />
                 </button>
               );
             })}
@@ -555,40 +619,54 @@ function StatusStrip({
   completedMissions: number;
   totalMissions: number;
 }) {
+  const completionPct = totalMissions > 0 ? Math.round((completedMissions / totalMissions) * 100) : 0;
   return (
-    <div className="flex flex-wrap items-center gap-4 rounded-lg border border-border bg-muted/20 px-4 py-2.5">
-      <StatusItem
-        icon={<Flame className="h-3.5 w-3.5 text-warning" />}
-        label={streakDays > 0 ? `${streakDays}-day streak` : "Start a streak"}
+    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <StatusCard
+        icon={<Flame className="h-4 w-4" />}
+        iconBg="bg-warning/10 text-warning"
+        value={streakDays > 0 ? `${streakDays}` : "0"}
+        label="Day streak"
       />
-      <div className="h-4 w-px bg-border" />
-      <StatusItem
-        icon={<Target className="h-3.5 w-3.5 text-primary" />}
-        label={`${readinessScore}% ready`}
+      <StatusCard
+        icon={<Target className="h-4 w-4" />}
+        iconBg="bg-primary/10 text-primary"
+        value={`${readinessScore}%`}
+        label="Ready"
       />
-      <div className="h-4 w-px bg-border" />
-      <StatusItem
-        icon={<CheckCircle2 className="h-3.5 w-3.5 text-success" />}
-        label={`${completedMissions}/${totalMissions} missions done`}
+      <StatusCard
+        icon={<CheckCircle2 className="h-4 w-4" />}
+        iconBg="bg-success/10 text-success"
+        value={`${completedMissions}/${totalMissions}`}
+        label="Missions done"
       />
-      <div className="ml-auto">
-        <Link
-          href="/student/study-plan/progress"
-          className="text-xs font-medium text-primary hover:underline inline-flex items-center gap-1"
-        >
-          View progress
-          <ArrowRight className="h-3 w-3" />
-        </Link>
-      </div>
+      <Link
+        href="/student/study-plan/progress"
+        className="atlas-stat flex items-center gap-3 group hover:border-primary/20"
+      >
+        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/10 text-primary shrink-0 group-hover:bg-primary/15 transition-colors">
+          <TrendingUp className="h-4 w-4" />
+        </div>
+        <div className="flex-1 min-w-0">
+          <p className="text-xs font-bold text-primary">View progress</p>
+          <p className="text-[10px] text-muted-foreground">{completionPct}% complete</p>
+        </div>
+        <ArrowRight className="h-3.5 w-3.5 text-primary/50 group-hover:text-primary transition-colors shrink-0" />
+      </Link>
     </div>
   );
 }
 
-function StatusItem({ icon, label }: { icon: React.ReactNode; label: string }) {
+function StatusCard({ icon, iconBg, value, label }: { icon: React.ReactNode; iconBg: string; value: string; label: string }) {
   return (
-    <div className="flex items-center gap-1.5 text-xs font-medium">
-      {icon}
-      <span>{label}</span>
+    <div className="atlas-stat flex items-center gap-3">
+      <div className={cn("flex h-9 w-9 items-center justify-center rounded-xl shrink-0", iconBg)}>
+        {icon}
+      </div>
+      <div>
+        <p className="text-lg font-bold leading-none tabular-nums">{value}</p>
+        <p className="text-[10px] text-muted-foreground mt-0.5">{label}</p>
+      </div>
     </div>
   );
 }
@@ -609,31 +687,31 @@ function AlternativesRow({
 }) {
   return (
     <div>
-      <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+      <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground/60">
         Or try instead
       </p>
-      <div className="grid gap-2 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-3">
         {alternatives.map((a) => (
           <button
             key={a.id}
             type="button"
             onClick={a.onClick}
-            className="group flex flex-col items-start gap-1 rounded-lg border border-border bg-background p-3 text-left transition-all hover:border-primary/40 hover:bg-muted/30 hover:shadow-sm"
+            className="group atlas-card p-4 text-left"
           >
-            <div className="flex w-full items-center gap-2">
-              <div className="flex h-6 w-6 items-center justify-center rounded-md bg-muted/60 text-muted-foreground group-hover:bg-primary/10 group-hover:text-primary transition-colors">
+            <div className="flex items-center gap-3 mb-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-primary/5 text-primary/60 group-hover:bg-primary/10 group-hover:text-primary transition-all shrink-0">
                 {a.icon}
               </div>
-              <span className="text-[13px] font-medium line-clamp-1">
+              <span className="text-sm font-semibold line-clamp-1 flex-1">
                 {a.label}
               </span>
               {a.minutes && (
-                <span className="ml-auto text-[11px] text-muted-foreground">
+                <span className="atlas-chip bg-muted/50 text-muted-foreground px-2 py-0.5 text-[10px]">
                   {a.minutes}m
                 </span>
               )}
             </div>
-            <p className="text-[11px] text-muted-foreground line-clamp-2 leading-snug">
+            <p className="text-[11px] text-muted-foreground line-clamp-2 leading-relaxed pl-11">
               {a.reason}
             </p>
           </button>
@@ -661,37 +739,37 @@ function Accordion({
   children: React.ReactNode;
 }) {
   return (
-    <Card className="overflow-hidden">
+    <div className="atlas-card overflow-hidden">
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex w-full items-center gap-3 px-5 py-3.5 text-left hover:bg-muted/20 transition-colors"
+        className="flex w-full items-center gap-3 px-5 py-4 text-left hover:bg-muted/20 transition-colors"
       >
         {icon && (
-          <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-muted/50 text-foreground/70 shrink-0">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary/5 text-primary/60 shrink-0">
             {icon}
           </div>
         )}
         <div className="flex-1 min-w-0">
-          <p className="text-sm font-semibold">{title}</p>
+          <p className="text-sm font-bold">{title}</p>
           {subtitle && (
-            <p className="text-xs text-muted-foreground">{subtitle}</p>
+            <p className="text-[11px] text-muted-foreground mt-0.5">{subtitle}</p>
           )}
         </div>
         <ChevronDown
           className={cn(
-            "h-4 w-4 text-muted-foreground transition-transform duration-200 shrink-0",
+            "h-4 w-4 text-muted-foreground transition-transform duration-300 shrink-0",
             open && "rotate-180"
           )}
         />
       </button>
       {open && (
-        <CardContent className="border-t border-border pt-4">
+        <div className="border-t border-border/50 px-5 pb-5 pt-4">
           {children}
-        </CardContent>
+        </div>
       )}
-    </Card>
+    </div>
   );
 }
 

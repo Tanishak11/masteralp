@@ -65,7 +65,7 @@ function missionReadiness(mastery: number, hasCompleted: boolean): string {
   return "NOT_STARTED";
 }
 
-async function findCourseMaterials(studentId: string, courseId: string) {
+export async function findCourseMaterials(studentId: string, courseId: string) {
   const enrollments = await db.enrollment.findMany({
     where: { studentId },
     include: { course: { select: { id: true, professorId: true } } },

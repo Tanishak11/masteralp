@@ -22,6 +22,9 @@ export interface SmartStudyView {
    *  banner on the main study plan page when any plan needs regeneration. */
   freshness: FreshnessSummary;
 
+  /** Active learning session the student can resume. */
+  activeSession: { sessionId: string; topicName: string; phase: string; courseId: string } | null;
+
   /** True when the student has no plans yet but the smart endpoint has
    *  kicked off cold-start generation in the background. The UI should
    *  show a friendly "building your plan" state and refetch periodically
@@ -210,7 +213,7 @@ export async function computeSmartStudyView(studentId: string): Promise<SmartStu
   const weekAgo = new Date(now);
   weekAgo.setDate(weekAgo.getDate() - 7);
 
-  const [plans, streakRows, xpData, recentXpEvents, recentBadges, calibrationData, topicReadiness, allBadges, activeQuests, gamStreaks] =
+  const [plans, streakRows, xpData, recentXpEvents, recentBadges, calibrationData, topicReadiness, allBadges, activeQuests, gamStreaks, activeSessionRow] =
     await Promise.all([
       db.studyPlan.findMany({
         where: { studentId },
@@ -290,6 +293,12 @@ export async function computeSmartStudyView(studentId: string): Promise<SmartStu
       db.gamificationStreak.findMany({
         where: { studentId },
         select: { type: true, currentStreak: true, longestStreak: true },
+      }),
+
+      db.studySession.findFirst({
+        where: { studentId, status: "ACTIVE" },
+        select: { id: true, topicName: true, currentPhase: true, courseId: true },
+        orderBy: { updatedAt: "desc" },
       }),
     ]);
 
@@ -492,6 +501,9 @@ export async function computeSmartStudyView(studentId: string): Promise<SmartStu
     topicMastery,
     gamification,
     freshness,
+    activeSession: activeSessionRow
+      ? { sessionId: activeSessionRow.id, topicName: activeSessionRow.topicName, phase: activeSessionRow.currentPhase, courseId: activeSessionRow.courseId }
+      : null,
   };
 }
 

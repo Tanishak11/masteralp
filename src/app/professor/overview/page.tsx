@@ -143,8 +143,8 @@ export default async function ProfessorOverviewPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title={`Welcome back, ${session.user.name?.split(" ")[0]}`}
-        description="Here\u2019s what\u2019s happening across your courses."
+        title={`Welcome back, ${session.user.name ?? "Professor"}`}
+        description="Here's what's happening across your courses."
       >
         <Button asChild size="sm">
           <Link href="/professor/courses/new">

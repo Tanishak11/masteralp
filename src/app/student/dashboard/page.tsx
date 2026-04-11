@@ -177,137 +177,115 @@ export default async function StudentDashboard() {
   const hasActivePlan = studyPlans.length > 0;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <WelcomeTour />
 
       <PageHeader
         title={`Welcome back, ${session.user.name?.split(" ")[0] ?? "Student"}`}
         description={
           hasActivePlan
-            ? `You have ${todaysMissions.length} mission${todaysMissions.length !== 1 ? "s" : ""} to work on today.`
-            : "Here\u2019s your learning overview."
+            ? `You have ${todaysMissions.length} mission${todaysMissions.length !== 1 ? "s" : ""} waiting.`
+            : "Here's your learning overview."
         }
       >
         <StreakBadge streak={topStreak} />
       </PageHeader>
 
-      {/* Today's Plan - primary action center */}
+      {/* Today's Plan */}
       {hasActivePlan && todaysMissions.length > 0 && (
-        <Card className="overflow-hidden">
-          <div className="h-1 bg-gradient-to-r from-primary via-primary/60 to-transparent" />
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
-                <Zap className="h-4 w-4 text-primary" />
+        <div className="atlas-card overflow-hidden animate-in-up">
+          <div className="h-1 bg-gradient-to-r from-primary via-primary/50 to-transparent" />
+          <div className="p-6">
+            <div className="flex items-center gap-3 mb-5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/8">
+                <Zap className="h-5 w-5 text-primary" />
               </div>
-              <CardTitle className="font-semibold">Today&apos;s Plan</CardTitle>
+              <div>
+                <h2 className="text-base font-bold">Today&apos;s Plan</h2>
+                <p className="text-[11px] text-muted-foreground">{todaysMissions.length} {todaysMissions.length === 1 ? "mission" : "missions"} to complete</p>
+              </div>
             </div>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {todaysMissions.map((mission) => {
-              const completedItems = mission.items.filter((i) => i.isCompleted).length;
-              const totalItems = mission.items.length;
-              const pct = totalItems > 0 ? Math.round((completedItems / totalItems) * 100) : 0;
-              return (
-                <div
-                  key={mission.id}
-                  className="flex items-center gap-3 rounded-lg border bg-background/50 p-3 transition-colors hover:bg-muted/30"
-                >
-                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-muted">
-                    {mission.type === "MISCONCEPTION_CORRECTION" ? (
-                      <Target className="h-4 w-4 text-destructive" />
-                    ) : mission.type === "PRACTICE_DRILL" ? (
-                      <BookOpen className="h-4 w-4 text-info" />
-                    ) : (
-                      <Zap className="h-4 w-4 text-warning" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p className="font-medium text-sm truncate">{mission.title}</p>
-                    <div className="flex items-center gap-2 mt-1">
-                      <div className="h-1.5 flex-1 rounded-full bg-muted overflow-hidden max-w-24">
-                        <div className="h-full bg-primary rounded-full transition-all" style={{ width: `${pct}%` }} />
-                      </div>
-                      <span className="text-[11px] text-muted-foreground tabular-nums">{completedItems}/{totalItems}</span>
+
+            <div className="space-y-2">
+              {todaysMissions.map((mission) => {
+                const completedItems = mission.items.filter((i) => i.isCompleted).length;
+                const totalItems = mission.items.length;
+                const pct = totalItems > 0 ? Math.round((completedItems / totalItems) * 100) : 0;
+                return (
+                  <Link key={mission.id} href="/student/study-plan"
+                    className="mission-card flex items-center gap-3 border-l-4 border-l-primary/30 hover:border-l-primary">
+                    <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                      mission.type === "MISCONCEPTION_CORRECTION" ? "bg-destructive/8" : mission.type === "PRACTICE_DRILL" ? "bg-info/8" : "bg-warning/8"
+                    }`}>
+                      {mission.type === "MISCONCEPTION_CORRECTION" ? <Target className="h-4 w-4 text-destructive" /> : mission.type === "PRACTICE_DRILL" ? <BookOpen className="h-4 w-4 text-info" /> : <Zap className="h-4 w-4 text-warning" />}
                     </div>
-                  </div>
-                </div>
-              );
-            })}
-            <div className="flex flex-wrap items-center gap-4 pt-1">
-              <Link
-                href="/student/study-plan"
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
-              >
-                View full study plan
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-              <Link
-                href="/student/study-plan/focus"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
-              >
-                Focus areas
-              </Link>
-              <Link
-                href="/student/study-plan/practice"
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-foreground"
-              >
-                Practice
-              </Link>
+                    <div className="min-w-0 flex-1">
+                      <p className="font-semibold text-sm truncate">{mission.title}</p>
+                      <div className="flex items-center gap-2 mt-1.5">
+                        <div className="h-1.5 flex-1 rounded-full bg-muted overflow-hidden max-w-32">
+                          <div className="h-full bg-primary rounded-full transition-all duration-500" style={{ width: `${pct}%` }} />
+                        </div>
+                        <span className="text-[10px] text-muted-foreground font-medium tabular-nums">{completedItems}/{totalItems}</span>
+                      </div>
+                    </div>
+                    <ArrowRight className="h-4 w-4 text-muted-foreground/30 shrink-0" />
+                  </Link>
+                );
+              })}
             </div>
-          </CardContent>
-        </Card>
+
+            <div className="flex items-center gap-4 pt-4 mt-2 border-t border-border/50">
+              <Link href="/student/study-plan" className="inline-flex items-center gap-1.5 text-sm font-bold text-primary hover:underline">
+                Open study plan <ArrowRight className="h-3.5 w-3.5" />
+              </Link>
+              <Link href="/student/study-plan/practice" className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors">Practice lab</Link>
+            </div>
+          </div>
+        </div>
       )}
 
       {/* Teacher messages */}
       {activeInterventions.length > 0 && (
-        <Card>
-          <CardContent>
-            <div className="flex items-center gap-2 mb-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-info/10">
-                <MessageSquare className="h-4 w-4 text-info" />
+        <div className="atlas-card overflow-hidden animate-in-up stagger-2">
+          <div className="p-6">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-info/8 shrink-0">
+                <MessageSquare className="h-5 w-5 text-info" />
               </div>
-              <p className="text-sm font-semibold flex-1">Messages from your professors</p>
-              <Badge variant="secondary" className="text-xs">
-                {activeInterventions.length} new
-              </Badge>
+              <div className="flex-1">
+                <p className="text-sm font-bold">Professor Messages</p>
+                <p className="text-[11px] text-muted-foreground">{activeInterventions.length} new</p>
+              </div>
             </div>
             <div className="space-y-2">
               {activeInterventions.map((intervention) => (
-                <div
-                  key={intervention.id}
-                  className="rounded-lg border bg-background/50 p-3"
-                >
+                <div key={intervention.id} className="rounded-xl border border-info/15 bg-info/3 p-3.5">
                   <div className="flex items-center gap-2 mb-1">
-                    <span className="text-sm font-medium">{intervention.title}</span>
-                    <span className="text-xs text-muted-foreground">
-                      from {intervention.teacher.name}
-                    </span>
+                    <span className="text-sm font-semibold">{intervention.title}</span>
+                    <span className="text-[11px] text-muted-foreground">· {intervention.teacher.name}</span>
                   </div>
-                  {intervention.message && (
-                    <p className="text-sm text-muted-foreground line-clamp-2">
-                      {intervention.message}
-                    </p>
-                  )}
-                  <p className="text-xs text-muted-foreground mt-1">
-                    {intervention.course.code}
-                  </p>
+                  {intervention.message && <p className="text-sm text-muted-foreground line-clamp-2">{intervention.message}</p>}
+                  <p className="text-[10px] text-muted-foreground/60 mt-1.5 font-medium">{intervention.course.code}</p>
                 </div>
               ))}
             </div>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       )}
 
       {/* Misconception alerts */}
       {misconceptions.length > 0 && (
-        <Card>
-          <CardContent>
-            <div className="flex items-center gap-2 mb-3">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-destructive/10">
-                <Target className="h-4 w-4 text-destructive" />
+        <div className="atlas-card overflow-hidden animate-in-up stagger-3">
+          <div className="h-0.5 bg-gradient-to-r from-destructive/60 to-transparent" />
+          <div className="p-6">
+            <div className="flex items-center gap-3 mb-4">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-destructive/8 shrink-0">
+                <Target className="h-5 w-5 text-destructive" />
               </div>
-              <p className="text-sm font-semibold">Needs your attention</p>
+              <div>
+                <p className="text-sm font-bold">Needs Your Attention</p>
+                <p className="text-[11px] text-muted-foreground">{misconceptions.length} misconception{misconceptions.length !== 1 ? "s" : ""} detected</p>
+              </div>
             </div>
             <div className="space-y-3">
               {misconceptions.map((m) => (
@@ -323,21 +301,28 @@ export default async function StudentDashboard() {
             </div>
             <Link
               href="/student/progress"
-              className="mt-3 inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline"
+              className="mt-4 inline-flex items-center gap-1.5 text-sm font-bold text-primary hover:underline"
             >
               View all mastery progress
-              <ArrowRight className="h-3 w-3" />
+              <ArrowRight className="h-3.5 w-3.5" />
             </Link>
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       )}
 
-      {/* Stats row */}
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="Courses" value={enrollments.length} icon={BookOpen} href="/student/courses" />
-        <StatCard label="Completed" value={gradedCount} icon={ClipboardCheck} href="/student/assessments" />
-        <StatCard label="Average" value={avgScore != null ? `${avgScore}%` : "\u2014"} icon={TrendingUp} href="/student/progress" />
-        <StatCard label="Streak" value={topStreak > 0 ? `${topStreak}d` : "\u2014"} icon={Flame} />
+      {/* Stats */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <StatCard label="Courses" value={enrollments.length} icon={BookOpen} href="/student/courses" iconClassName="bg-primary/8 text-primary" />
+        <StatCard label="Completed" value={gradedCount} icon={ClipboardCheck} href="/student/assessments" iconClassName="bg-success/8 text-success" />
+        <StatCard
+          label="Average"
+          value={avgScore != null ? `${avgScore}%` : "\u2014"}
+          icon={TrendingUp}
+          href="/student/progress"
+          iconClassName="bg-info/8 text-info"
+          trend={weeklyAvg != null ? { value: `${weeklyAvg}% this week`, positive: weeklyAvg >= (avgScore ?? 0) } : undefined}
+        />
+        <StatCard label="Streak" value={topStreak > 0 ? `${topStreak} days` : "\u2014"} icon={Flame} iconClassName="bg-warning/8 text-warning" />
       </div>
 
       {/* Materials + Weekly summary row */}
@@ -388,13 +373,9 @@ export default async function StudentDashboard() {
 
       {/* Recent results & upcoming */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <Card>
-          <CardHeader>
-            <CardTitle className="font-semibold">
-              Recent Results
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
+        <div className="atlas-card overflow-hidden">
+          <div className="p-6">
+            <h2 className="text-base font-bold mb-4">Recent Results</h2>
             {recentAttempts.length === 0 ? (
               <EmptyState
                 icon={GraduationCap}
@@ -443,16 +424,12 @@ export default async function StudentDashboard() {
                 ))}
               </ul>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
 
-        <Card>
-          <CardHeader>
-            <CardTitle className="font-semibold">
-              Upcoming Assessments
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
+        <div className="atlas-card overflow-hidden">
+          <div className="p-6">
+            <h2 className="text-base font-bold mb-4">Upcoming Assessments</h2>
             {upcomingAssessments.length === 0 ? (
               <EmptyState
                 icon={ClipboardCheck}
@@ -486,8 +463,8 @@ export default async function StudentDashboard() {
                 ))}
               </ul>
             )}
-          </CardContent>
-        </Card>
+          </div>
+        </div>
       </div>
     </div>
   );

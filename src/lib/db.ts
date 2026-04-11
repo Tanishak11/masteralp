@@ -18,7 +18,7 @@ function createPrismaClient() {
 }
 
 function getPrismaClient(): PrismaClient {
-  if (globalForPrisma.prisma && !("material" in globalForPrisma.prisma)) {
+  if (globalForPrisma.prisma && !("studySession" in globalForPrisma.prisma)) {
     globalForPrisma.prisma = undefined as unknown as PrismaClient;
   }
   if (!globalForPrisma.prisma) {

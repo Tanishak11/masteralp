@@ -218,6 +218,31 @@ enum LearningEventType {
   PRACTICE_SCORED
   CALIBRATION_UPDATED
   READINESS_UPDATED
+  SESSION_STARTED
+  SESSION_COMPLETED
+  SESSION_ABANDONED
+}
+
+enum SessionStatus {
+  ACTIVE
+  COMPLETED
+  ABANDONED
+}
+
+enum SessionPhaseEnum {
+  LEARN
+  QUICK_CHECK
+  PRACTICE
+  REPAIR
+  MASTERY_CHECK
+  COMPLETE
+}
+
+enum SessionQuestionPhase {
+  LEARN_CHECK
+  PRACTICE
+  REPAIR
+  MASTERY_CHECK
 }
 
 enum InterventionType {
@@ -333,6 +358,7 @@ model User {
   bossRoundAttempts   BossRoundAttempt[]
   microLessonViews    MicroLessonView[]
   questProgress       QuestProgress[]
+  studySessions       StudySession[]
 
   @@index([universityId])
   @@index([role])
@@ -1733,4 +1759,66 @@ model MicroLessonView {
   @@index([studentId])
   @@index([lessonId])
   @@map("micro_lesson_views")
+}
+
+// ─── STUDY SESSIONS (adaptive mastery loop) ────────────────────────────────
+
+model StudySession {
+  id                 String           @id @default(cuid())
+  studentId          String
+  courseId            String
+  conceptId          String?
+  topicId            String?
+  topicName          String
+  missionId          String?
+  status             SessionStatus    @default(ACTIVE)
+  currentPhase       SessionPhaseEnum @default(LEARN)
+  learnContent       Json?
+  masteryBefore      Float?
+  masteryAfter       Float?
+  currentDifficulty  String           @default("EASY")
+  consecutiveCorrect Int              @default(0)
+  consecutiveWrong   Int              @default(0)
+  repairCount        Int              @default(0)
+  masteryAttempts    Int              @default(0)
+  result             Json?
+  startedAt          DateTime         @default(now())
+  completedAt        DateTime?
+  updatedAt          DateTime         @updatedAt
+
+  student   User              @relation(fields: [studentId], references: [id])
+  questions SessionQuestion[]
+
+  @@index([studentId, status])
+  @@index([studentId, courseId])
+  @@index([missionId])
+  @@map("study_sessions")
+}
+
+model SessionQuestion {
+  id               String               @id @default(cuid())
+  sessionId        String
+  phase            SessionQuestionPhase
+  questionText     String
+  options          Json?
+  correctAnswer    String
+  correctIndex     Int?
+  explanation      String?
+  difficulty       String               @default("MEDIUM")
+  studentAnswer    String?
+  selectedIndex    Int?
+  isCorrect        Boolean?
+  confidenceBefore Int?
+  confidenceAfter  Int?
+  timeToAnswerMs   Int?
+  repairTriggered  Boolean              @default(false)
+  sortOrder        Int                  @default(0)
+  answeredAt       DateTime?
+  createdAt        DateTime             @default(now())
+
+  session StudySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, phase])
+  @@index([sessionId, sortOrder])
+  @@map("session_questions")
 }

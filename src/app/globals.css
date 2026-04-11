@@ -54,61 +54,65 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* ═══════════════════════════════════════════════════════════════
+   ATLAS — Premium Adaptive Learning Design System
+   ═══════════════════════════════════════════════════════════════ */
+
 :root {
-  --background: oklch(0.99 0.002 260);
-  --foreground: oklch(0.13 0.02 260);
+  --background: oklch(0.985 0.003 260);
+  --foreground: oklch(0.15 0.02 260);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.13 0.02 260);
+  --card-foreground: oklch(0.15 0.02 260);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.13 0.02 260);
-  --primary: oklch(0.45 0.18 264);
+  --popover-foreground: oklch(0.15 0.02 260);
+  --primary: oklch(0.50 0.22 264);
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.96 0.01 260);
-  --secondary-foreground: oklch(0.25 0.02 260);
-  --muted: oklch(0.96 0.006 260);
-  --muted-foreground: oklch(0.50 0.02 260);
-  --accent: oklch(0.96 0.02 264);
-  --accent-foreground: oklch(0.25 0.02 260);
+  --secondary: oklch(0.965 0.008 260);
+  --secondary-foreground: oklch(0.30 0.02 260);
+  --muted: oklch(0.965 0.005 260);
+  --muted-foreground: oklch(0.45 0.02 260);
+  --accent: oklch(0.955 0.025 264);
+  --accent-foreground: oklch(0.30 0.04 264);
   --destructive: oklch(0.55 0.22 27);
-  --success: oklch(0.52 0.17 155);
+  --success: oklch(0.55 0.19 155);
   --success-foreground: oklch(0.99 0 0);
-  --warning: oklch(0.68 0.16 75);
+  --warning: oklch(0.72 0.17 75);
   --warning-foreground: oklch(0.25 0.04 60);
-  --info: oklch(0.55 0.15 230);
+  --info: oklch(0.55 0.16 230);
   --info-foreground: oklch(0.99 0 0);
-  --border: oklch(0.91 0.006 260);
-  --input: oklch(0.91 0.006 260);
-  --ring: oklch(0.45 0.18 264);
-  --chart-1: oklch(0.55 0.20 264);
-  --chart-2: oklch(0.60 0.17 155);
-  --chart-3: oklch(0.65 0.16 75);
+  --border: oklch(0.925 0.005 260);
+  --input: oklch(0.925 0.005 260);
+  --ring: oklch(0.50 0.22 264);
+  --chart-1: oklch(0.55 0.22 264);
+  --chart-2: oklch(0.58 0.19 155);
+  --chart-3: oklch(0.68 0.17 75);
   --chart-4: oklch(0.55 0.18 330);
-  --chart-5: oklch(0.60 0.14 200);
-  --radius: 0.625rem;
-  --sidebar: oklch(0.985 0.003 260);
-  --sidebar-foreground: oklch(0.13 0.02 260);
-  --sidebar-primary: oklch(0.45 0.18 264);
+  --chart-5: oklch(0.58 0.15 200);
+  --radius: 0.75rem;
+  --sidebar: oklch(0.99 0.002 260);
+  --sidebar-foreground: oklch(0.15 0.02 260);
+  --sidebar-primary: oklch(0.50 0.22 264);
   --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.95 0.02 264);
-  --sidebar-accent-foreground: oklch(0.25 0.06 264);
-  --sidebar-border: oklch(0.91 0.006 260);
-  --sidebar-ring: oklch(0.45 0.18 264);
+  --sidebar-accent: oklch(0.955 0.025 264);
+  --sidebar-accent-foreground: oklch(0.30 0.06 264);
+  --sidebar-border: oklch(0.935 0.005 260);
+  --sidebar-ring: oklch(0.50 0.22 264);
 }
 
 .dark {
-  --background: oklch(0.13 0.015 260);
+  --background: oklch(0.12 0.015 260);
   --foreground: oklch(0.96 0.005 260);
-  --card: oklch(0.18 0.015 260);
+  --card: oklch(0.16 0.015 260);
   --card-foreground: oklch(0.96 0.005 260);
-  --popover: oklch(0.18 0.015 260);
+  --popover: oklch(0.16 0.015 260);
   --popover-foreground: oklch(0.96 0.005 260);
-  --primary: oklch(0.65 0.19 264);
+  --primary: oklch(0.68 0.20 264);
   --primary-foreground: oklch(0.13 0.02 264);
-  --secondary: oklch(0.22 0.015 260);
+  --secondary: oklch(0.20 0.015 260);
   --secondary-foreground: oklch(0.96 0.005 260);
-  --muted: oklch(0.22 0.015 260);
-  --muted-foreground: oklch(0.65 0.02 260);
-  --accent: oklch(0.22 0.03 264);
+  --muted: oklch(0.20 0.015 260);
+  --muted-foreground: oklch(0.62 0.02 260);
+  --accent: oklch(0.20 0.03 264);
   --accent-foreground: oklch(0.96 0.005 260);
   --destructive: oklch(0.65 0.20 25);
   --success: oklch(0.65 0.18 155);
@@ -119,20 +123,20 @@
   --info-foreground: oklch(0.13 0.02 230);
   --border: oklch(1 0 0 / 10%);
   --input: oklch(1 0 0 / 12%);
-  --ring: oklch(0.65 0.19 264);
-  --chart-1: oklch(0.65 0.19 264);
+  --ring: oklch(0.68 0.20 264);
+  --chart-1: oklch(0.68 0.20 264);
   --chart-2: oklch(0.65 0.18 155);
   --chart-3: oklch(0.75 0.14 75);
   --chart-4: oklch(0.65 0.17 330);
   --chart-5: oklch(0.65 0.14 200);
-  --sidebar: oklch(0.16 0.015 260);
+  --sidebar: oklch(0.14 0.015 260);
   --sidebar-foreground: oklch(0.96 0.005 260);
-  --sidebar-primary: oklch(0.65 0.19 264);
+  --sidebar-primary: oklch(0.68 0.20 264);
   --sidebar-primary-foreground: oklch(0.96 0.005 260);
   --sidebar-accent: oklch(0.22 0.03 264);
   --sidebar-accent-foreground: oklch(0.96 0.005 260);
   --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.65 0.19 264);
+  --sidebar-ring: oklch(0.68 0.20 264);
 }
 
 @layer base {
@@ -141,6 +145,7 @@
   }
   body {
     @apply bg-background text-foreground;
+    font-feature-settings: "cv11", "ss01";
   }
   html {
     @apply font-sans;
@@ -149,59 +154,230 @@
     text-rendering: optimizeLegibility;
   }
 
-  /* Consistent focus-visible ring for keyboard users on all interactive
-     elements that don't already opt in. shadcn primitives bring their own
-     ring; this catches plain anchors, raw <button>s, and custom widgets. */
   :focus-visible {
-    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background rounded-md;
+    @apply outline-none ring-2 ring-ring/30 ring-offset-2 ring-offset-background rounded-lg;
   }
 
-  /* Heading defaults — pages can still override, but the baseline is
-     consistent. tracking-tight + text-balance match the PageHeader pattern. */
-  h1 {
-    @apply text-2xl font-semibold tracking-tight text-balance;
+  /* ── Typography hierarchy ── */
+  h1 { @apply text-2xl font-bold tracking-[-0.02em] text-balance; }
+  h2 { @apply text-xl font-bold tracking-[-0.015em] text-balance; }
+  h3 { @apply text-lg font-semibold tracking-tight; }
+  h4 { @apply text-base font-semibold; }
+
+  /* ── Subtle background texture ── */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+    background:
+      radial-gradient(ellipse 80% 50% at 50% -10%, oklch(0.55 0.15 264 / 4%), transparent 60%),
+      radial-gradient(ellipse 60% 40% at 100% 100%, oklch(0.55 0.12 200 / 3%), transparent 50%);
   }
-  h2 {
-    @apply text-xl font-semibold tracking-tight text-balance;
-  }
-  h3 {
-    @apply text-lg font-semibold tracking-tight;
-  }
-  h4 {
-    @apply text-base font-semibold;
+  .dark body::before {
+    background:
+      radial-gradient(ellipse 80% 50% at 50% -10%, oklch(0.55 0.20 264 / 8%), transparent 60%),
+      radial-gradient(ellipse 60% 40% at 100% 100%, oklch(0.55 0.12 200 / 5%), transparent 50%);
   }
 }
 
 @layer utilities {
-  .text-balance {
-    text-wrap: balance;
-  }
+  .text-balance { text-wrap: balance; }
+}
+
+@layer components {
+
+  /* ── Entrance animations ── */
   .animate-in-up {
-    animation: fadeInUp 0.4s ease-out both;
+    animation: atlas-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
   .animate-in-scale {
-    animation: fadeInScale 0.3s ease-out both;
+    animation: atlas-scale 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .animate-in-fade {
+    animation: atlas-fade 0.5s ease-out both;
+  }
+
+  /* ── Stagger delays ── */
+  .stagger-1 { animation-delay: 0.05s; }
+  .stagger-2 { animation-delay: 0.1s; }
+  .stagger-3 { animation-delay: 0.15s; }
+  .stagger-4 { animation-delay: 0.2s; }
+  .stagger-5 { animation-delay: 0.25s; }
+  .stagger-6 { animation-delay: 0.3s; }
+
+  /* ── Premium card surface ── */
+  .atlas-card {
+    @apply relative rounded-2xl bg-card border border-border;
+    box-shadow:
+      0 1px 2px oklch(0 0 0 / 4%),
+      0 4px 12px oklch(0 0 0 / 3%);
+    transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .atlas-card:hover {
+    box-shadow:
+      0 2px 4px oklch(0 0 0 / 5%),
+      0 8px 24px oklch(0 0 0 / 6%),
+      0 0 0 1px oklch(0.55 0.15 264 / 8%);
+    transform: translateY(-1px);
+  }
+  .dark .atlas-card {
+    box-shadow:
+      0 1px 2px oklch(0 0 0 / 15%),
+      0 4px 16px oklch(0 0 0 / 12%);
+  }
+
+  /* ── Hero gradient card ── */
+  .atlas-hero {
+    @apply relative overflow-hidden rounded-2xl;
+    background: linear-gradient(135deg, oklch(0.50 0.22 264) 0%, oklch(0.45 0.20 280) 100%);
+    box-shadow:
+      0 4px 16px oklch(0.50 0.22 264 / 20%),
+      0 8px 32px oklch(0.50 0.22 264 / 10%);
+  }
+  .atlas-hero::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background:
+      radial-gradient(circle at 20% 50%, oklch(1 0 0 / 8%), transparent 50%),
+      radial-gradient(circle at 80% 20%, oklch(0.65 0.15 200 / 15%), transparent 40%);
+  }
+
+  /* ── Status indicators ── */
+  .status-critical {
+    @apply border-destructive/30 bg-destructive/5 text-destructive;
+  }
+  .status-important {
+    @apply border-warning/30 bg-warning/5 text-warning;
+  }
+  .status-normal {
+    @apply border-info/30 bg-info/5 text-info;
+  }
+  .status-success {
+    @apply border-success/30 bg-success/5 text-success;
+  }
+
+  /* ── Mission card ── */
+  .mission-card {
+    @apply relative rounded-xl border bg-card p-4 transition-all duration-200;
+  }
+  .mission-card:hover {
+    @apply border-primary/20 bg-accent/50;
+    box-shadow: 0 4px 12px oklch(0.50 0.22 264 / 6%);
+    transform: translateY(-1px);
+  }
+  .mission-card-critical { @apply border-l-4 border-l-destructive; }
+  .mission-card-important { @apply border-l-4 border-l-warning; }
+  .mission-card-normal { @apply border-l-4 border-l-info; }
+
+  /* ── Progress ring ── */
+  .progress-ring {
+    @apply relative inline-flex items-center justify-center;
+  }
+  .progress-ring-track {
+    stroke: oklch(0.93 0.005 260);
+  }
+  .dark .progress-ring-track {
+    stroke: oklch(0.22 0.015 260);
+  }
+
+  /* ── Stat card ── */
+  .atlas-stat {
+    @apply rounded-xl border border-border bg-card p-4;
+    transition: all 0.2s ease;
+  }
+  .atlas-stat:hover {
+    box-shadow: 0 2px 8px oklch(0 0 0 / 4%);
+  }
+
+  /* ── Chip / pill ── */
+  .atlas-chip {
+    @apply inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold;
+    transition: all 0.15s ease;
+  }
+
+  /* ── Sidebar premium ── */
+  .sidebar-link {
+    @apply flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-all duration-150;
+  }
+  .sidebar-link-active {
+    @apply bg-primary/8 text-primary font-semibold;
+    box-shadow: inset 3px 0 0 oklch(0.50 0.22 264);
+  }
+  .sidebar-link-inactive {
+    @apply text-muted-foreground hover:text-foreground hover:bg-muted/50;
+  }
+
+  /* ── Page header ── */
+  .page-title {
+    @apply text-2xl font-bold tracking-[-0.02em];
+    background: linear-gradient(135deg, oklch(0.15 0.02 260) 0%, oklch(0.35 0.03 264) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+  .dark .page-title {
+    background: linear-gradient(135deg, oklch(0.96 0.005 260) 0%, oklch(0.75 0.10 264) 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  /* ── Shimmer loading ── */
+  .atlas-shimmer {
+    @apply relative overflow-hidden;
+  }
+  .atlas-shimmer::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent 0%, oklch(0.50 0.15 264 / 5%) 50%, transparent 100%);
+    animation: atlas-shimmer 2s ease-in-out infinite;
+  }
+
+  /* ── Pulse dot ── */
+  .pulse-dot {
+    @apply relative;
+  }
+  .pulse-dot::before {
+    content: "";
+    position: absolute;
+    inset: -2px;
+    border-radius: 50%;
+    background: inherit;
+    opacity: 0.4;
+    animation: atlas-pulse 2s ease-out infinite;
   }
 }
 
-@keyframes fadeInUp {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+@keyframes atlas-up {
+  from { opacity: 0; transform: translateY(12px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes atlas-scale {
+  from { opacity: 0; transform: scale(0.95); }
+  to { opacity: 1; transform: scale(1); }
+}
+@keyframes atlas-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes atlas-shimmer {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(100%); }
+}
+@keyframes atlas-pulse {
+  0% { transform: scale(1); opacity: 0.4; }
+  70% { transform: scale(2.5); opacity: 0; }
+  100% { transform: scale(2.5); opacity: 0; }
 }
 
-@keyframes fadeInScale {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
+/* ── Scrollbar styling ── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: oklch(0.80 0.005 260); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: oklch(0.65 0.01 260); }
+.dark ::-webkit-scrollbar-thumb { background: oklch(0.30 0.01 260); }
+.dark ::-webkit-scrollbar-thumb:hover { background: oklch(0.40 0.01 260); }

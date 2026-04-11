@@ -68,11 +68,11 @@ export default async function CoursesPage() {
                   <div className="flex items-center gap-4 text-xs text-muted-foreground">
                     <span className="flex items-center gap-1.5">
                       <Users className="h-4 w-4" />
-                      {course._count.enrollments} students
+                      {course._count.enrollments} {course._count.enrollments === 1 ? "student" : "students"}
                     </span>
                     <span className="flex items-center gap-1.5">
                       <ClipboardList className="h-4 w-4" />
-                      {course._count.assessments} assessments
+                      {course._count.assessments} {course._count.assessments === 1 ? "assessment" : "assessments"}
                     </span>
                   </div>
                 </CardContent>

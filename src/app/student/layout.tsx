@@ -13,10 +13,10 @@ export default function StudentLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen bg-background">
       <StudentSidebar />
       <main id="main-content" className="pl-0 md:pl-64">
-        <div className="px-4 py-6 md:px-8 md:py-8 max-w-7xl mx-auto">
+        <div className="px-4 py-8 md:px-10 md:py-10 max-w-6xl mx-auto">
           <PageTransition>{children}</PageTransition>
         </div>
       </main>
