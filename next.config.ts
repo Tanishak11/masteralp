@@ -6,6 +6,7 @@ const withBundleAnalyzer = bundleAnalyzer({
 });
 
 const nextConfig: NextConfig = {
+  output: "standalone",
   serverExternalPackages: [
     "@google-cloud/storage",
     "@sendgrid/mail",

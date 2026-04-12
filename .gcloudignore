@@ -1,0 +1,13 @@
+node_modules/
+.next/
+.git/
+.env*
+*.md
+.cursor/
+docker-compose*.yml
+.vscode/
+coverage/
+.playwright/
+tests/
+docs/
+presentation/
