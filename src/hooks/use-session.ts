@@ -37,8 +37,24 @@ export function useSession(sessionId: string) {
       if (!res.ok) throw new Error("Failed to submit answer");
       return res.json();
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey });
+    onSuccess: (feedback) => {
+      // Optimistically update the cache with data from the answer response
+      // instead of triggering a full refetch (eliminates flash between questions)
+      queryClient.setQueryData<SessionState>(queryKey, (old) => {
+        if (!old) return old;
+        return {
+          ...old,
+          currentPhase: feedback.nextPhase,
+          currentQuestion: feedback.nextQuestion,
+          progress: feedback.progress,
+        };
+      });
+
+      // If there's no nextQuestion (server needs to generate for next phase),
+      // fall back to invalidation so the query refetches
+      if (!feedback.nextQuestion && feedback.nextPhase !== "COMPLETE") {
+        queryClient.invalidateQueries({ queryKey });
+      }
     },
   });
 

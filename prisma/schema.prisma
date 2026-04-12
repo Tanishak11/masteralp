@@ -1808,6 +1808,7 @@ model SessionQuestion {
   studentAnswer    String?
   selectedIndex    Int?
   isCorrect        Boolean?
+  score            Float?
   confidenceBefore Int?
   confidenceAfter  Int?
   timeToAnswerMs   Int?

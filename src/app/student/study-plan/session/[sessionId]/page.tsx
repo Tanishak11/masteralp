@@ -1,8 +1,8 @@
 "use client";
 
-import { use, useState, useCallback, useRef } from "react";
+import { use, useState, useCallback, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { AnimatePresence } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { Loader2 } from "lucide-react";
 import { useSession } from "@/hooks/use-session";
 import { SessionTopBar } from "@/components/features/session/session-top-bar";
@@ -10,7 +10,8 @@ import { LearnPhase } from "@/components/features/session/learn-phase";
 import { QuestionPhase } from "@/components/features/session/question-phase";
 import { RepairPreamble } from "@/components/features/session/repair-phase";
 import { SessionComplete } from "@/components/features/session/session-complete";
-import type { AnswerFeedback } from "@/lib/types/session";
+import { AnsweredQuestionCard } from "@/components/features/session/answered-question-card";
+import type { AnswerFeedback, AnsweredQuestion } from "@/lib/types/session";
 
 export default function SessionPage({
   params,
@@ -20,10 +21,35 @@ export default function SessionPage({
   const { sessionId } = use(params);
   const router = useRouter();
   const session = useSession(sessionId);
+
+  // Answer history — persists answered questions with their feedback
+  const [answeredQuestions, setAnsweredQuestions] = useState<AnsweredQuestion[]>([]);
   const [feedback, setFeedback] = useState<AnswerFeedback | null>(null);
   const [showRepairPreamble, setShowRepairPreamble] = useState(false);
   const [repairExplanation, setRepairExplanation] = useState<string>();
+
+  // Track the user's current answer data for archiving to history
+  const lastAnswerRef = useRef<{
+    selectedIndex?: number;
+    textAnswer?: string;
+    confidence: number;
+  } | null>(null);
+
   const startedAt = useRef(Date.now());
+  const activeQuestionRef = useRef<HTMLDivElement>(null);
+
+  // Auto-scroll to the new question when history grows
+  useEffect(() => {
+    if (answeredQuestions.length > 0 && activeQuestionRef.current) {
+      const timer = setTimeout(() => {
+        activeQuestionRef.current?.scrollIntoView({
+          behavior: "smooth",
+          block: "start",
+        });
+      }, 150);
+      return () => clearTimeout(timer);
+    }
+  }, [answeredQuestions.length]);
 
   const handleExit = useCallback(() => {
     if (confirm("Save progress and exit? You can resume this session later.")) {
@@ -33,6 +59,13 @@ export default function SessionPage({
 
   const handleAnswer = useCallback(
     async (answer: Parameters<typeof session.answerQuestion.mutateAsync>[0]) => {
+      // Save the user's answer data so we can archive it to history later
+      lastAnswerRef.current = {
+        selectedIndex: answer.selectedIndex,
+        textAnswer: answer.text,
+        confidence: answer.confidence,
+      };
+
       const result = await session.answerQuestion.mutateAsync(answer);
       setFeedback(result);
 
@@ -53,10 +86,25 @@ export default function SessionPage({
   );
 
   const handleNext = useCallback(() => {
+    // Archive the current question + feedback to history BEFORE clearing
+    const state = session.data;
+    if (state?.currentQuestion && feedback) {
+      const entry: AnsweredQuestion = {
+        question: state.currentQuestion,
+        feedback,
+        selectedIndex: lastAnswerRef.current?.selectedIndex,
+        textAnswer: lastAnswerRef.current?.textAnswer,
+        confidence: lastAnswerRef.current?.confidence ?? 3,
+      };
+      setAnsweredQuestions((prev) => [...prev, entry]);
+    }
+
+    // Now clear feedback — the optimistic cache update in the hook
+    // already placed the next question in the cache, so it renders immediately
     setFeedback(null);
     setShowRepairPreamble(false);
-    // React Query invalidation in the hook triggers a refetch
-  }, []);
+    lastAnswerRef.current = null;
+  }, [feedback, session.data]);
 
   const handleAdvanceFromLearn = useCallback(async () => {
     await session.advanceFromLearn.mutateAsync();
@@ -88,14 +136,14 @@ export default function SessionPage({
     <div className="flex min-h-screen flex-col">
       <SessionTopBar
         topicName={state.topicName}
-        progress={state.progress}
+        progress={feedback?.progress ?? state.progress}
         startedAt={startedAt.current}
         onExit={handleExit}
       />
 
       <div className="flex-1">
+        {/* ── LEARN phase ── */}
         <AnimatePresence mode="wait">
-          {/* LEARN phase */}
           {state.currentPhase === "LEARN" && state.learnContent && (
             <LearnPhase
               key="learn"
@@ -107,31 +155,93 @@ export default function SessionPage({
               isAdvancing={session.advanceFromLearn.isPending}
             />
           )}
+        </AnimatePresence>
 
-          {/* REPAIR preamble (shown briefly before repair questions) */}
-          {showRepairPreamble && state.currentPhase === "REPAIR" && !state.currentQuestion && (
-            <RepairPreamble
-              key="repair-preamble"
-              repairExplanation={repairExplanation}
-              topicName={state.topicName}
-            />
-          )}
+        {/* ── Scrolling answer history ── */}
+        {answeredQuestions.length > 0 && state.currentPhase !== "LEARN" && (
+          <div className="mx-auto max-w-2xl px-4 pt-6 sm:px-6 space-y-2">
+            {answeredQuestions.map((entry, i) => {
+              // Show phase divider when the phase changes between questions
+              const prevPhase =
+                i > 0 ? answeredQuestions[i - 1].question.phase : null;
+              const showPhaseDivider =
+                prevPhase !== null && prevPhase !== entry.question.phase;
 
-          {/* Question phases: QUICK_CHECK, PRACTICE, REPAIR, MASTERY_CHECK */}
-          {state.currentQuestion &&
-            ["QUICK_CHECK", "PRACTICE", "REPAIR", "MASTERY_CHECK"].includes(state.currentPhase) && (
-              <QuestionPhase
-                key={state.currentQuestion.id}
-                question={state.currentQuestion}
-                phase={state.currentQuestion.phase}
-                onAnswer={handleAnswer}
-                feedback={feedback}
-                onNext={handleNext}
-                isSubmitting={session.answerQuestion.isPending}
+              return (
+                <div key={entry.question.id}>
+                  {showPhaseDivider && (
+                    <div className="flex items-center gap-3 py-2">
+                      <div className="h-px flex-1 bg-border" />
+                      <span className="text-[10px] font-semibold uppercase text-muted-foreground tracking-wider">
+                        {entry.question.phase.replace("_", " ")}
+                      </span>
+                      <div className="h-px flex-1 bg-border" />
+                    </div>
+                  )}
+                  <AnsweredQuestionCard entry={entry} index={i} />
+                </div>
+              );
+            })}
+          </div>
+        )}
+
+        {/* ── Repair preamble (inline between history and active question) ── */}
+        <AnimatePresence>
+          {showRepairPreamble && feedback && (
+            <motion.div
+              key="repair-preamble-inline"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+            >
+              <RepairPreamble
+                repairExplanation={repairExplanation}
+                topicName={state.topicName}
               />
-            )}
+            </motion.div>
+          )}
+        </AnimatePresence>
 
-          {/* COMPLETE phase */}
+        {/* ── Active question (with scroll anchor) ── */}
+        <div ref={activeQuestionRef}>
+          <AnimatePresence mode="wait">
+            {state.currentQuestion &&
+              ["QUICK_CHECK", "PRACTICE", "REPAIR", "MASTERY_CHECK"].includes(
+                state.currentPhase,
+              ) && (
+                <QuestionPhase
+                  key={state.currentQuestion.id}
+                  question={state.currentQuestion}
+                  phase={state.currentQuestion.phase}
+                  onAnswer={handleAnswer}
+                  feedback={feedback}
+                  onNext={handleNext}
+                  isSubmitting={session.answerQuestion.isPending}
+                />
+              )}
+
+            {/* Generating questions state */}
+            {!state.currentQuestion &&
+              state.currentPhase !== "LEARN" &&
+              state.currentPhase !== "COMPLETE" &&
+              !showRepairPreamble && (
+                <div
+                  key="generating"
+                  className="flex h-[50vh] items-center justify-center"
+                >
+                  <div className="text-center space-y-3">
+                    <Loader2 className="h-6 w-6 animate-spin text-primary mx-auto" />
+                    <p className="text-sm text-muted-foreground">
+                      Preparing next questions...
+                    </p>
+                  </div>
+                </div>
+              )}
+          </AnimatePresence>
+        </div>
+
+        {/* ── COMPLETE phase ── */}
+        <AnimatePresence>
           {state.currentPhase === "COMPLETE" && state.result && (
             <SessionComplete
               key="complete"
@@ -139,19 +249,6 @@ export default function SessionPage({
               topicName={state.topicName}
             />
           )}
-
-          {/* Generating questions state */}
-          {!state.currentQuestion &&
-            state.currentPhase !== "LEARN" &&
-            state.currentPhase !== "COMPLETE" &&
-            !showRepairPreamble && (
-              <div key="generating" className="flex h-[50vh] items-center justify-center">
-                <div className="text-center space-y-3">
-                  <Loader2 className="h-6 w-6 animate-spin text-primary mx-auto" />
-                  <p className="text-sm text-muted-foreground">Preparing next questions...</p>
-                </div>
-              </div>
-            )}
         </AnimatePresence>
       </div>
     </div>

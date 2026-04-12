@@ -17,6 +17,7 @@ import { recordScoredPracticeResponse, awardXp } from "@/lib/services/gamificati
 import { recordActivity } from "@/lib/services/streaks";
 import { markStudyPlansStaleForStudent } from "@/lib/services/study-plan-freshness";
 import { logEvent } from "@/lib/services/events";
+import { logger } from "@/lib/logger";
 import type {
   SessionState,
   SessionPhase,
@@ -149,9 +150,9 @@ function normalizeQuestions(questions: PracticeQuestion[]): PracticeQuestion[] {
   });
 }
 
-/** Fallback: generate MC questions directly via AI when generateTopicPractice fails
- *  to produce gradeable questions. */
-async function generateFallbackMCQuestions(
+/** Fallback: generate a mix of MC + short-answer questions directly via AI
+ *  when generateTopicPractice fails to produce gradeable questions. */
+async function generateFallbackQuestions(
   topicName: string,
   count: number,
   difficulty: "EASY" | "MEDIUM" | "HARD",
@@ -159,24 +160,41 @@ async function generateFallbackMCQuestions(
   const ai = getAIProvider();
   // Always request at least 3 to improve reliability, then slice
   const requestCount = Math.max(count, 3);
+  // Roughly half MC, half short-answer
+  const mcCount = Math.ceil(requestCount / 2);
+  const saCount = requestCount - mcCount;
+
   const raw = await ai.generateText({
     messages: [
-      { role: "system", content: "You generate multiple-choice quiz questions. Output valid JSON only. No markdown fences." },
+      { role: "system", content: "You generate quiz questions. Output valid JSON only. No markdown fences." },
       {
         role: "user",
-        content: `Generate ${requestCount} ${difficulty.toLowerCase()} multiple-choice questions about "${topicName}".
+        content: `Generate ${requestCount} ${difficulty.toLowerCase()} questions about "${topicName}".
+Include a MIX of question types: ${mcCount} multiple-choice and ${saCount} short-answer.
 
 Return a JSON array where each item has:
+- "type": either "MULTIPLE_CHOICE" or "SHORT_ANSWER"
 - "prompt": the question text (string)
+
+For MULTIPLE_CHOICE questions also include:
 - "options": array of 4 answer choices (strings)
 - "correctIndex": index (0-3) of the correct answer
-- "explanation": brief explanation of why the correct answer is right (string)
+
+For SHORT_ANSWER questions also include:
+- "correctAnswer": the expected answer (a concise phrase or sentence)
+
+All questions should include:
+- "explanation": brief explanation of why the answer is correct (string)
 - "difficulty": "${difficulty}"
 
-Example: [{"prompt":"What is...?","options":["A","B","C","D"],"correctIndex":0,"explanation":"Because...","difficulty":"${difficulty}"}]`,
+Example:
+[
+  {"type":"MULTIPLE_CHOICE","prompt":"What is...?","options":["A","B","C","D"],"correctIndex":0,"explanation":"Because...","difficulty":"${difficulty}"},
+  {"type":"SHORT_ANSWER","prompt":"Explain...","correctAnswer":"The answer is...","explanation":"Because...","difficulty":"${difficulty}"}
+]`,
       },
     ],
-    maxTokens: 2000,
+    maxTokens: 2500,
     temperature: 0.4,
     json: true,
   });
@@ -184,16 +202,30 @@ Example: [{"prompt":"What is...?","options":["A","B","C","D"],"correctIndex":0,"
   try {
     const parsed = JSON.parse(raw ?? "[]");
     const arr = Array.isArray(parsed) ? parsed : (parsed?.questions ? parsed.questions : []);
-    return arr.map((q: Record<string, unknown>) => ({
-      type: "MULTIPLE_CHOICE" as const,
-      prompt: String(q.prompt ?? q.question ?? ""),
-      options: Array.isArray(q.options) ? q.options.map(String) : (Array.isArray(q.choices) ? q.choices.map(String) : []),
-      correctIndex: typeof q.correctIndex === "number" ? q.correctIndex : (typeof q.correct_index === "number" ? q.correct_index : (typeof q.answer === "number" ? q.answer : 0)),
-      explanation: String(q.explanation ?? ""),
-      topic: topicName,
-      difficulty: (q.difficulty as "EASY" | "MEDIUM" | "HARD") ?? difficulty,
-      rationale: "",
-    }));
+    return arr.map((q: Record<string, unknown>) => {
+      const isShortAnswer = q.type === "SHORT_ANSWER" || (!q.options && q.correctAnswer);
+      if (isShortAnswer) {
+        return {
+          type: "SHORT_ANSWER" as const,
+          prompt: String(q.prompt ?? q.question ?? ""),
+          correctAnswer: String(q.correctAnswer ?? q.correct_answer ?? ""),
+          explanation: String(q.explanation ?? ""),
+          topic: topicName,
+          difficulty: (q.difficulty as "EASY" | "MEDIUM" | "HARD") ?? difficulty,
+          rationale: "",
+        };
+      }
+      return {
+        type: "MULTIPLE_CHOICE" as const,
+        prompt: String(q.prompt ?? q.question ?? ""),
+        options: Array.isArray(q.options) ? q.options.map(String) : (Array.isArray(q.choices) ? q.choices.map(String) : []),
+        correctIndex: typeof q.correctIndex === "number" ? q.correctIndex : (typeof q.correct_index === "number" ? q.correct_index : (typeof q.answer === "number" ? q.answer : 0)),
+        explanation: String(q.explanation ?? ""),
+        topic: topicName,
+        difficulty: (q.difficulty as "EASY" | "MEDIUM" | "HARD") ?? difficulty,
+        rationale: "",
+      };
+    });
   } catch {
     return [];
   }
@@ -410,6 +442,100 @@ export async function advanceFromLearn(
   return buildSessionState(sessionId);
 }
 
+// ─── TEXT ANSWER GRADING ────────────────────────────────────────────────────
+
+const CORRECT_THRESHOLD = 0.7;
+
+interface TextGradeResult {
+  score: number;   // 0.0 – 1.0
+  feedback: string; // AI-generated explanation of the score
+}
+
+/**
+ * AI-powered grading for text/short-answer questions.
+ * Returns a score (0-1) and brief feedback explaining the grade.
+ * Falls back to heuristic keyword overlap if AI is unavailable.
+ */
+async function gradeSessionTextAnswer(
+  questionText: string,
+  correctAnswer: string,
+  studentAnswer: string,
+): Promise<TextGradeResult> {
+  // Quick exact-match shortcut
+  if (studentAnswer.trim().toLowerCase() === correctAnswer.trim().toLowerCase()) {
+    return { score: 1.0, feedback: "Perfect match." };
+  }
+
+  // Empty answer
+  if (!studentAnswer.trim()) {
+    return { score: 0, feedback: "No answer provided." };
+  }
+
+  try {
+    const ai = getAIProvider();
+    const raw = await ai.generateText({
+      messages: [
+        {
+          role: "system",
+          content: `You grade student answers. Return ONLY valid JSON: {"score": <number 0-10>, "feedback": "<1-2 sentences>"}
+Score guide:
+- 10: Perfect or equivalent answer
+- 7-9: Correct core idea with minor omissions or wording differences
+- 4-6: Partially correct — shows some understanding but missing key elements
+- 1-3: Mostly wrong but shows minimal relevant knowledge
+- 0: Completely wrong or irrelevant
+Be fair — synonyms and rephrasings of the correct answer should score high.`,
+        },
+        {
+          role: "user",
+          content: `Question: ${questionText}\nExpected answer: ${correctAnswer}\nStudent answer: ${studentAnswer}`,
+        },
+      ],
+      maxTokens: 150,
+      temperature: 0.1,
+      json: true,
+    });
+
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      const rawScore = typeof parsed.score === "number" ? parsed.score : 5;
+      const score = Math.max(0, Math.min(1, rawScore / 10));
+      const feedback = typeof parsed.feedback === "string" ? parsed.feedback : "";
+      return { score, feedback };
+    }
+  } catch (err) {
+    logger.warn("AI text grading failed, using heuristic fallback", { error: String(err) });
+  }
+
+  // Heuristic fallback: keyword overlap
+  return heuristicGrade(correctAnswer, studentAnswer);
+}
+
+/** Keyword-overlap heuristic when AI is unavailable. */
+function heuristicGrade(correctAnswer: string, studentAnswer: string): TextGradeResult {
+  const normalize = (s: string) =>
+    s.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
+
+  const expectedWords = new Set(normalize(correctAnswer));
+  const studentWords = normalize(studentAnswer);
+
+  if (expectedWords.size === 0) {
+    return { score: 0.5, feedback: "Could not evaluate automatically." };
+  }
+
+  const overlap = studentWords.filter((w) => expectedWords.has(w)).length;
+  const ratio = overlap / expectedWords.size;
+  const score = Math.min(1, ratio * 1.2); // slight boost for partial overlap
+
+  let feedback: string;
+  if (score >= 0.8) feedback = "Your answer covers the key concepts.";
+  else if (score >= 0.5) feedback = "Your answer partially covers the expected concepts.";
+  else if (score > 0) feedback = "Your answer touches on some relevant ideas but is missing key elements.";
+  else feedback = "Your answer doesn't match the expected concepts.";
+
+  return { score: Math.round(score * 100) / 100, feedback };
+}
+
 // ─── ANSWER QUESTION ────────────────────────────────────────────────────────
 
 export async function answerQuestion(
@@ -425,21 +551,35 @@ export async function answerQuestion(
   if (question.sessionId !== sessionId) throw new Error("Question not in this session");
   if (question.studentAnswer !== null) throw new Error("Already answered");
 
-  // Grade
+  // Grade — MC uses exact index match; text uses AI-powered partial credit
   let isCorrect = false;
+  let score: number | null = null;
+  let gradingFeedback: string | undefined;
+
   if (answer.selectedIndex !== undefined && question.correctIndex !== null) {
+    // Multiple choice: binary correct/wrong
     isCorrect = answer.selectedIndex === question.correctIndex;
+    score = isCorrect ? 1.0 : 0.0;
   } else if (answer.text !== undefined) {
-    isCorrect = answer.text.trim().toLowerCase() === question.correctAnswer.trim().toLowerCase();
+    // Text answer: AI-powered grading with partial credit
+    const gradeResult = await gradeSessionTextAnswer(
+      question.questionText,
+      question.correctAnswer,
+      answer.text,
+    );
+    score = gradeResult.score;
+    gradingFeedback = gradeResult.feedback;
+    isCorrect = score >= CORRECT_THRESHOLD;
   }
 
-  // Update question
+  // Update question (now includes score)
   await db.sessionQuestion.update({
     where: { id: questionId },
     data: {
       studentAnswer: answer.text ?? String(answer.selectedIndex ?? ""),
       selectedIndex: answer.selectedIndex ?? null,
       isCorrect,
+      score,
       confidenceBefore: answer.confidence,
       timeToAnswerMs: answer.timeMs,
       answeredAt: new Date(),
@@ -462,11 +602,13 @@ export async function answerQuestion(
     });
   } catch { /* non-critical */ }
 
-  // XP for correct answer
+  // XP — scales with score for text answers, binary for MC
   let xpEarned = 0;
-  if (isCorrect) {
-    xpEarned = XP_CORRECT_ANSWER;
-    await awardXp(studentId, session.courseId, XP_CORRECT_ANSWER, "Correct session answer", sessionId);
+  if (score !== null && score > 0) {
+    xpEarned = Math.round(XP_CORRECT_ANSWER * score);
+    if (xpEarned > 0) {
+      await awardXp(studentId, session.courseId, xpEarned, "Session answer", sessionId);
+    }
   }
 
   // Update session difficulty tracking
@@ -508,9 +650,10 @@ export async function answerQuestion(
 
   return {
     isCorrect,
+    score: score ?? undefined,
     correctIndex: question.correctIndex ?? undefined,
     correctAnswer: question.correctAnswer,
-    explanation: question.explanation ?? undefined,
+    explanation: gradingFeedback ?? question.explanation ?? undefined,
     nextPhase,
     repairExplanation: repairExplanation ?? undefined,
     xpEarned,
@@ -665,7 +808,7 @@ async function generateQuestionsWithFallback(
 
   // Fallback: generate MC questions directly
   try {
-    const fallback = await generateFallbackMCQuestions(topicName, count, difficulty);
+    const fallback = await generateFallbackQuestions(topicName, count, difficulty);
     return normalizeQuestions(fallback);
   } catch { /* fallback also failed */ }
 
@@ -690,7 +833,7 @@ async function generateMasteryCheckQuestions(
 ) {
   const existing = await db.sessionQuestion.count({ where: { sessionId: session.id } });
   // Generate 3 mixed-difficulty questions in one shot for efficiency
-  const qs = await generateFallbackMCQuestions(session.topicName, 3, "MEDIUM");
+  const qs = await generateFallbackQuestions(session.topicName, 3, "MEDIUM");
   // Assign difficulty labels: first=EASY, second=MEDIUM, third=HARD
   const labeled = normalizeQuestions(qs).slice(0, 3).map((q, i) => ({
     ...q,

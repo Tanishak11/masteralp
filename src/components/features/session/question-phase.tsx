@@ -12,6 +12,7 @@ import {
   Target,
   HelpCircle,
   Trophy,
+  CircleDot,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { SessionQuestionPublic, AnswerFeedback, QuestionPhase } from "@/lib/types/session";
@@ -178,32 +179,66 @@ export function QuestionPhase({
             animate={{ opacity: 1, y: 0 }}
             className="space-y-4"
           >
-            {/* Correct/Wrong banner */}
-            <div
-              className={cn(
-                "rounded-xl px-5 py-4",
-                feedback.isCorrect
-                  ? "bg-emerald-50 border border-emerald-200 dark:bg-emerald-900/20 dark:border-emerald-800"
-                  : "bg-red-50 border border-red-200 dark:bg-red-900/20 dark:border-red-800",
-              )}
-            >
-              <div className="flex items-center gap-2 mb-1">
-                {feedback.isCorrect ? (
-                  <CheckCircle2 className="h-5 w-5 text-emerald-500" />
-                ) : (
-                  <XCircle className="h-5 w-5 text-red-500" />
-                )}
-                <span className={cn("text-sm font-semibold", feedback.isCorrect ? "text-emerald-700 dark:text-emerald-400" : "text-red-700 dark:text-red-400")}>
-                  {feedback.isCorrect ? "Correct!" : "Not quite"}
-                </span>
-                {feedback.xpEarned > 0 && (
-                  <span className="ml-auto text-xs font-bold text-amber-600">+{feedback.xpEarned} XP</span>
-                )}
-              </div>
-              {feedback.explanation && (
-                <p className="text-sm text-foreground/80">{feedback.explanation}</p>
-              )}
-            </div>
+            {/* Correct / Partial / Wrong banner */}
+            {(() => {
+              const isPartial = feedback.score !== undefined
+                && feedback.score > 0
+                && feedback.score < 0.7;
+              const scorePercent = feedback.score !== undefined
+                ? Math.round(feedback.score * 100)
+                : undefined;
+
+              let bannerClass: string;
+              let icon: React.ReactNode;
+              let label: string;
+
+              if (feedback.isCorrect) {
+                bannerClass = "bg-emerald-50 border border-emerald-200 dark:bg-emerald-900/20 dark:border-emerald-800";
+                icon = <CheckCircle2 className="h-5 w-5 text-emerald-500" />;
+                label = scorePercent !== undefined && scorePercent < 100
+                  ? `${scorePercent}% — Correct!`
+                  : "Correct!";
+              } else if (isPartial) {
+                bannerClass = "bg-amber-50 border border-amber-200 dark:bg-amber-900/20 dark:border-amber-800";
+                icon = <CircleDot className="h-5 w-5 text-amber-500" />;
+                label = `${scorePercent}% — Partial credit`;
+              } else {
+                bannerClass = "bg-red-50 border border-red-200 dark:bg-red-900/20 dark:border-red-800";
+                icon = <XCircle className="h-5 w-5 text-red-500" />;
+                label = scorePercent !== undefined && scorePercent > 0
+                  ? `${scorePercent}% — Not quite`
+                  : "Not quite";
+              }
+
+              const labelColor = feedback.isCorrect
+                ? "text-emerald-700 dark:text-emerald-400"
+                : isPartial
+                  ? "text-amber-700 dark:text-amber-400"
+                  : "text-red-700 dark:text-red-400";
+
+              return (
+                <div className={cn("rounded-xl px-5 py-4", bannerClass)}>
+                  <div className="flex items-center gap-2 mb-1">
+                    {icon}
+                    <span className={cn("text-sm font-semibold", labelColor)}>
+                      {label}
+                    </span>
+                    {feedback.xpEarned > 0 && (
+                      <span className="ml-auto text-xs font-bold text-amber-600">+{feedback.xpEarned} XP</span>
+                    )}
+                  </div>
+                  {feedback.explanation && (
+                    <p className="text-sm text-foreground/80">{feedback.explanation}</p>
+                  )}
+                  {/* Show expected answer for partial/wrong text answers */}
+                  {!feedback.isCorrect && feedback.correctAnswer && !hasOptions && (
+                    <p className="text-sm mt-2 text-foreground/60">
+                      <span className="font-medium">Expected:</span> {feedback.correctAnswer}
+                    </p>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Calibration feedback */}
             {feedback.calibrationFeedback && (
@@ -231,7 +266,11 @@ export function QuestionPhase({
               onClick={onNext}
               className="w-full gap-2 rounded-xl font-semibold"
             >
-              Continue
+              {feedback.nextPhase === "COMPLETE"
+                ? "See Results"
+                : feedback.nextPhase === "REPAIR" && feedback.repairExplanation
+                  ? "Continue to Review"
+                  : "Next Question"}
               <ArrowRight className="h-4 w-4" />
             </Button>
           </motion.div>

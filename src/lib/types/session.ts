@@ -61,6 +61,8 @@ export interface SessionQuestionPublic {
 
 export interface AnswerFeedback {
   isCorrect: boolean;
+  /** 0.0–1.0 score for text answers; 0 or 1 for MC. */
+  score?: number;
   correctIndex?: number;
   correctAnswer?: string;
   explanation?: string;
@@ -104,6 +106,20 @@ export interface PhaseResult {
   phase: string;
   questionsAsked: number;
   correctCount: number;
+}
+
+// ─── Answered question history (client-side) ─────────────────────────────────
+
+/** A question that has been answered, bundled with its feedback for history display. */
+export interface AnsweredQuestion {
+  question: SessionQuestionPublic;
+  feedback: AnswerFeedback;
+  /** The user's selected option index (for MC) */
+  selectedIndex?: number;
+  /** The user's text answer (for short answer) */
+  textAnswer?: string;
+  /** Confidence level chosen before answering (1-5) */
+  confidence: number;
 }
 
 // ─── API request/response shapes ───────────────────────────────────────────
