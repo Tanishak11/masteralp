@@ -9,11 +9,12 @@ import {
   apiError,
 } from "@/lib/api-utils";
 import { explainRequestSchema } from "@/lib/validations";
+import { trackExplanationView } from "@/lib/services/events";
 
 export async function POST(req: Request) {
   const authResult = await requireAuth();
   if (isErrorResponse(authResult)) return authResult;
-  const { userId } = authResult;
+  const { userId, session } = authResult;
 
   const rl = rateLimit(`explain:${userId}`, 20, 60_000);
   if (!rl.success) return tooManyRequests();
@@ -29,6 +30,10 @@ export async function POST(req: Request) {
       isCorrect: false,
       confidence: "LOW",
     });
+
+    if (session.user.role === "STUDENT") {
+      trackExplanationView({ userId, source: "study-plan" });
+    }
 
     return NextResponse.json({ explanation });
   } catch {

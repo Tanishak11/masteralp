@@ -29,21 +29,25 @@ declare module "next-auth" {
 
 /**
  * Email verification enforcement.
- * Set REQUIRE_EMAIL_VERIFICATION=true on production to gate login behind
- * a successful email verification. When off (default), we still write the
- * verification token at registration time — we just don't block sign-in
- * on it. That way the demo accounts keep working and dev iteration is
- * frictionless, while production can enforce it with a single env var.
  *
- * Implementation note: we stash `emailVerifiedAt` inside
- * `User.preferences` (a Json field) rather than a dedicated column to
- * avoid a migration. The register route sets
- * `preferences.emailVerificationToken`; the verify-email route moves that
- * to `preferences.emailVerifiedAt`.
+ * Defaults: ON in production, OFF everywhere else. Set
+ * REQUIRE_EMAIL_VERIFICATION explicitly ("true"/"false") to override —
+ * useful for forcing it on in a staging deploy, or off for a prod smoke
+ * test against seeded accounts.
+ *
+ * When verification is off we still write the token at registration so
+ * flipping the flag later doesn't strand existing users.
+ *
+ * Implementation note: `emailVerifiedAt` lives inside `User.preferences`
+ * (a Json field) rather than a dedicated column to avoid a migration.
+ * The register route sets `preferences.emailVerificationToken`; the
+ * verify-email route moves that to `preferences.emailVerifiedAt`.
  */
 function requireEmailVerification(): boolean {
   const flag = process.env.REQUIRE_EMAIL_VERIFICATION;
-  return flag === "true" || flag === "1";
+  if (flag === "true" || flag === "1") return true;
+  if (flag === "false" || flag === "0") return false;
+  return process.env.NODE_ENV === "production";
 }
 
 function isEmailVerified(prefs: unknown): boolean {

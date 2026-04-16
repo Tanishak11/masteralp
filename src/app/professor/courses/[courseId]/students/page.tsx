@@ -18,7 +18,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { Plus, Users, Loader2, AlertTriangle, ArrowRight, Upload, Search, AlertCircle, RefreshCcw } from "lucide-react";
+import { Plus, Users, Loader2, AlertTriangle, ArrowRight, Upload, Search, AlertCircle, RefreshCcw, FileSpreadsheet } from "lucide-react";
 import { toast } from "sonner";
 
 interface MasteryInfo {
@@ -355,10 +355,58 @@ export default function CourseStudentsPage() {
           <DialogHeader>
             <DialogTitle>Bulk enroll students</DialogTitle>
             <DialogDescription>
-              Paste student emails separated by commas, semicolons, or newlines.
+              Upload a CSV (one email per row, or first column = email) or paste emails directly.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleBulkEnroll} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="roster-csv" className="cursor-pointer">
+                <span className="inline-flex items-center gap-2 rounded-md border border-dashed border-border bg-muted/30 px-3 py-2 text-sm hover:bg-muted/50 transition-colors">
+                  <FileSpreadsheet className="h-4 w-4 text-muted-foreground" />
+                  Upload roster.csv
+                </span>
+              </Label>
+              <input
+                id="roster-csv"
+                type="file"
+                accept=".csv,text/csv"
+                className="sr-only"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    // Take the first @-containing cell of every row. This
+                    // handles SIS exports where the email column isn't
+                    // necessarily first (e.g. lastname, firstname, email).
+                    // Header rows naturally drop out because no cell has @.
+                    const text = String(reader.result ?? "");
+                    const emails = text
+                      .split(/\r?\n/)
+                      .map((line) => {
+                        const cells = line.split(",").map((c) =>
+                          c.trim().replace(/^"|"$/g, "")
+                        );
+                        return cells.find((c) => c.includes("@")) ?? "";
+                      })
+                      .filter((cell) => cell.length > 0);
+                    if (emails.length === 0) {
+                      toast.error("No emails found in CSV");
+                      return;
+                    }
+                    setBulkEmails(
+                      bulkEmails.trim()
+                        ? `${bulkEmails.trim()}\n${emails.join("\n")}`
+                        : emails.join("\n")
+                    );
+                    toast.success(`Loaded ${emails.length} email${emails.length !== 1 ? "s" : ""} from CSV`);
+                  };
+                  reader.readAsText(file);
+                  // Allow re-uploading the same file in the same session.
+                  e.target.value = "";
+                }}
+              />
+            </div>
             <div className="space-y-2">
               <Label>Student emails</Label>
               <Textarea
@@ -368,7 +416,7 @@ export default function CourseStudentsPage() {
                 rows={6}
               />
               <p className="text-xs text-muted-foreground">
-                Students must already have registered accounts.
+                Students who haven&apos;t registered yet will be reported back so you can invite them.
               </p>
             </div>
             <div className="flex justify-end gap-3">

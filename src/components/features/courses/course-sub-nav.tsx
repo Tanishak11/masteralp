@@ -13,6 +13,7 @@ const tabs = [
   { name: "Confidence", segment: "/confidence" },
   { name: "Taxonomy", segment: "/taxonomy" },
   { name: "Materials", segment: "/materials" },
+  { name: "Engagement", segment: "/engagement" },
   { name: "Analytics", segment: "/analytics" },
   { name: "Compare", segment: "/compare" },
   { name: "Settings", segment: "/settings" },

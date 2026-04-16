@@ -55,6 +55,16 @@ export function rateLimit(
 
 // ── Redis-backed async rate limiter (multi-instance safe) ───────────
 
+const isProduction = process.env.NODE_ENV === "production";
+
+if (isProduction && !process.env.REDIS_URL) {
+  // Loud at module load so it shows up in Cloud Run startup logs and Sentry.
+  // We still crash on first call below — this is just the early warning.
+  logger.error(
+    "FATAL CONFIG: REDIS_URL is not set in production. Atlas runs on Cloud Run with up to 3 instances; in-memory rate limiting cannot enforce limits across instances. Set REDIS_URL or shrink to --max-instances=1."
+  );
+}
+
 let redisClient: import("ioredis").default | null = null;
 let redisConnecting = false;
 let redisFailed = false;
@@ -143,6 +153,17 @@ export async function rateLimitAsync(
     }
   } catch (err) {
     logger.warn("Redis rate-limit check failed, using memory fallback", { error: String(err) });
+  }
+
+  // In production we refuse to silently fall back to in-memory limiting.
+  // Multi-instance Cloud Run means the in-memory store gives false guarantees
+  // (one instance allows what another denied). Throwing here surfaces the
+  // misconfiguration as a 500 + Sentry alert on the first rate-limited route
+  // hit, instead of letting auth/register/etc. quietly bypass throttling.
+  if (isProduction) {
+    throw new Error(
+      "Rate limiter requires Redis in production. Set REDIS_URL on the Cloud Run service."
+    );
   }
 
   return memoryCheck(key, limit, windowMs);

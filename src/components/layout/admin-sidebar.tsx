@@ -14,6 +14,7 @@ import {
   LogOut,
   GraduationCap,
   ChevronDown,
+  Target,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -44,6 +45,12 @@ const navGroups = [
     items: [
       { name: "Compliance", href: "/admin/compliance", icon: Shield },
       { name: "Audit Log", href: "/admin/audit-log", icon: ScrollText },
+    ],
+  },
+  {
+    label: "Pilot",
+    items: [
+      { name: "Pilot Scorecard", href: "/admin/pilot-scorecard", icon: Target },
     ],
   },
 ];

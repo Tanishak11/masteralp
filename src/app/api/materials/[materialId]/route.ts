@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getMaterialDetail, deleteMaterial, reprocessMaterial, reanalyzeMaterial } from "@/lib/services/materials";
+import { trackMaterialView } from "@/lib/services/events";
 
 import { requireAuth, isErrorResponse } from "@/lib/api-utils";
 export async function GET(
@@ -9,12 +10,23 @@ export async function GET(
 ) {
   const authResult = await requireAuth();
   if (isErrorResponse(authResult)) return authResult;
-  const { userId } = authResult;
+  const { userId, session } = authResult;
 
   const { materialId } = await params;
   const material = await getMaterialDetail(materialId, userId, true);
   if (!material) {
     return NextResponse.json({ error: "Material not found" }, { status: 404 });
+  }
+
+  // Only track student opens — professor previews aren't "engagement".
+  // courseId may be null for materials that live in the general library.
+  if (session.user.role === "STUDENT") {
+    trackMaterialView({
+      userId,
+      materialId,
+      courseId: material.courseId ?? undefined,
+      source: "library",
+    });
   }
 
   return NextResponse.json(material);

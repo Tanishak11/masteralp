@@ -67,6 +67,18 @@ export default async function ProfessorOverviewPage() {
   const courseCount = courses.length;
   const avgScore = avgScoreResult._avg.percentage;
 
+  // Onboarding completion — used to surface a "finish setup" banner.
+  // Course presence already gates the empty state above, so this banner
+  // only fires when the professor has a course but skipped a later step.
+  const needsSetup =
+    courseCount > 0 &&
+    (studentCount === 0 || assessmentCount === 0 || materialCount === 0);
+  const setupRemaining = [
+    studentCount === 0 && "students",
+    materialCount === 0 && "materials",
+    assessmentCount === 0 && "an assessment",
+  ].filter(Boolean) as string[];
+
   const alertMap = new Map<
     string,
     {
@@ -115,9 +127,9 @@ export default async function ProfessorOverviewPage() {
         </p>
 
         <Button asChild size="lg">
-          <Link href="/professor/courses/new">
-            <Plus className="mr-2 h-4 w-4" />
-            Create your first course
+          <Link href="/professor/onboarding">
+            <ArrowRight className="mr-2 h-4 w-4" />
+            Get started
           </Link>
         </Button>
 
@@ -153,6 +165,28 @@ export default async function ProfessorOverviewPage() {
           </Link>
         </Button>
       </PageHeader>
+
+      {needsSetup && (
+        <Card className="border-primary/30 bg-primary/5">
+          <CardContent className="flex items-center gap-3 py-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">
+              <Sparkles className="h-4 w-4" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-medium">Finish setting up your course</p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                Still needed: {setupRemaining.join(", ")}.
+              </p>
+            </div>
+            <Button asChild size="sm" variant="outline">
+              <Link href="/professor/onboarding">
+                Resume setup
+                <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+      )}
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         {stats.map((stat) => (

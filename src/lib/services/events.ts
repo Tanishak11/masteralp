@@ -56,6 +56,53 @@ export async function logEvent(params: LogEventParams) {
   }
 }
 
+/**
+ * Fire-and-forget instrumentation helper for material reads. Used by the
+ * material detail/explore pages and the explanation generator so the
+ * professor engagement dashboard can surface "which materials are students
+ * actually opening" without changing every call site to wrap logEvent().
+ *
+ * Always void-returning so callers can drop it inline. Errors are already
+ * swallowed inside logEvent.
+ */
+export function trackMaterialView(args: {
+  userId: string;
+  materialId: string;
+  chunkId?: string;
+  courseId?: string;
+  source?: "library" | "study-plan" | "explanation" | "session";
+}): void {
+  void logEvent({
+    type: "MATERIAL_VIEWED",
+    userId: args.userId,
+    courseId: args.courseId,
+    payload: {
+      materialId: args.materialId,
+      chunkId: args.chunkId,
+      source: args.source ?? "library",
+    },
+  });
+}
+
+export function trackExplanationView(args: {
+  userId: string;
+  conceptId?: string;
+  courseId?: string;
+  topicId?: string;
+  source?: "study-plan" | "session" | "review" | "practice";
+}): void {
+  void logEvent({
+    type: "EXPLANATION_VIEWED",
+    userId: args.userId,
+    courseId: args.courseId,
+    conceptId: args.conceptId,
+    topicId: args.topicId,
+    payload: {
+      source: args.source ?? "study-plan",
+    },
+  });
+}
+
 export async function logEvents(events: LogEventParams[]) {
   try {
     const [dbResult] = await Promise.allSettled([
