@@ -3,11 +3,11 @@
 import { cn } from "@/lib/utils";
 
 const LEVELS = [
-  { value: 1, label: "Guessing", emoji: "🎲" },
-  { value: 2, label: "Unsure", emoji: "😕" },
-  { value: 3, label: "Maybe", emoji: "🤔" },
-  { value: 4, label: "Confident", emoji: "😊" },
-  { value: 5, label: "Very Sure", emoji: "🤓" },
+  { value: 1, label: "Guessing" },
+  { value: 2, label: "Unsure" },
+  { value: 3, label: "Maybe" },
+  { value: 4, label: "Confident" },
+  { value: 5, label: "Very sure" },
 ];
 
 interface ConfidenceSliderProps {
@@ -18,9 +18,9 @@ interface ConfidenceSliderProps {
 
 export function ConfidenceSlider({ value, onChange, disabled }: ConfidenceSliderProps) {
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-2">
       <p className="text-xs font-medium text-muted-foreground">How confident are you?</p>
-      <div className="flex gap-1.5">
+      <div className="flex rounded-lg border border-border/60 bg-muted/30 p-0.5">
         {LEVELS.map((level) => {
           const isSelected = value === level.value;
           return (
@@ -30,15 +30,14 @@ export function ConfidenceSlider({ value, onChange, disabled }: ConfidenceSlider
               disabled={disabled}
               onClick={() => onChange(level.value)}
               className={cn(
-                "flex flex-1 flex-col items-center gap-0.5 rounded-lg border px-1 py-1.5 text-[10px] transition-all",
+                "flex-1 rounded-md px-1.5 py-2 text-xs font-medium transition-all",
                 isSelected
-                  ? "border-primary bg-primary/10 text-primary ring-2 ring-primary/40 shadow-sm scale-105"
-                  : "border-border bg-card text-muted-foreground hover:border-primary/30 hover:bg-muted/50 opacity-60",
+                  ? "bg-card text-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground",
                 disabled && "pointer-events-none opacity-50",
               )}
             >
-              <span className={cn(isSelected ? "text-lg" : "text-sm")}>{level.emoji}</span>
-              <span className="font-medium">{level.label}</span>
+              {level.label}
             </button>
           );
         })}

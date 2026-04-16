@@ -78,7 +78,7 @@ export default function StudyPlanProgressPage() {
   ).length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-8">
       <PageHeader
         title="Progress"
         description="Your learning trajectory over time."

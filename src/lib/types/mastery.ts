@@ -13,6 +13,10 @@ export interface MasterySnapshot {
   score: number;
   level: MasteryLevel;
   hasMisconceptions: boolean;
+  /** FSRS memory stability in hours. Higher = longer until forgotten. */
+  stability?: number;
+  /** Estimated retention at snapshot time (0-1). */
+  retention?: number;
 }
 
 export interface MasteryScore {

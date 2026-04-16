@@ -28,7 +28,7 @@ export function SessionTopBar({ topicName, progress, startedAt, onExit }: Sessio
   const secs = elapsed % 60;
 
   return (
-    <div className="sticky top-0 z-30 flex h-14 items-center justify-between border-b bg-background/95 px-4 backdrop-blur sm:px-6">
+    <div className="sticky top-0 z-30 flex h-12 items-center justify-between border-b border-border/40 bg-background/95 px-4 backdrop-blur-sm sm:px-6">
       <div className="flex items-center gap-3">
         <Button
           variant="ghost"
@@ -40,7 +40,7 @@ export function SessionTopBar({ topicName, progress, startedAt, onExit }: Sessio
           <span className="hidden sm:inline">Save & Exit</span>
         </Button>
         <div className="h-4 w-px bg-border" />
-        <span className="text-sm font-semibold truncate max-w-[200px] sm:max-w-none">
+        <span className="text-sm font-medium truncate max-w-[200px] sm:max-w-none">
           {topicName}
         </span>
       </div>

@@ -7,6 +7,11 @@ import {
   type MasterySnapshot,
 } from "@/lib/types/mastery";
 import { logEvent } from "@/lib/services/events";
+import {
+  updateStability,
+  estimateInitialStability,
+  computeRetention,
+} from "@/lib/services/forgetting-risk";
 
 function calculateMasteryFromResponses(
   responses: ConceptResponse[]
@@ -98,11 +103,38 @@ export async function updateConceptMastery(
   });
 
   const previousHistory = (existing?.history as MasterySnapshot[] | null) ?? [];
+
+  // ── Stability computation ──────────────────────────────────────────
+  // Get the previous stability from the last snapshot, or estimate from
+  // the response history if this is the first time.
+  const previousStability =
+    previousHistory[previousHistory.length - 1]?.stability ??
+    estimateInitialStability(mapped);
+
+  // Determine if the most recent response was correct to update stability.
+  const latestResponse = mapped[mapped.length - 1];
+  const wasCorrect = latestResponse?.isCorrect ?? false;
+
+  // Difficulty factor: error rate over last 10 responses (higher = harder concept)
+  const recentResponses = mapped.slice(-10);
+  const errorRate =
+    recentResponses.length > 0
+      ? recentResponses.filter((r) => !r.isCorrect).length / recentResponses.length
+      : 0.5;
+
+  const newStability = updateStability(wasCorrect, previousStability, errorRate);
+  const hoursSinceLastSuccess = latestResponse
+    ? Math.max(0, (Date.now() - latestResponse.answeredAt.getTime()) / (1000 * 60 * 60))
+    : 0;
+  const retention = computeRetention(hoursSinceLastSuccess, newStability);
+
   const snapshot: MasterySnapshot = {
     date: new Date().toISOString(),
     score: result.score,
     level: result.level,
     hasMisconceptions: result.hasMisconceptions,
+    stability: newStability,
+    retention,
   };
   const history = [...previousHistory.slice(-49), snapshot];
 
@@ -141,6 +173,8 @@ export async function updateConceptMastery(
       level: result.level,
       hasMisconceptions: result.hasMisconceptions,
       isUnstable: result.isUnstable,
+      stability: newStability,
+      retention,
     },
   });
 
@@ -180,11 +214,31 @@ export async function updateTopicMastery(
   });
 
   const previousHistory = (existing?.history as MasterySnapshot[] | null) ?? [];
+
+  // ── Stability computation (same logic as concept mastery) ──────────
+  const previousStability =
+    previousHistory[previousHistory.length - 1]?.stability ??
+    estimateInitialStability(mapped);
+  const latestResponse = mapped[mapped.length - 1];
+  const wasCorrect = latestResponse?.isCorrect ?? false;
+  const recentResponses = mapped.slice(-10);
+  const errorRate =
+    recentResponses.length > 0
+      ? recentResponses.filter((r) => !r.isCorrect).length / recentResponses.length
+      : 0.5;
+  const newStability = updateStability(wasCorrect, previousStability, errorRate);
+  const hoursSince = latestResponse
+    ? Math.max(0, (Date.now() - latestResponse.answeredAt.getTime()) / (1000 * 60 * 60))
+    : 0;
+  const retention = computeRetention(hoursSince, newStability);
+
   const snapshot: MasterySnapshot = {
     date: new Date().toISOString(),
     score: result.score,
     level: result.level,
     hasMisconceptions: result.hasMisconceptions,
+    stability: newStability,
+    retention,
   };
   const history = [...previousHistory.slice(-49), snapshot];
 

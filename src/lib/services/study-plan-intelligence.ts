@@ -1,4 +1,6 @@
 import { db } from "@/lib/db";
+import { computeForgettingRisk, type ConceptForgettingRisk } from "@/lib/services/forgetting-risk";
+import { composeDailyMissions, type ComposedMission, type DailyComposition } from "@/lib/services/daily-composer";
 
 // ── Types ──
 
@@ -30,6 +32,13 @@ export interface SmartStudyView {
    *  show a friendly "building your plan" state and refetch periodically
    *  until plans appear. Added by the smart route, not by computeSmartStudyView. */
   isBuildingPlan?: boolean;
+
+  /** Memory Radar: per-concept forgetting risk data for visualization.
+   *  Shows strong/fragile/decaying/misunderstood/never_learned states. */
+  memoryRadar: ConceptForgettingRisk[];
+
+  /** Daily composition from the weighted bucket engine. */
+  dailyComposition: DailyComposition | null;
 }
 
 export interface FreshnessSummary {
@@ -466,6 +475,26 @@ export async function computeSmartStudyView(studentId: string): Promise<SmartStu
     })),
   };
 
+  // ── Memory Radar + Daily Composition ─────────────────────────────────
+  // Compute forgetting risk for the first active plan's course, or all
+  // courses if multi-course. Also run the daily composer for each course.
+  let memoryRadar: ConceptForgettingRisk[] = [];
+  let dailyComposition: DailyComposition | null = null;
+
+  if (activePlans.length > 0) {
+    const primaryCourseId = activePlans[0].course.id;
+    try {
+      const [radar, composition] = await Promise.all([
+        computeForgettingRisk(studentId, primaryCourseId),
+        composeDailyMissions(studentId, primaryCourseId),
+      ]);
+      memoryRadar = radar;
+      dailyComposition = composition;
+    } catch {
+      // Non-critical — the page still works without these
+    }
+  }
+
   // Aggregate freshness across plans — used by the UI to show a refresh
   // banner when the plan is being regenerated based on new activity.
   const { planFreshness } = await import("@/lib/services/study-plan-freshness");
@@ -504,6 +533,8 @@ export async function computeSmartStudyView(studentId: string): Promise<SmartStu
     activeSession: activeSessionRow
       ? { sessionId: activeSessionRow.id, topicName: activeSessionRow.topicName, phase: activeSessionRow.currentPhase, courseId: activeSessionRow.courseId }
       : null,
+    memoryRadar,
+    dailyComposition,
   };
 }
 

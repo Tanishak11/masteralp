@@ -108,7 +108,7 @@ export function LearnPhase({
     setLoadingNotes(true);
     try {
       const res = await onShowFromNotes();
-      setNotesAnchors(res.anchors ?? []);
+      setNotesAnchors(res.materialAnchors ?? res.anchors ?? []);
     } finally {
       setLoadingNotes(false);
     }

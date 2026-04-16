@@ -143,7 +143,7 @@ function QuickStat({ icon, value, label, bg }: { icon: React.ReactNode; value: n
   return (
     <div className="atlas-stat flex items-center gap-3">
       <div className={cn("flex h-10 w-10 items-center justify-center rounded-2xl shrink-0", bg)}>{icon}</div>
-      <div><p className="text-xl font-black leading-none tabular-nums">{value}</p><p className="text-[10px] text-muted-foreground font-semibold mt-0.5">{label}</p></div>
+      <div><p className="text-xl font-black leading-none tabular-nums">{value}</p><p className="text-xs text-muted-foreground font-semibold mt-0.5">{label}</p></div>
     </div>
   );
 }
@@ -174,10 +174,10 @@ function MissionRow({ mission, courseId, courseCode, onItemComplete }: {
   const topicClean = mission.title.replace(/^(Fix|Practice|Learn|Retake Prep):\s*/i, "");
 
   const cfg = {
-    MISCONCEPTION_CORRECTION: { icon: Zap, color: "text-red-500", bg: "bg-red-500/8", border: "border-l-red-500", label: "Fix misconception", gradient: "from-red-500/5 to-transparent" },
-    PRACTICE_DRILL: { icon: Target, color: "text-blue-500", bg: "bg-blue-500/8", border: "border-l-blue-500", label: "Practice", gradient: "from-blue-500/5 to-transparent" },
-    GAP_FILL: { icon: Sparkles, color: "text-amber-500", bg: "bg-amber-500/8", border: "border-l-amber-500", label: "Knowledge gap", gradient: "from-amber-500/5 to-transparent" },
-  }[mission.type] ?? { icon: BookOpen, color: "text-zinc-500", bg: "bg-zinc-100", border: "border-l-zinc-400", label: "Review", gradient: "from-zinc-500/5 to-transparent" };
+    MISCONCEPTION_CORRECTION: { icon: Zap, color: "text-amber-600 dark:text-amber-400", bg: "bg-amber-500/8", border: "border-l-amber-500", label: "Fix misconception", gradient: "from-amber-500/5 to-transparent" },
+    PRACTICE_DRILL: { icon: Target, color: "text-primary", bg: "bg-primary/8", border: "border-l-primary", label: "Practice", gradient: "from-primary/5 to-transparent" },
+    GAP_FILL: { icon: Sparkles, color: "text-amber-600 dark:text-amber-400", bg: "bg-amber-500/8", border: "border-l-amber-500", label: "Knowledge gap", gradient: "from-amber-500/5 to-transparent" },
+  }[mission.type] ?? { icon: BookOpen, color: "text-muted-foreground", bg: "bg-muted", border: "border-l-muted-foreground/40", label: "Review", gradient: "from-muted/5 to-transparent" };
   const Icon = cfg.icon;
 
   const completedItems = mission.items.filter(i => i.isCompleted).length;
@@ -232,12 +232,12 @@ function MissionRow({ mission, courseId, courseCode, onItemComplete }: {
         </div>
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 mb-0.5 flex-wrap">
-            <span className={cn("text-[10px] font-bold uppercase tracking-[0.1em]", cfg.color)}>{cfg.label}</span>
-            {mission.urgency === "critical" && <span className="text-[9px] font-bold uppercase tracking-wider text-white bg-red-500 px-1.5 py-0.5 rounded-full">Urgent</span>}
-            {mission.urgency === "important" && <span className="text-[9px] font-bold uppercase text-amber-600 bg-amber-500/10 px-1.5 py-0.5 rounded-full">Important</span>}
-            <span className="text-[10px] text-muted-foreground/40 font-medium">{courseCode}</span>
+            <span className={cn("text-xs font-bold uppercase tracking-[0.1em]", cfg.color)}>{cfg.label}</span>
+            {mission.urgency === "critical" && <span className="text-xs font-medium text-amber-600 bg-amber-500/10 px-2 py-0.5 rounded-md">Priority</span>}
+            {mission.urgency === "important" && <span className="text-xs font-medium text-muted-foreground bg-muted px-2 py-0.5 rounded-md">Important</span>}
+            <span className="text-xs text-muted-foreground/40 font-medium">{courseCode}</span>
           </div>
-          <h3 className="text-[15px] font-bold leading-snug line-clamp-1">{mission.title}</h3>
+          <h3 className="text-base font-bold leading-snug line-clamp-1">{mission.title}</h3>
         </div>
         <div className="flex items-center gap-4 shrink-0">
           {totalItems > 0 && (
@@ -245,7 +245,7 @@ function MissionRow({ mission, courseId, courseCode, onItemComplete }: {
               <div className="h-2 w-20 rounded-full bg-muted overflow-hidden">
                 <div className="h-full bg-primary rounded-full transition-all duration-500" style={{ width: `${pct}%` }} />
               </div>
-              <span className="text-[10px] text-muted-foreground tabular-nums font-semibold w-8">{pct}%</span>
+              <span className="text-xs text-muted-foreground tabular-nums font-semibold w-8">{pct}%</span>
             </div>
           )}
           {mission.estimatedMinutes && <span className="text-[11px] text-muted-foreground font-medium hidden sm:block">{mission.estimatedMinutes}m</span>}
@@ -303,7 +303,7 @@ function MissionRow({ mission, courseId, courseCode, onItemComplete }: {
                       )}>
                       <tab.icon className="h-3 w-3" />
                       {tab.label}
-                      {tab.count && <span className="text-[10px] bg-muted/50 px-1.5 py-0 rounded-full tabular-nums">{tab.count}</span>}
+                      {tab.count && <span className="text-xs bg-muted/50 px-1.5 py-0 rounded-full tabular-nums">{tab.count}</span>}
                     </button>
                   ))}
                 </div>

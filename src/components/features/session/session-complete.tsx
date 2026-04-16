@@ -10,6 +10,7 @@ import {
   Target,
   TrendingUp,
   RotateCcw,
+  CheckCircle2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { SessionResult } from "@/lib/types/session";
@@ -22,7 +23,7 @@ interface SessionCompleteProps {
 
 export function SessionComplete({ result, topicName }: SessionCompleteProps) {
   const router = useRouter();
-  const passed = result.masteryCheckPassed;
+  const passed = result.masteryCheckPassed ?? result.accuracy >= 70;
 
   return (
     <motion.div
@@ -37,21 +38,21 @@ export function SessionComplete({ result, topicName }: SessionCompleteProps) {
           animate={{ scale: 1 }}
           transition={{ type: "spring", delay: 0.2, stiffness: 200 }}
           className={cn(
-            "inline-flex h-20 w-20 items-center justify-center rounded-full mx-auto",
+            "inline-flex h-16 w-16 items-center justify-center rounded-full mx-auto",
             passed
-              ? "bg-emerald-100 dark:bg-emerald-900/30"
-              : "bg-sky-100 dark:bg-sky-900/30",
+              ? "bg-emerald-50 dark:bg-emerald-950/20"
+              : "bg-muted",
           )}
         >
           {passed ? (
-            <Trophy className="h-10 w-10 text-emerald-500" />
+            <CheckCircle2 className="h-8 w-8 text-emerald-500" />
           ) : (
-            <TrendingUp className="h-10 w-10 text-sky-500" />
+            <TrendingUp className="h-8 w-8 text-primary" />
           )}
         </motion.div>
 
-        <h2 className="text-2xl font-bold">
-          {passed ? "Mastery Achieved!" : "Good Progress!"}
+        <h2 className="text-xl font-semibold">
+          {passed ? "Strong Understanding" : "Good Progress"}
         </h2>
         <p className="text-sm text-muted-foreground max-w-sm mx-auto">
           {passed
@@ -61,7 +62,7 @@ export function SessionComplete({ result, topicName }: SessionCompleteProps) {
       </div>
 
       {/* Mastery bar */}
-      <div className="rounded-xl border bg-card p-5 mb-4 space-y-3">
+      <div className="rounded-lg border border-border/40 bg-card p-5 mb-4 space-y-3">
         <div className="flex items-center justify-between text-sm">
           <span className="text-muted-foreground">Mastery</span>
           <span className="font-bold">
@@ -105,22 +106,22 @@ export function SessionComplete({ result, topicName }: SessionCompleteProps) {
 
       {/* Stats grid */}
       <div className="grid grid-cols-3 gap-3 mb-6">
-        <div className="rounded-xl border bg-card p-3 text-center">
+        <div className="rounded-lg border border-border/40 bg-card p-4 text-center">
           <Target className="h-4 w-4 mx-auto mb-1 text-primary" />
-          <p className="text-lg font-bold">{result.accuracy}%</p>
-          <p className="text-[10px] text-muted-foreground">Accuracy</p>
+          <p className="text-xl font-semibold">{result.accuracy}%</p>
+          <p className="text-xs text-muted-foreground">Accuracy</p>
         </div>
-        <div className="rounded-xl border bg-card p-3 text-center">
+        <div className="rounded-lg border border-border/40 bg-card p-4 text-center">
           <Zap className="h-4 w-4 mx-auto mb-1 text-amber-500" />
-          <p className="text-lg font-bold">{result.xpEarned}</p>
-          <p className="text-[10px] text-muted-foreground">XP Earned</p>
+          <p className="text-xl font-semibold">{result.xpEarned}</p>
+          <p className="text-xs text-muted-foreground">XP Earned</p>
         </div>
-        <div className="rounded-xl border bg-card p-3 text-center">
+        <div className="rounded-lg border border-border/40 bg-card p-4 text-center">
           <Flame className="h-4 w-4 mx-auto mb-1 text-orange-500" />
-          <p className="text-lg font-bold">
-            {Math.floor(result.timeSpentSeconds / 60)}m
+          <p className="text-xl font-semibold">
+            {Math.floor((result.timeSpentSeconds ?? 0) / 60)}m
           </p>
-          <p className="text-[10px] text-muted-foreground">Time</p>
+          <p className="text-xs text-muted-foreground">Time</p>
         </div>
       </div>
 
@@ -144,7 +145,7 @@ export function SessionComplete({ result, topicName }: SessionCompleteProps) {
       )}
 
       {/* Repair note */}
-      {result.repairTriggered && (
+      {(result.rescueTriggered || result.repairTriggered) && (
         <div className="flex items-start gap-3 rounded-xl bg-amber-50 dark:bg-amber-900/20 border border-amber-200 dark:border-amber-800 px-4 py-3 mb-6">
           <RotateCcw className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
           <p className="text-sm text-amber-800 dark:text-amber-300">

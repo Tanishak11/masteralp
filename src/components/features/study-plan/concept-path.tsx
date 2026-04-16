@@ -15,7 +15,7 @@ const STATE_COLORS: Record<ConceptNodeState, { bg: string; border: string; text:
   available: { bg: "bg-card", border: "border-primary/40", text: "text-foreground", ring: "ring-primary/10" },
   learning: { bg: "bg-primary/10", border: "border-primary", text: "text-primary", ring: "ring-primary/20" },
   mastered: { bg: "bg-emerald-100 dark:bg-emerald-900/30", border: "border-emerald-500", text: "text-emerald-700 dark:text-emerald-400", ring: "" },
-  needs_review: { bg: "bg-red-50 dark:bg-red-900/20", border: "border-red-400", text: "text-red-600 dark:text-red-400", ring: "ring-red-200" },
+  needs_review: { bg: "bg-amber-50 dark:bg-amber-900/20", border: "border-amber-400", text: "text-amber-600 dark:text-amber-400", ring: "ring-amber-200" },
   overconfident: { bg: "bg-amber-50 dark:bg-amber-900/20", border: "border-amber-400", text: "text-amber-600 dark:text-amber-400", ring: "ring-amber-200" },
 };
 
@@ -66,15 +66,15 @@ function ConceptNodeEl({
           clickable && colors.ring && `ring-2 ${colors.ring}`,
           !clickable && node.state === "locked" && "cursor-not-allowed",
           !clickable && node.state === "mastered" && "cursor-default shadow-emerald-200/50 dark:shadow-emerald-900/50 shadow-md",
-          node.state === "needs_review" && "animate-pulse",
+          // No pulse — too distracting
         )}
       >
         <NodeIcon state={node.state} />
         {node.state === "learning" && (
-          <span className="text-[10px] font-bold">{node.mastery}%</span>
+          <span className="text-xs font-bold">{node.mastery}%</span>
         )}
         {node.state === "available" && (
-          <span className="text-[10px] font-bold">GO</span>
+          <span className="text-xs font-bold">GO</span>
         )}
         {/* Green glow for mastered nodes */}
         {node.state === "mastered" && (
@@ -85,7 +85,7 @@ function ConceptNodeEl({
       {/* Label */}
       <span
         className={cn(
-          "text-[10px] font-medium text-center max-w-[72px] truncate",
+          "text-xs font-medium text-center max-w-[72px] truncate",
           node.state === "locked" ? "text-muted-foreground/40" : "text-muted-foreground",
         )}
       >

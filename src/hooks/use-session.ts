@@ -8,6 +8,7 @@ import type {
   SessionResult,
   ExplainResponse,
   SessionPhase,
+  ReflectionData,
 } from "@/lib/types/session";
 
 // Extended cache shape — adds a staging area for the next question so
@@ -135,12 +136,28 @@ export function useSession(sessionId: string) {
     },
   });
 
+  const reflectionMutation = useMutation<SessionState, Error, ReflectionData>({
+    mutationFn: async (body) => {
+      const res = await fetch(`/api/student/sessions/${sessionId}/reflect`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!res.ok) throw new Error("Failed to submit reflection");
+      return res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey });
+    },
+  });
+
   return {
     ...query,
     answerQuestion: answerMutation,
     advanceFromLearn: advanceFromLearnMutation,
     explain: explainMutation,
     completeSession: completeMutation,
+    submitReflection: reflectionMutation,
     promoteNextQuestion,
   };
 }

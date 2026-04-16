@@ -1,8 +1,18 @@
 /**
- * session-engine.ts
+ * session-engine.ts — Mastery Path Adaptive Loop
  *
- * Server-side adaptive mastery loop: LEARN → QUICK_CHECK → PRACTICE →
- * REPAIR (conditional) → MASTERY_CHECK → COMPLETE.
+ * WARMUP → TEACH → GUIDED_PRACTICE → MIXED_CHALLENGE → BOSS_CHECK → REFLECTION → COMPLETE
+ *
+ * RESCUE can trigger between any phase when consecutiveWrong >= 2.
+ *
+ * Key pedagogical principles:
+ *   - Retrieval before review (WARMUP pulls from decaying old concepts)
+ *   - Worked examples with fading support (TEACH)
+ *   - Process-focused hints (GUIDED_PRACTICE)
+ *   - Interleaving across adjacent concepts (MIXED_CHALLENGE)
+ *   - Transfer to novel context (BOSS_CHECK)
+ *   - Self-regulated learning support (REFLECTION)
+ *   - Rescue mode on struggle (contrast example → misconception → retry)
  *
  * Every question is graded server-side. Correct answers never leave the DB
  * until after the student has answered.
@@ -13,12 +23,13 @@ import { getAIProvider } from "@/lib/ai/provider";
 import { generateTopicPractice, findCourseMaterials } from "@/lib/services/study-plan";
 import { getDominantErrorPatterns, describeErrorPattern } from "@/lib/services/error-targeting";
 import { resolveAnchorsForTopics, type MaterialAnchor } from "@/lib/services/material-grounding";
-// validatePracticeQuestions is too strict for session use — we use normalizeQuestions instead
 import { recordScoredPracticeResponse, awardXp } from "@/lib/services/gamification-scoring";
 import { recordActivity } from "@/lib/services/streaks";
 import { markStudyPlansStaleForStudent } from "@/lib/services/study-plan-freshness";
 import { logEvent } from "@/lib/services/events";
 import { logger } from "@/lib/logger";
+import { getFragileConcepts, computeOptimalInterval } from "@/lib/services/forgetting-risk";
+import { selectInterleavingCandidates } from "@/lib/services/interleaving";
 import type {
   SessionState,
   SessionPhase,
@@ -27,43 +38,75 @@ import type {
   SessionResult,
   SessionQuestionPublic,
   LearnContent,
+  TeachContent,
+  RescueContent,
+  ReflectionData,
   MaterialAnchorPublic,
   ExplainResponse,
 } from "@/lib/types/session";
 import type { PracticeQuestion } from "@/lib/types/study-plan";
+import type { MasterySnapshot } from "@/lib/types/mastery";
+import {
+  SessionPhaseEnum as PrismaPhase,
+  SessionQuestionPhase as PrismaQPhase,
+} from "@/generated/prisma/enums";
 
-// ─── Constants ─────────────────────────────────────────────────────────────
+// ─── Constants ────────────────────────────────────────────────────────────
 
 const XP_LEARN_COMPLETE = 10;
 const XP_CORRECT_ANSWER = 5;
 const XP_MASTERY_PASS = 25;
-const XP_REPAIR_COMPLETE = 15;
+const XP_RESCUE_COMPLETE = 15;
+const XP_WARMUP_BONUS = 3;
+const XP_BOSS_PASS = 20;
+const XP_REFLECTION = 5;
 
-const QUICK_CHECK_COUNT = 2;
-const PRACTICE_TARGET = 4;
-const REPAIR_MAX = 4;
-const MASTERY_CHECK_COUNT = 3;
-const MAX_MASTERY_ATTEMPTS = 2;
+const WARMUP_COUNT = 2;
+const GUIDED_PRACTICE_COUNT = 4;
+const MIXED_CHALLENGE_PRIMARY = 2;
+const MIXED_CHALLENGE_INTERLEAVE = 2;
+const BOSS_CHECK_COUNT = 1;
+const RESCUE_MAX = 4;
+const CORRECT_THRESHOLD = 0.7;
 
-// ─── Helpers ───────────────────────────────────────────────────────────────
+// How many consecutive wrongs trigger Rescue mode
+const RESCUE_TRIGGER = 2;
+
+// ─── Phase ordering ───────────────────────────────────────────────────────
+
+const MASTERY_PATH_PHASES: SessionPhase[] = [
+  "WARMUP",
+  "TEACH",
+  "GUIDED_PRACTICE",
+  "MIXED_CHALLENGE",
+  "BOSS_CHECK",
+  "REFLECTION",
+  "COMPLETE",
+];
+
+// ─── Helpers ──────────────────────────────────────────────────────────────
 
 function toPublicQuestion(q: {
   id: string;
   phase: string;
   questionText: string;
-  questionType?: string;
+  questionType?: string | null;
   options: unknown;
   difficulty: string;
   sortOrder: number;
+  hint?: string | null;
+  sourceTopicName?: string | null;
 }): SessionQuestionPublic {
   return {
     id: q.id,
     phase: q.phase as SessionQuestionPublic["phase"],
     questionText: q.questionText,
-    questionType: q.questionType,
+    questionType: q.questionType ?? undefined,
     options: (q.options as string[] | null) ?? undefined,
     difficulty: q.difficulty,
     sortOrder: q.sortOrder,
+    hint: q.hint ?? undefined,
+    sourceTopicName: q.sourceTopicName ?? undefined,
   };
 }
 
@@ -77,16 +120,18 @@ function anchorToPublic(a: MaterialAnchor): MaterialAnchorPublic {
   };
 }
 
-function buildPhaseProgress(phase: SessionPhase): SessionProgress["phaseProgress"] {
-  const phases: SessionPhase[] = ["LEARN", "QUICK_CHECK", "PRACTICE", "REPAIR", "MASTERY_CHECK", "COMPLETE"];
-  const idx = phases.indexOf(phase);
+function buildPhaseProgress(currentPhase: SessionPhase): SessionProgress["phaseProgress"] {
+  const phases = MASTERY_PATH_PHASES;
+  const idx = phases.indexOf(currentPhase);
   const result: Record<string, "pending" | "active" | "completed" | "skipped"> = {};
   for (let i = 0; i < phases.length; i++) {
     if (i < idx) result[phases[i]] = "completed";
     else if (i === idx) result[phases[i]] = "active";
     else result[phases[i]] = "pending";
   }
-  return result as SessionProgress["phaseProgress"];
+  // RESCUE is a special phase — only mark if triggered
+  result["RESCUE"] = currentPhase === "RESCUE" ? "active" : "pending";
+  return result;
 }
 
 function buildProgress(
@@ -95,12 +140,14 @@ function buildProgress(
 ): SessionProgress {
   const answered = questions.filter((q) => q.studentAnswer !== null);
   const correct = answered.filter((q) => q.isCorrect === true);
+  const totalExpected = WARMUP_COUNT + GUIDED_PRACTICE_COUNT +
+    MIXED_CHALLENGE_PRIMARY + MIXED_CHALLENGE_INTERLEAVE + BOSS_CHECK_COUNT;
   return {
     questionsAnswered: answered.length,
     questionsCorrect: correct.length,
     currentStreak: session.consecutiveCorrect,
     phaseProgress: buildPhaseProgress(session.currentPhase as SessionPhase),
-    estimatedRemainingQuestions: Math.max(0, MASTERY_CHECK_COUNT + 2 - answered.length),
+    estimatedRemainingQuestions: Math.max(0, totalExpected - answered.length),
   };
 }
 
@@ -120,56 +167,91 @@ async function buildSessionState(sessionId: string): Promise<SessionState> {
   });
 
   const nextQ = session.questions.find((q) => q.studentAnswer === null);
+  const phase = session.currentPhase as SessionPhase;
 
   return {
     id: session.id,
     topicName: session.topicName,
     courseId: session.courseId,
     status: session.status as SessionState["status"],
-    currentPhase: session.currentPhase as SessionPhase,
+    currentPhase: phase,
     currentDifficulty: session.currentDifficulty as SessionState["currentDifficulty"],
-    learnContent: session.currentPhase === "LEARN" ? (session.learnContent as LearnContent | null) ?? undefined : undefined,
+    sessionVersion: (session as Record<string, unknown>).sessionVersion as number ?? 2,
+    learnContent:
+      phase === "LEARN"
+        ? ((session.learnContent as LearnContent | null) ?? undefined)
+        : undefined,
+    teachContent:
+      phase === "TEACH"
+        ? ((session.learnContent as TeachContent | null) ?? undefined)
+        : undefined,
+    rescueContent:
+      phase === "RESCUE"
+        ? (((session as Record<string, unknown>).rescueContent as RescueContent | null) ?? undefined)
+        : undefined,
+    warmupSummary:
+      phase === "WARMUP"
+        ? `Reviewing ${WARMUP_COUNT} concepts from earlier material to strengthen memory.`
+        : undefined,
+    reflectionPrompts:
+      phase === "REFLECTION"
+        ? [
+            "What was the hardest part of this session?",
+            "Would you like to repeat this topic or move on?",
+            "How would you explain this concept to a classmate?",
+          ]
+        : undefined,
     currentQuestion: nextQ ? toPublicQuestion(nextQ) : undefined,
     progress: buildProgress(session, session.questions),
-    result: session.status === "COMPLETED" ? (session.result as SessionResult | null) ?? undefined : undefined,
+    result:
+      session.status === "COMPLETED"
+        ? ((session.result as unknown as SessionResult) ?? undefined)
+        : undefined,
   };
 }
 
-// ─── Filter and store questions from PracticeQuestion[] ──────────────────────
+// ─── Question normalization ───────────────────────────────────────────────
 
-/** Light validation + normalization. More tolerant than validatePracticeQuestions
- *  because we can derive correctAnswer from options+correctIndex. */
 function normalizeQuestions(questions: PracticeQuestion[]): PracticeQuestion[] {
   return questions.filter((q) => {
     if (!q.prompt || q.prompt.length < 10) return false;
-    // MC/TF with options: must have correctIndex
     if (q.options && q.options.length >= 2) {
-      if (q.correctIndex == null || q.correctIndex < 0 || q.correctIndex >= q.options.length) return false;
+      if (q.correctIndex == null || q.correctIndex < 0 || q.correctIndex >= q.options.length)
+        return false;
       return true;
     }
-    // Short answer: must have correctAnswer
     if (q.correctAnswer && q.correctAnswer.trim().length > 0) return true;
     return false;
   });
 }
 
-/** Fallback: generate a mix of MC + short-answer questions directly via AI
- *  when generateTopicPractice fails to produce gradeable questions. */
+/** Generate a mix of MC + short-answer questions via AI. */
 async function generateFallbackQuestions(
   topicName: string,
   count: number,
   difficulty: "EASY" | "MEDIUM" | "HARD",
+  opts?: { withHints?: boolean; transferContext?: boolean; sourceTopicName?: string },
 ): Promise<PracticeQuestion[]> {
   const ai = getAIProvider();
-  // Always request at least 3 to improve reliability, then slice
   const requestCount = Math.max(count, 3);
-  // Roughly half MC, half short-answer
   const mcCount = Math.ceil(requestCount / 2);
   const saCount = requestCount - mcCount;
 
+  let extraInstructions = "";
+  if (opts?.withHints) {
+    extraInstructions += `\nFor each question, also include a "hint" field: a process hint that reveals the first step of the solution approach (NOT the answer itself). Example: "Start by identifying the base case."`;
+  }
+  if (opts?.transferContext) {
+    extraInstructions += `\nThese are TRANSFER questions. Each question MUST apply the concept to a real-world scenario or context the student has NOT seen in textbook examples. Test whether they can use the concept in a novel situation, not just recall it.`;
+  }
+
   const raw = await ai.generateText({
     messages: [
-      { role: "system", content: "You generate quiz questions. Output valid JSON only. No markdown fences." },
+      {
+        role: "system",
+        content:
+          "You generate quiz questions. Output valid JSON only. No markdown fences.",
+      },
       {
         role: "user",
         content: `Generate ${requestCount} ${difficulty.toLowerCase()} questions about "${topicName}".
@@ -189,11 +271,11 @@ For SHORT_ANSWER questions also include:
 All questions should include:
 - "explanation": brief explanation of why the answer is correct (string)
 - "difficulty": "${difficulty}"
+${extraInstructions}
 
 Example:
 [
-  {"type":"MULTIPLE_CHOICE","prompt":"What is...?","options":["A","B","C","D"],"correctIndex":0,"explanation":"Because...","difficulty":"${difficulty}"},
-  {"type":"SHORT_ANSWER","prompt":"Explain...","correctAnswer":"The answer is...","explanation":"Because...","difficulty":"${difficulty}"}
+  {"type":"MULTIPLE_CHOICE","prompt":"What is...?","options":["A","B","C","D"],"correctIndex":0,"explanation":"Because...","difficulty":"${difficulty}"}
 ]`,
       },
     ],
@@ -204,29 +286,45 @@ Example:
 
   try {
     const parsed = JSON.parse(raw ?? "[]");
-    const arr = Array.isArray(parsed) ? parsed : (parsed?.questions ? parsed.questions : []);
+    const arr = Array.isArray(parsed)
+      ? parsed
+      : parsed?.questions
+        ? parsed.questions
+        : [];
     return arr.map((q: Record<string, unknown>) => {
-      const isShortAnswer = q.type === "SHORT_ANSWER" || (!q.options && q.correctAnswer);
+      const isShortAnswer =
+        q.type === "SHORT_ANSWER" || (!q.options && q.correctAnswer);
+      const base = {
+        topic: opts?.sourceTopicName ?? topicName,
+        difficulty: (q.difficulty as "EASY" | "MEDIUM" | "HARD") ?? difficulty,
+        rationale: "",
+        explanation: String(q.explanation ?? ""),
+      };
       if (isShortAnswer) {
         return {
+          ...base,
           type: "SHORT_ANSWER" as const,
           prompt: String(q.prompt ?? q.question ?? ""),
           correctAnswer: String(q.correctAnswer ?? q.correct_answer ?? ""),
-          explanation: String(q.explanation ?? ""),
-          topic: topicName,
-          difficulty: (q.difficulty as "EASY" | "MEDIUM" | "HARD") ?? difficulty,
-          rationale: "",
         };
       }
       return {
+        ...base,
         type: "MULTIPLE_CHOICE" as const,
         prompt: String(q.prompt ?? q.question ?? ""),
-        options: Array.isArray(q.options) ? q.options.map(String) : (Array.isArray(q.choices) ? q.choices.map(String) : []),
-        correctIndex: typeof q.correctIndex === "number" ? q.correctIndex : (typeof q.correct_index === "number" ? q.correct_index : (typeof q.answer === "number" ? q.answer : 0)),
-        explanation: String(q.explanation ?? ""),
-        topic: topicName,
-        difficulty: (q.difficulty as "EASY" | "MEDIUM" | "HARD") ?? difficulty,
-        rationale: "",
+        options: Array.isArray(q.options)
+          ? q.options.map(String)
+          : Array.isArray(q.choices)
+            ? (q.choices as unknown[]).map(String)
+            : [],
+        correctIndex:
+          typeof q.correctIndex === "number"
+            ? q.correctIndex
+            : typeof q.correct_index === "number"
+              ? q.correct_index
+              : typeof q.answer === "number"
+                ? q.answer
+                : 0,
       };
     });
   } catch {
@@ -236,58 +334,140 @@ Example:
 
 async function storeQuestions(
   sessionId: string,
-  phase: "LEARN_CHECK" | "PRACTICE" | "REPAIR" | "MASTERY_CHECK",
+  phase: string,
   questions: PracticeQuestion[],
   startOrder: number,
+  opts?: { hints?: string[]; sourceTopicNames?: string[] },
 ): Promise<void> {
   const valid = normalizeQuestions(questions);
   if (valid.length === 0) return;
   const data = valid.map((q, i) => ({
     sessionId,
-    phase,
+    phase: phase as unknown as PrismaQPhase,
     questionText: q.prompt,
+    questionType: q.type ?? null,
     options: q.options ?? undefined,
     correctAnswer: q.correctAnswer ?? q.options?.[q.correctIndex ?? 0] ?? "",
     correctIndex: q.correctIndex ?? null,
     explanation: q.explanation ?? null,
     difficulty: q.difficulty ?? "MEDIUM",
     sortOrder: startOrder + i,
+    hint: opts?.hints?.[i] ?? null,
+    sourceTopicName: opts?.sourceTopicNames?.[i] ?? null,
   }));
   await db.sessionQuestion.createMany({ data });
 }
 
-// ─── Generate learn content via AI ──────────────────────────────────────────
+// ─── Generate questions with error-targeting fallback ─────────────────────
 
-async function generateLearnContent(
+async function generateQuestionsWithFallback(
+  studentId: string,
+  courseId: string,
+  topicName: string,
+  count: number,
+  difficulty: "EASY" | "MEDIUM" | "HARD",
+  opts?: { withHints?: boolean; transferContext?: boolean },
+): Promise<PracticeQuestion[]> {
+  let errorContext: string | undefined;
+  try {
+    const patterns = await getDominantErrorPatterns(studentId, courseId, {
+      limit: 2,
+    });
+    const topicPatterns = patterns.filter(
+      (p) => p.topicName.toLowerCase() === topicName.toLowerCase(),
+    );
+    if (topicPatterns.length > 0) {
+      const desc = describeErrorPattern(topicPatterns[0]);
+      errorContext = `STUDENT ERROR PATTERN on "${topicName}": ${topicPatterns[0].errorType} (${topicPatterns[0].count} recent errors). ${desc.practiceFocus} Generate at least ${Math.min(count, 2)} of ${count} questions specifically targeting this error type.`;
+    }
+  } catch {
+    /* non-critical */
+  }
+
+  try {
+    const raw = await generateTopicPractice(
+      studentId,
+      courseId,
+      topicName,
+      count,
+      difficulty,
+      errorContext,
+    );
+    const valid = normalizeQuestions(raw);
+    if (valid.length > 0) return valid;
+  } catch {
+    /* pipeline failed */
+  }
+
+  try {
+    const fallback = await generateFallbackQuestions(topicName, count, difficulty, opts);
+    return normalizeQuestions(fallback);
+  } catch {
+    /* fallback also failed */
+  }
+
+  return [];
+}
+
+/** Safely convert a worked example value (string or object) to string. */
+function stringifyWorkedExample(value: unknown): string {
+  if (!value) return "";
+  if (typeof value === "string") return value;
+  if (typeof value === "object") {
+    const obj = value as Record<string, unknown>;
+    const parts: string[] = [];
+    if (obj.problem) parts.push(String(obj.problem));
+    if (Array.isArray(obj.steps)) parts.push(...obj.steps.map(String));
+    if (Array.isArray(obj.blanks)) {
+      parts.push("\nFill in the blanks:");
+      parts.push(...obj.blanks.map(String));
+    }
+    return parts.join("\n\n") || JSON.stringify(value, null, 2);
+  }
+  return String(value);
+}
+
+// ─── Generate teach content (with worked examples) ────────────────────────
+
+async function generateTeachContent(
   topicName: string,
   anchors: MaterialAnchor[],
-): Promise<LearnContent> {
+): Promise<TeachContent> {
   const ai = getAIProvider();
   const anchorContext = anchors
     .slice(0, 6)
-    .map((a) => `[${a.materialTitle} — ${a.sectionTitle ?? ""}${a.pageNumber ? `, p.${a.pageNumber}` : ""}]\n${a.snippet}`)
+    .map(
+      (a) =>
+        `[${a.materialTitle} — ${a.sectionTitle ?? ""}${a.pageNumber ? `, p.${a.pageNumber}` : ""}]\n${a.snippet}`,
+    )
     .join("\n\n");
 
-  const prompt = `You are a patient, encouraging tutor. The student needs to learn the topic "${topicName}".
+  const prompt = `You are a patient, expert tutor. The student needs to learn "${topicName}".
 
 Here are excerpts from their actual course materials:
 ${anchorContext || "(No specific material excerpts available — explain the concept generally.)"}
 
 Generate a JSON object with these fields:
-- "simple": A clear, concise explanation (3-4 sentences) that a beginner could follow. Use simple language.
-- "deeper": A more thorough explanation (2-3 paragraphs) with technical detail.
-- "whyItMatters": 1-2 sentences explaining why this concept is important and where it shows up.
-- "commonMistake": 1-2 sentences about the most common mistake students make with this concept and how to avoid it.
-- "sourceGrounding": 1 sentence referencing which material this comes from (e.g., "This is covered in Lecture 4, slides 12-18").
+- "simple": A clear, concise explanation (3-4 sentences) a beginner could follow.
+- "deeper": A thorough explanation (2-3 paragraphs) with technical detail.
+- "whyItMatters": 1-2 sentences about why this concept is important.
+- "commonMistake": The most common mistake students make and how to avoid it.
+- "sourceGrounding": 1 sentence referencing which material this comes from.
+- "workedExampleFull": A complete worked example showing all steps of solving a problem with this concept. Be explicit about every step.
+- "workedExamplePartial": The same problem but with 2-3 key steps replaced by "___" blanks the student must fill in. Mark each blank with [BLANK: brief hint].
+- "workedExampleIndependent": A similar but slightly different problem statement (no solution) for the student to solve independently.
 
 Keep it grounded in their actual course materials. Do NOT invent information beyond what the materials cover.`;
 
   const raw = await ai.generateText({
     messages: [
-      { role: "system", content: "You output valid JSON only. No markdown fences." },
+      {
+        role: "system",
+        content: "You output valid JSON only. No markdown fences.",
+      },
       { role: "user", content: prompt },
     ],
-    maxTokens: 1500,
+    maxTokens: 2500,
     temperature: 0.3,
     json: true,
   });
@@ -301,6 +481,10 @@ Keep it grounded in their actual course materials. Do NOT invent information bey
       commonMistake: parsed.commonMistake || "",
       sourceGrounding: parsed.sourceGrounding || "",
       materialAnchors: anchors.slice(0, 4).map(anchorToPublic),
+      workedExampleFull: stringifyWorkedExample(parsed.workedExampleFull),
+      workedExamplePartial: stringifyWorkedExample(parsed.workedExamplePartial),
+      workedExampleIndependent: stringifyWorkedExample(parsed.workedExampleIndependent),
+      currentStep: "observe",
     };
   } catch {
     return {
@@ -310,11 +494,106 @@ Keep it grounded in their actual course materials. Do NOT invent information bey
       commonMistake: "",
       sourceGrounding: "",
       materialAnchors: anchors.slice(0, 4).map(anchorToPublic),
+      workedExampleFull: "",
+      workedExamplePartial: "",
+      workedExampleIndependent: "",
+      currentStep: "observe",
     };
   }
 }
 
-// ─── START SESSION ──────────────────────────────────────────────────────────
+// ─── Generate rescue content ──────────────────────────────────────────────
+
+async function generateRescueContent(
+  session: {
+    studentId: string;
+    courseId: string;
+    topicName: string;
+  },
+  wrongAnswer?: string,
+  correctAnswer?: string,
+): Promise<RescueContent> {
+  const ai = getAIProvider();
+
+  let errorPatternDesc = "";
+  try {
+    const patterns = await getDominantErrorPatterns(
+      session.studentId,
+      session.courseId,
+      { limit: 1 },
+    );
+    const topicPattern = patterns.find(
+      (p) => p.topicName.toLowerCase() === session.topicName.toLowerCase(),
+    );
+    if (topicPattern) {
+      const desc = describeErrorPattern(topicPattern);
+      errorPatternDesc = `Error pattern: ${topicPattern.errorType} — ${desc.headline}`;
+    }
+  } catch {
+    /* non-critical */
+  }
+
+  const prompt = `The student is struggling with "${session.topicName}".
+${wrongAnswer ? `Their wrong answer: "${wrongAnswer}"` : ""}
+${correctAnswer ? `The correct answer: "${correctAnswer}"` : ""}
+${errorPatternDesc}
+
+Generate a JSON object with:
+- "contrastExample": Side-by-side comparison showing the student's likely wrong approach vs. the correct approach. Be specific about WHERE the reasoning diverges.
+- "misconceptionExplanation": 2-3 sentences explaining the specific misconception. Address WHY the wrong approach seems reasonable and WHY it fails.
+- "workedExample": A complete worked example of a similar problem, showing every step clearly.
+- "errorPattern": A short label for the error type (e.g., "procedural error", "conceptual confusion", "sign error").
+
+Be warm and encouraging. Never condescend.`;
+
+  try {
+    const raw = await ai.generateText({
+      messages: [
+        {
+          role: "system",
+          content:
+            "You are a patient tutor helping a struggling student. Output valid JSON only.",
+        },
+        { role: "user", content: prompt },
+      ],
+      maxTokens: 1200,
+      temperature: 0.3,
+      json: true,
+    });
+
+    const parsed = JSON.parse(raw ?? "{}") as Record<string, string>;
+    return {
+      contrastExample:
+        parsed.contrastExample || "Let's compare the approaches side by side.",
+      misconceptionExplanation:
+        parsed.misconceptionExplanation ||
+        "Let's look at this from a different angle.",
+      workedExample: parsed.workedExample || "",
+      errorPattern: parsed.errorPattern || "conceptual",
+    };
+  } catch {
+    return {
+      contrastExample: "Let's compare the approaches side by side.",
+      misconceptionExplanation:
+        "Let's look at this from a different angle.",
+      workedExample: "",
+      errorPattern: "unknown",
+    };
+  }
+}
+
+// ─── Generate transfer question for Boss Check ────────────────────────────
+
+async function generateTransferQuestion(
+  topicName: string,
+  difficulty: "MEDIUM" | "HARD",
+): Promise<PracticeQuestion[]> {
+  return generateFallbackQuestions(topicName, 1, difficulty, {
+    transferContext: true,
+  });
+}
+
+// ─── START SESSION ────────────────────────────────────────────────────────
 
 export async function startSession(
   studentId: string,
@@ -322,12 +601,14 @@ export async function startSession(
   rawTopicName: string,
   missionId?: string,
 ): Promise<SessionState> {
-  // Clean topic name — strip mission type prefixes
-  const topicName = rawTopicName.replace(/^(Fix|Learn|Practice|Retake Prep|Correct|Review|Master):\s*/i, "").trim();
+  const topicName = rawTopicName
+    .replace(
+      /^(Fix|Learn|Practice|Retake Prep|Correct|Review|Master):\s*/i,
+      "",
+    )
+    .trim();
 
-  // Idempotency: if an ACTIVE session already exists for this mission (or
-  // topic when no missionId is provided), return it instead of creating a
-  // duplicate. This handles rapid double-clicks and network retries.
+  // Idempotency: if an ACTIVE session already exists, resume it
   const existing = await db.studySession.findFirst({
     where: {
       studentId,
@@ -365,25 +646,37 @@ export async function startSession(
     });
     anchors = resolutions[0]?.anchors ?? [];
   } catch {
-    // Grounding may fail if no materials — that's OK, proceed without
+    /* grounding may fail if no materials */
   }
 
-  // Generate learn content
-  const learnContent = await generateLearnContent(topicName, anchors);
+  // ── Generate teach content (with worked examples) ──────────────────
+  const teachContent = await generateTeachContent(topicName, anchors);
 
-  // Generate quick-check questions
-  let quickCheckQs: PracticeQuestion[] = [];
+  // ── Generate warm-up questions from decaying old concepts ──────────
+  let warmupQuestions: PracticeQuestion[] = [];
+  let warmupTopicNames: string[] = [];
   try {
-    const raw = await generateTopicPractice(studentId, courseId, topicName, QUICK_CHECK_COUNT, "EASY");
-    quickCheckQs = normalizeQuestions(raw).slice(0, QUICK_CHECK_COUNT);
+    const fragileConcepts = await getFragileConcepts(studentId, courseId, 0.4, 0.8);
+    // Pick concepts different from the current topic
+    const warmupConcepts = fragileConcepts
+      .filter((c) => c.conceptName.toLowerCase() !== topicName.toLowerCase())
+      .slice(0, WARMUP_COUNT);
+
+    for (const concept of warmupConcepts) {
+      const qs = await generateFallbackQuestions(concept.conceptName, 1, "EASY");
+      const valid = normalizeQuestions(qs);
+      if (valid.length > 0) {
+        warmupQuestions.push(valid[0]);
+        warmupTopicNames.push(concept.conceptName);
+      }
+    }
   } catch {
-    // If question gen fails, we'll let the student skip to practice
+    /* if no fragile concepts, warmup is skipped */
   }
 
-  // Mastery-aware starting difficulty — don't waste an advanced student's
-  // time on EASY recall if they're already DEVELOPING+.
+  // Starting difficulty based on mastery
   const startingDifficulty: "EASY" | "MEDIUM" | "HARD" =
-    masteryBefore >= 0.6 ? "HARD" : masteryBefore >= 0.3 ? "MEDIUM" : "EASY";
+    masteryBefore >= 60 ? "HARD" : masteryBefore >= 30 ? "MEDIUM" : "EASY";
 
   // Create session
   const session = await db.studySession.create({
@@ -393,96 +686,109 @@ export async function startSession(
       topicName,
       missionId: missionId ?? null,
       status: "ACTIVE",
-      currentPhase: "LEARN",
-      learnContent: learnContent as object,
+      currentPhase: warmupQuestions.length > 0 ? PrismaPhase.WARMUP : PrismaPhase.TEACH,
+      learnContent: teachContent as object,
       masteryBefore,
       currentDifficulty: startingDifficulty,
+      sessionVersion: 2,
     },
   });
 
-  // Store quick-check questions
-  if (quickCheckQs.length > 0) {
-    await storeQuestions(session.id, "LEARN_CHECK", quickCheckQs, 0);
+  // Store warm-up questions
+  if (warmupQuestions.length > 0) {
+    await storeQuestions(session.id, "WARMUP", warmupQuestions, 0, {
+      sourceTopicNames: warmupTopicNames,
+    });
   }
 
   await logEvent({
     type: "SESSION_STARTED",
     userId: studentId,
     courseId,
-    payload: { sessionId: session.id, topicName, missionId },
+    payload: {
+      sessionId: session.id,
+      topicName,
+      missionId,
+      sessionVersion: 2,
+      warmupConcepts: warmupTopicNames,
+    },
   });
 
   return buildSessionState(session.id);
 }
 
-// ─── ADVANCE PHASE (called when student clicks "ready" after Learn) ─────────
+// ─── ADVANCE FROM TEACH (student clicks "I understand" after Teach) ───────
 
 export async function advanceFromLearn(
   sessionId: string,
   studentId: string,
 ): Promise<SessionState> {
-  const session = await db.studySession.findUniqueOrThrow({ where: { id: sessionId } });
-  if (session.studentId !== studentId) throw new Error("Unauthorized");
-  if (session.currentPhase !== "LEARN") throw new Error("Not in LEARN phase");
-
-  // Check if we have quick-check questions
-  const qcCount = await db.sessionQuestion.count({
-    where: { sessionId, phase: "LEARN_CHECK" },
+  const session = await db.studySession.findUniqueOrThrow({
+    where: { id: sessionId },
   });
+  if (session.studentId !== studentId) throw new Error("Unauthorized");
 
-  let nextPhase: "LEARN" | "QUICK_CHECK" | "PRACTICE" | "REPAIR" | "MASTERY_CHECK" | "COMPLETE" = qcCount > 0 ? "QUICK_CHECK" : "PRACTICE";
+  const phase = session.currentPhase;
+  if (phase !== "TEACH" && phase !== "LEARN")
+    throw new Error("Not in TEACH/LEARN phase");
 
-  // Always generate practice questions ahead of time so they're ready
-  const practiceCount = await db.sessionQuestion.count({ where: { sessionId, phase: "PRACTICE" } });
-  if (practiceCount === 0) {
-    const existingCount = await db.sessionQuestion.count({ where: { sessionId } });
-    const qs = await generateQuestionsWithFallback(studentId, session.courseId, session.topicName, PRACTICE_TARGET, "EASY");
-    if (qs.length > 0) {
-      await storeQuestions(sessionId, "PRACTICE", qs.slice(0, PRACTICE_TARGET), existingCount);
-    }
-  }
-
-  // If we planned QUICK_CHECK but have no LEARN_CHECK questions, skip to PRACTICE
-  if (nextPhase === "QUICK_CHECK" && qcCount === 0) {
-    nextPhase = "PRACTICE";
+  // Generate guided practice questions (with process hints)
+  const existingCount = await db.sessionQuestion.count({
+    where: { sessionId },
+  });
+  const qs = await generateQuestionsWithFallback(
+    studentId,
+    session.courseId,
+    session.topicName,
+    GUIDED_PRACTICE_COUNT,
+    session.currentDifficulty as "EASY" | "MEDIUM" | "HARD",
+    { withHints: true },
+  );
+  if (qs.length > 0) {
+    await storeQuestions(
+      sessionId,
+      "GUIDED_PRACTICE",
+      qs.slice(0, GUIDED_PRACTICE_COUNT),
+      existingCount,
+    );
   }
 
   await db.studySession.update({
     where: { id: sessionId },
-    data: { currentPhase: nextPhase },
+    data: { currentPhase: PrismaPhase.GUIDED_PRACTICE },
   });
 
-  // Award XP for completing learn phase
-  await awardXp(studentId, session.courseId, XP_LEARN_COMPLETE, "Completed learn phase", sessionId);
+  await awardXp(
+    studentId,
+    session.courseId,
+    XP_LEARN_COMPLETE,
+    "Completed teach phase",
+    sessionId,
+  );
 
   return buildSessionState(sessionId);
 }
 
-// ─── TEXT ANSWER GRADING ────────────────────────────────────────────────────
-
-const CORRECT_THRESHOLD = 0.7;
+// ─── TEXT ANSWER GRADING ──────────────────────────────────────────────────
 
 interface TextGradeResult {
-  score: number;   // 0.0 – 1.0
-  feedback: string; // AI-generated explanation of the score
+  score: number;
+  feedback: string;
+  /** Process-focused error analysis: where in reasoning the student went wrong. */
+  processError?: string;
 }
 
-/**
- * AI-powered grading for text/short-answer questions.
- * Returns a score (0-1) and brief feedback explaining the grade.
- * Falls back to heuristic keyword overlap if AI is unavailable.
- */
 async function gradeSessionTextAnswer(
   questionText: string,
   correctAnswer: string,
   studentAnswer: string,
 ): Promise<TextGradeResult> {
-  // Quick exact-match shortcut
-  if (studentAnswer.trim().toLowerCase() === correctAnswer.trim().toLowerCase()) {
+  if (
+    studentAnswer.trim().toLowerCase() === correctAnswer.trim().toLowerCase()
+  ) {
     return { score: 1.0, feedback: "Perfect match." };
   }
 
-  // Empty answer
   if (!studentAnswer.trim()) {
     return { score: 0, feedback: "No answer provided." };
   }
@@ -493,44 +799,59 @@ async function gradeSessionTextAnswer(
       messages: [
         {
           role: "system",
-          content: `You grade student answers. Return ONLY valid JSON: {"score": <number 0-10>, "feedback": "<1-2 sentences>"}
+          content: `You grade student answers. Return ONLY valid JSON: {"score": <number 0-10>, "feedback": "<1-2 sentences>", "processError": "<where in the student's reasoning they went wrong, or null if correct>"}
 Score guide:
 - 10: Perfect or equivalent answer
-- 7-9: Correct core idea with minor omissions or wording differences
+- 7-9: Correct core idea with minor omissions
 - 4-6: Partially correct — shows some understanding but missing key elements
 - 1-3: Mostly wrong but shows minimal relevant knowledge
 - 0: Completely wrong or irrelevant
-Be fair — synonyms and rephrasings of the correct answer should score high.`,
+Be fair — synonyms and rephrasings should score high.
+For processError: identify the specific step or assumption where the student's reasoning diverged from correct. If they're correct, set processError to null.`,
         },
         {
           role: "user",
           content: `Question: ${questionText}\nExpected answer: ${correctAnswer}\nStudent answer: ${studentAnswer}`,
         },
       ],
-      maxTokens: 150,
+      maxTokens: 200,
       temperature: 0.1,
       json: true,
     });
 
     if (raw) {
       const parsed = JSON.parse(raw);
-      const rawScore = typeof parsed.score === "number" ? parsed.score : 5;
+      const rawScore =
+        typeof parsed.score === "number" ? parsed.score : 5;
       const score = Math.max(0, Math.min(1, rawScore / 10));
-      const feedback = typeof parsed.feedback === "string" ? parsed.feedback : "";
-      return { score, feedback };
+      return {
+        score,
+        feedback:
+          typeof parsed.feedback === "string" ? parsed.feedback : "",
+        processError:
+          typeof parsed.processError === "string"
+            ? parsed.processError
+            : undefined,
+      };
     }
   } catch (err) {
-    logger.warn("AI text grading failed, using heuristic fallback", { error: String(err) });
+    logger.warn("AI text grading failed, using heuristic", {
+      error: String(err),
+    });
   }
 
-  // Heuristic fallback: keyword overlap
   return heuristicGrade(correctAnswer, studentAnswer);
 }
 
-/** Keyword-overlap heuristic when AI is unavailable. */
-function heuristicGrade(correctAnswer: string, studentAnswer: string): TextGradeResult {
+function heuristicGrade(
+  correctAnswer: string,
+  studentAnswer: string,
+): TextGradeResult {
   const normalize = (s: string) =>
-    s.toLowerCase().split(/\s+/).filter((w) => w.length > 2);
+    s
+      .toLowerCase()
+      .split(/\s+/)
+      .filter((w) => w.length > 2);
 
   const expectedWords = new Set(normalize(correctAnswer));
   const studentWords = normalize(studentAnswer);
@@ -541,43 +862,58 @@ function heuristicGrade(correctAnswer: string, studentAnswer: string): TextGrade
 
   const overlap = studentWords.filter((w) => expectedWords.has(w)).length;
   const ratio = overlap / expectedWords.size;
-  const score = Math.min(1, ratio * 1.2); // slight boost for partial overlap
+  const score = Math.min(1, ratio * 1.2);
 
   let feedback: string;
   if (score >= 0.8) feedback = "Your answer covers the key concepts.";
-  else if (score >= 0.5) feedback = "Your answer partially covers the expected concepts.";
-  else if (score > 0) feedback = "Your answer touches on some relevant ideas but is missing key elements.";
+  else if (score >= 0.5)
+    feedback = "Your answer partially covers the expected concepts.";
+  else if (score > 0)
+    feedback =
+      "Your answer touches on some relevant ideas but is missing key elements.";
   else feedback = "Your answer doesn't match the expected concepts.";
 
   return { score: Math.round(score * 100) / 100, feedback };
 }
 
-// ─── ANSWER QUESTION ────────────────────────────────────────────────────────
+// ─── ANSWER QUESTION ──────────────────────────────────────────────────────
 
 export async function answerQuestion(
   sessionId: string,
   studentId: string,
   questionId: string,
-  answer: { selectedIndex?: number; text?: string; confidence: number; timeMs: number },
+  answer: {
+    selectedIndex?: number;
+    text?: string;
+    confidence: number;
+    timeMs: number;
+  },
 ): Promise<AnswerFeedback> {
-  const session = await db.studySession.findUniqueOrThrow({ where: { id: sessionId } });
+  const session = await db.studySession.findUniqueOrThrow({
+    where: { id: sessionId },
+  });
   if (session.studentId !== studentId) throw new Error("Unauthorized");
 
-  const question = await db.sessionQuestion.findUniqueOrThrow({ where: { id: questionId } });
-  if (question.sessionId !== sessionId) throw new Error("Question not in this session");
+  const question = await db.sessionQuestion.findUniqueOrThrow({
+    where: { id: questionId },
+  });
+  if (question.sessionId !== sessionId)
+    throw new Error("Question not in this session");
   if (question.studentAnswer !== null) throw new Error("Already answered");
 
-  // Grade — MC uses exact index match; text uses AI-powered partial credit
+  // Grade
   let isCorrect = false;
   let score: number | null = null;
   let gradingFeedback: string | undefined;
+  let processError: string | undefined;
 
-  if (answer.selectedIndex !== undefined && question.correctIndex !== null) {
-    // Multiple choice: binary correct/wrong
+  if (
+    answer.selectedIndex !== undefined &&
+    question.correctIndex !== null
+  ) {
     isCorrect = answer.selectedIndex === question.correctIndex;
     score = isCorrect ? 1.0 : 0.0;
   } else if (answer.text !== undefined) {
-    // Text answer: AI-powered grading with partial credit
     const gradeResult = await gradeSessionTextAnswer(
       question.questionText,
       question.correctAnswer,
@@ -585,10 +921,11 @@ export async function answerQuestion(
     );
     score = gradeResult.score;
     gradingFeedback = gradeResult.feedback;
+    processError = gradeResult.processError;
     isCorrect = score >= CORRECT_THRESHOLD;
   }
 
-  // Update question (now includes score)
+  // Update question
   await db.sessionQuestion.update({
     where: { id: questionId },
     data: {
@@ -602,7 +939,7 @@ export async function answerQuestion(
     },
   });
 
-  // Record to gamification pipeline
+  // Gamification pipeline
   try {
     await recordScoredPracticeResponse({
       studentId,
@@ -616,66 +953,92 @@ export async function answerQuestion(
       confidenceLevel: answer.confidence,
       topicName: session.topicName,
     });
-  } catch { /* non-critical */ }
+  } catch {
+    /* non-critical */
+  }
 
-  // XP — scales with score for text answers, binary for MC
+  // XP
   let xpEarned = 0;
   if (score !== null && score > 0) {
-    xpEarned = Math.round(XP_CORRECT_ANSWER * score);
+    const baseXp =
+      question.phase === "WARMUP"
+        ? XP_WARMUP_BONUS
+        : question.phase === "BOSS_CHECK"
+          ? XP_BOSS_PASS
+          : XP_CORRECT_ANSWER;
+    xpEarned = Math.round(baseXp * score);
     if (xpEarned > 0) {
-      await awardXp(studentId, session.courseId, xpEarned, "Session answer", sessionId);
+      await awardXp(
+        studentId,
+        session.courseId,
+        xpEarned,
+        "Session answer",
+        sessionId,
+      );
     }
   }
 
-  // ── Bidirectional difficulty adaptation ──────────────────────────────
-  //
-  // Old logic: 2 consecutive correct → increment. Never decrements.
-  // New logic:
-  //   UP:   2 correct + high confidence → increment
-  //   DOWN: 2 wrong OR 1 wrong + low confidence → decrement
-  // Floor: EASY. Ceiling: HARD. Cross-phase REPAIR handles deeper regression.
-  const newConsCorrect = isCorrect ? session.consecutiveCorrect + 1 : 0;
+  // ── Difficulty adaptation ──────────────────────────────────────────
+  const newConsCorrect = isCorrect
+    ? session.consecutiveCorrect + 1
+    : 0;
   const newConsWrong = isCorrect ? 0 : session.consecutiveWrong + 1;
   const isHighConf = answer.confidence >= 4;
   const isLowConf = answer.confidence <= 2;
 
   let newDifficulty = session.currentDifficulty;
-  // Upward — 2 consecutive correct with confidence
   if (isCorrect && newConsCorrect >= 2 && isHighConf) {
     if (newDifficulty === "EASY") newDifficulty = "MEDIUM";
     else if (newDifficulty === "MEDIUM") newDifficulty = "HARD";
   }
-  // Downward — 2 consecutive wrong, or 1 wrong + low confidence
   if (!isCorrect && (newConsWrong >= 2 || isLowConf)) {
     if (newDifficulty === "HARD") newDifficulty = "MEDIUM";
     else if (newDifficulty === "MEDIUM") newDifficulty = "EASY";
   }
 
-  // Determine next phase
-  const { nextPhase, repairExplanation } = await determineNextPhase(
-    session, question, isCorrect, newConsCorrect, newConsWrong,
+  // ── Determine next phase ──────────────────────────────────────────
+  const { nextPhase, rescueContent } = await determineNextPhase(
+    session,
+    question,
+    isCorrect,
+    newConsCorrect,
+    newConsWrong,
   );
 
   await db.studySession.update({
     where: { id: sessionId },
     data: {
-      consecutiveCorrect: isCorrect && newConsCorrect >= 2 ? 0 : newConsCorrect,
-      consecutiveWrong: !isCorrect && newConsWrong >= 2 ? 0 : newConsWrong,
+      consecutiveCorrect:
+        isCorrect && newConsCorrect >= 2 ? 0 : newConsCorrect,
+      consecutiveWrong:
+        !isCorrect && newConsWrong >= 2 ? 0 : newConsWrong,
       currentDifficulty: newDifficulty,
-      currentPhase: nextPhase,
-      repairCount: question.repairTriggered ? session.repairCount + 1 : session.repairCount,
+      currentPhase: nextPhase as unknown as PrismaPhase,
+      repairCount:
+        nextPhase === "RESCUE"
+          ? session.repairCount + 1
+          : session.repairCount,
     },
   });
 
   // Calibration feedback
   let calibrationFeedback: AnswerFeedback["calibrationFeedback"];
   if (isCorrect && answer.confidence <= 2) {
-    calibrationFeedback = { label: "More confident than you think!", message: "You got it right — trust yourself more." };
+    calibrationFeedback = {
+      label: "More confident than you think!",
+      message: "You got it right — trust yourself more.",
+    };
   } else if (!isCorrect && answer.confidence >= 4) {
-    calibrationFeedback = { label: "Overconfident", message: "You felt sure, but this was wrong. We'll revisit it." };
+    calibrationFeedback = {
+      label: "Overconfident",
+      message:
+        "You felt sure, but this was wrong. We'll revisit it.",
+    };
   }
 
-  const allQs = await db.sessionQuestion.findMany({ where: { sessionId } });
+  const allQs = await db.sessionQuestion.findMany({
+    where: { sessionId },
+  });
   const nextQuestion = await getNextUnanswered(sessionId);
 
   return {
@@ -684,130 +1047,273 @@ export async function answerQuestion(
     correctIndex: question.correctIndex ?? undefined,
     correctAnswer: question.correctAnswer,
     explanation: gradingFeedback ?? question.explanation ?? undefined,
+    processError,
     nextPhase,
-    repairExplanation: repairExplanation ?? undefined,
+    rescueContent,
     xpEarned,
     calibrationFeedback,
     nextQuestion,
-    progress: buildProgress({ currentPhase: nextPhase, consecutiveCorrect: newConsCorrect }, allQs),
+    progress: buildProgress(
+      { currentPhase: nextPhase, consecutiveCorrect: newConsCorrect },
+      allQs,
+    ),
   };
 }
 
-// ─── Phase transition logic ─────────────────────────────────────────────────
+// ─── Phase transition logic ───────────────────────────────────────────────
 
 async function determineNextPhase(
   session: {
-    id: string; currentPhase: string; studentId: string; courseId: string;
-    topicName: string; currentDifficulty: string; repairCount: number; masteryAttempts: number;
+    id: string;
+    currentPhase: string;
+    studentId: string;
+    courseId: string;
+    topicName: string;
+    currentDifficulty: string;
+    repairCount: number;
+    masteryAttempts: number;
   },
   question: { phase: string },
   isCorrect: boolean,
   consCorrect: number,
   consWrong: number,
-): Promise<{ nextPhase: SessionPhase; repairExplanation?: string }> {
+): Promise<{ nextPhase: SessionPhase; rescueContent?: RescueContent }> {
   const sessionId = session.id;
 
-  // Count answered questions in current phase
-  const phaseAnswered = await db.sessionQuestion.count({
-    where: { sessionId, phase: question.phase as never, studentAnswer: { not: null } },
-  });
+  // Check if there are still unanswered questions in current phase
   const phaseUnanswered = await db.sessionQuestion.count({
-    where: { sessionId, phase: question.phase as never, studentAnswer: null },
+    where: {
+      sessionId,
+      phase: question.phase as never,
+      studentAnswer: null,
+    },
   });
 
-  // If there are still unanswered questions in current phase, stay
   if (phaseUnanswered > 0) {
+    // ── Rescue check mid-phase ─────────────────────────────────────
+    if (consWrong >= RESCUE_TRIGGER && session.repairCount < RESCUE_MAX) {
+      const rescue = await generateRescueContent(session);
+      const existing = await db.sessionQuestion.count({
+        where: { sessionId },
+      });
+      const rescueQs = await generateFallbackQuestions(
+        session.topicName,
+        2,
+        "EASY",
+      );
+      if (rescueQs.length > 0) {
+        await storeQuestions(
+          sessionId,
+          "RESCUE",
+          normalizeQuestions(rescueQs).slice(0, 2),
+          existing,
+        );
+      }
+      return { nextPhase: "RESCUE", rescueContent: rescue };
+    }
     return { nextPhase: session.currentPhase as SessionPhase };
   }
 
   // Phase-specific transitions
   switch (question.phase) {
-    case "LEARN_CHECK": {
-      // After all quick-check questions answered
-      const allCorrect = await db.sessionQuestion.count({
-        where: { sessionId, phase: "LEARN_CHECK", isCorrect: false },
+    case "WARMUP": {
+      // After warmup, move to teach
+      return { nextPhase: "TEACH" };
+    }
+
+    case "GUIDED_PRACTICE": {
+      // Check performance — if struggling, trigger rescue
+      const gpCorrect = await db.sessionQuestion.count({
+        where: {
+          sessionId,
+          phase: "GUIDED_PRACTICE",
+          isCorrect: true,
+        },
       });
-      if (allCorrect === 0) {
-        // All correct — go to practice
-        await generateAndStorePracticeQuestions(session, "PRACTICE", session.currentDifficulty as "EASY" | "MEDIUM" | "HARD");
-        return { nextPhase: "PRACTICE" };
-      } else {
-        // Some wrong — go to repair
-        const explanation = await generateRepairExplanation(session);
-        await generateAndStorePracticeQuestions(session, "REPAIR", "EASY");
-        return { nextPhase: "REPAIR", repairExplanation: explanation };
+      const gpTotal = await db.sessionQuestion.count({
+        where: {
+          sessionId,
+          phase: "GUIDED_PRACTICE",
+          studentAnswer: { not: null },
+        },
+      });
+
+      if (gpTotal > 0 && gpCorrect / gpTotal < 0.5 && session.repairCount < RESCUE_MAX) {
+        const rescue = await generateRescueContent(session);
+        const existing = await db.sessionQuestion.count({
+          where: { sessionId },
+        });
+        const rescueQs = await generateFallbackQuestions(
+          session.topicName,
+          2,
+          "EASY",
+        );
+        if (rescueQs.length > 0) {
+          await storeQuestions(
+            sessionId,
+            "RESCUE",
+            normalizeQuestions(rescueQs).slice(0, 2),
+            existing,
+          );
+        }
+        return { nextPhase: "RESCUE", rescueContent: rescue };
       }
+
+      // Generate mixed challenge questions (interleaved)
+      await generateMixedChallengeQuestions(session);
+      return { nextPhase: "MIXED_CHALLENGE" };
+    }
+
+    case "RESCUE": {
+      const rescueCorrect = await db.sessionQuestion.count({
+        where: { sessionId, phase: "RESCUE", isCorrect: true },
+      });
+
+      if (session.repairCount >= RESCUE_MAX) {
+        // Max rescues — move forward
+        await awardXp(
+          session.studentId,
+          session.courseId,
+          XP_RESCUE_COMPLETE,
+          "Rescue phase completed",
+          sessionId,
+        );
+      }
+
+      // Return to the phase we interrupted, or advance
+      const previousPhase = session.currentPhase;
+      if (
+        previousPhase === "GUIDED_PRACTICE" ||
+        previousPhase === "RESCUE"
+      ) {
+        await generateMixedChallengeQuestions(session);
+        return { nextPhase: "MIXED_CHALLENGE" };
+      }
+      if (previousPhase === "MIXED_CHALLENGE") {
+        await generateBossCheckQuestion(session);
+        return { nextPhase: "BOSS_CHECK" };
+      }
+      // Default: move to mixed challenge
+      await generateMixedChallengeQuestions(session);
+      return { nextPhase: "MIXED_CHALLENGE" };
+    }
+
+    case "MIXED_CHALLENGE": {
+      // Generate boss check question (transfer)
+      await generateBossCheckQuestion(session);
+      return { nextPhase: "BOSS_CHECK" };
+    }
+
+    case "BOSS_CHECK": {
+      // Move to reflection
+      return { nextPhase: "REFLECTION" };
+    }
+
+    // ── Legacy phase transitions (sessionVersion=1) ─────────────────
+    case "LEARN_CHECK": {
+      const allCorrect =
+        (await db.sessionQuestion.count({
+          where: { sessionId, phase: "LEARN_CHECK", isCorrect: false },
+        })) === 0;
+      if (allCorrect) {
+        const existing = await db.sessionQuestion.count({
+          where: { sessionId },
+        });
+        const qs = await generateQuestionsWithFallback(
+          session.studentId,
+          session.courseId,
+          session.topicName,
+          4,
+          session.currentDifficulty as "EASY" | "MEDIUM" | "HARD",
+        );
+        if (qs.length > 0) await storeQuestions(sessionId, "PRACTICE", qs.slice(0, 4), existing);
+        return { nextPhase: "PRACTICE" };
+      }
+      const existing = await db.sessionQuestion.count({
+        where: { sessionId },
+      });
+      const qs = await generateFallbackQuestions(session.topicName, 2, "EASY");
+      if (qs.length > 0)
+        await storeQuestions(sessionId, "REPAIR", normalizeQuestions(qs).slice(0, 2), existing);
+      return { nextPhase: "REPAIR" };
     }
 
     case "PRACTICE": {
       if (consWrong >= 2) {
-        // Struggling — go to repair
-        const explanation = await generateRepairExplanation(session);
-        await generateAndStorePracticeQuestions(session, "REPAIR", "EASY");
-        return { nextPhase: "REPAIR", repairExplanation: explanation };
+        const existing = await db.sessionQuestion.count({
+          where: { sessionId },
+        });
+        const qs = await generateFallbackQuestions(session.topicName, 2, "EASY");
+        if (qs.length > 0)
+          await storeQuestions(sessionId, "REPAIR", normalizeQuestions(qs).slice(0, 2), existing);
+        return { nextPhase: "REPAIR" };
       }
-      // Done with practice — go to mastery check
-      await generateMasteryCheckQuestions(session);
+      const existing = await db.sessionQuestion.count({
+        where: { sessionId },
+      });
+      const qs = await generateFallbackQuestions(session.topicName, 3, "MEDIUM");
+      const labeled = normalizeQuestions(qs)
+        .slice(0, 3)
+        .map((q, i) => ({
+          ...q,
+          difficulty: (["EASY", "MEDIUM", "HARD"] as const)[i] ?? "MEDIUM",
+        }));
+      if (labeled.length > 0)
+        await storeQuestions(sessionId, "MASTERY_CHECK", labeled, existing);
       return { nextPhase: "MASTERY_CHECK" };
     }
 
     case "REPAIR": {
-      if (session.repairCount >= REPAIR_MAX) {
-        // Max repairs — force mastery check
-        await generateMasteryCheckQuestions(session);
-        await awardXp(session.studentId, session.courseId, XP_REPAIR_COMPLETE, "Repair phase completed", sessionId);
+      if (session.repairCount >= RESCUE_MAX) {
+        const existing = await db.sessionQuestion.count({
+          where: { sessionId },
+        });
+        const qs = await generateFallbackQuestions(session.topicName, 3, "MEDIUM");
+        if (qs.length > 0)
+          await storeQuestions(sessionId, "MASTERY_CHECK", normalizeQuestions(qs).slice(0, 3), existing);
         return { nextPhase: "MASTERY_CHECK" };
       }
-      const repairWrong = await db.sessionQuestion.count({
-        where: { sessionId, phase: "REPAIR", isCorrect: false },
+      const existing = await db.sessionQuestion.count({
+        where: { sessionId },
       });
-      if (repairWrong === 0) {
-        // All repair correct — back to practice or mastery check
-        await awardXp(session.studentId, session.courseId, XP_REPAIR_COMPLETE, "Repair phase completed", sessionId);
-        await generateAndStorePracticeQuestions(session, "PRACTICE", lowerDifficulty(session.currentDifficulty));
-        return { nextPhase: "PRACTICE" };
-      }
-      // Still struggling — generate more repair questions
-      const totalRepair = await db.sessionQuestion.count({ where: { sessionId, phase: "REPAIR" } });
-      if (totalRepair < REPAIR_MAX) {
-        const existing = await db.sessionQuestion.count({ where: { sessionId } });
-        const qs = await generateQuestionsWithFallback(session.studentId, session.courseId, session.topicName, 1, "EASY");
-        if (qs.length > 0) await storeQuestions(sessionId, "REPAIR", qs.slice(0, 1), existing);
-        return { nextPhase: "REPAIR" };
-      }
-      await generateMasteryCheckQuestions(session);
-      await awardXp(session.studentId, session.courseId, XP_REPAIR_COMPLETE, "Repair phase completed", sessionId);
-      return { nextPhase: "MASTERY_CHECK" };
+      const qs = await generateQuestionsWithFallback(
+        session.studentId,
+        session.courseId,
+        session.topicName,
+        4,
+        lowerDifficulty(session.currentDifficulty),
+      );
+      if (qs.length > 0) await storeQuestions(sessionId, "PRACTICE", qs.slice(0, 4), existing);
+      return { nextPhase: "PRACTICE" };
     }
 
     case "MASTERY_CHECK": {
-      // Check pass condition: ≥2/3 correct AND hard question correct
       const mcQuestions = await db.sessionQuestion.findMany({
         where: { sessionId, phase: "MASTERY_CHECK" },
-        orderBy: { sortOrder: "asc" },
       });
-      const mcCorrect = mcQuestions.filter((q) => q.isCorrect === true).length;
+      const mcCorrect = mcQuestions.filter(
+        (q) => q.isCorrect === true,
+      ).length;
       const hardQ = mcQuestions.find((q) => q.difficulty === "HARD");
-      const hardCorrect = hardQ?.isCorrect === true;
-      const passed = mcCorrect >= 2 && (hardCorrect || !hardQ);
+      const passed =
+        mcCorrect >= 2 && (hardQ?.isCorrect === true || !hardQ);
 
-      if (passed) {
-        return { nextPhase: "COMPLETE" };
-      }
+      if (passed) return { nextPhase: "COMPLETE" };
 
-      // Failed — can retry?
-      if (session.masteryAttempts < MAX_MASTERY_ATTEMPTS - 1) {
+      if (session.masteryAttempts < 1) {
         await db.studySession.update({
           where: { id: sessionId },
           data: { masteryAttempts: session.masteryAttempts + 1 },
         });
-        // Generate repair + new mastery check
-        const explanation = await generateRepairExplanation(session);
-        await generateAndStorePracticeQuestions(session, "REPAIR", "EASY");
-        return { nextPhase: "REPAIR", repairExplanation: explanation };
+        const existing = await db.sessionQuestion.count({
+          where: { sessionId },
+        });
+        const qs = await generateFallbackQuestions(session.topicName, 2, "EASY");
+        if (qs.length > 0)
+          await storeQuestions(sessionId, "REPAIR", normalizeQuestions(qs).slice(0, 2), existing);
+        return { nextPhase: "REPAIR" };
       }
 
-      // Max attempts exhausted — complete anyway
       return { nextPhase: "COMPLETE" };
     }
 
@@ -821,142 +1327,190 @@ function lowerDifficulty(d: string): "EASY" | "MEDIUM" | "HARD" {
   return "EASY";
 }
 
-/** Generate questions with pipeline, falling back to direct MC generation. */
-async function generateQuestionsWithFallback(
-  studentId: string,
-  courseId: string,
-  topicName: string,
-  count: number,
-  difficulty: "EASY" | "MEDIUM" | "HARD",
-): Promise<PracticeQuestion[]> {
-  // ── Error-targeting: surface what this student struggles with ─────────
-  // getDominantErrorPatterns is cheap (single DB query) and gives the
-  // generator a constraint that makes questions target the student's
-  // actual weakness instead of random recall.
-  let errorContext: string | undefined;
+// ─── Generate mixed challenge questions (interleaved) ─────────────────────
+
+async function generateMixedChallengeQuestions(session: {
+  id: string;
+  studentId: string;
+  courseId: string;
+  topicName: string;
+  currentDifficulty: string;
+}) {
+  const existing = await db.sessionQuestion.count({
+    where: { sessionId: session.id },
+  });
+
+  // Primary topic questions
+  const primaryQs = await generateQuestionsWithFallback(
+    session.studentId,
+    session.courseId,
+    session.topicName,
+    MIXED_CHALLENGE_PRIMARY,
+    session.currentDifficulty as "EASY" | "MEDIUM" | "HARD",
+  );
+
+  const allQuestions: PracticeQuestion[] = [...normalizeQuestions(primaryQs).slice(0, MIXED_CHALLENGE_PRIMARY)];
+  const topicNames: string[] = allQuestions.map(() => session.topicName);
+
+  // Interleaved questions from adjacent concepts
   try {
-    const patterns = await getDominantErrorPatterns(studentId, courseId, { limit: 2 });
-    const topicPatterns = patterns.filter((p) =>
-      p.topicName.toLowerCase() === topicName.toLowerCase()
+    const candidates = await selectInterleavingCandidates(
+      session.studentId,
+      session.courseId,
+      session.topicName,
+      MIXED_CHALLENGE_INTERLEAVE,
     );
-    if (topicPatterns.length > 0) {
-      const desc = describeErrorPattern(topicPatterns[0]);
-      errorContext = `STUDENT ERROR PATTERN on "${topicName}": ${topicPatterns[0].errorType} (${topicPatterns[0].count} recent errors). ${desc.practiceFocus} Generate at least ${Math.min(count, 2)} of ${count} questions specifically targeting this error type.`;
+
+    for (const candidate of candidates.slice(0, MIXED_CHALLENGE_INTERLEAVE)) {
+      const qs = await generateFallbackQuestions(
+        candidate.conceptName,
+        1,
+        "MEDIUM",
+      );
+      const valid = normalizeQuestions(qs);
+      if (valid.length > 0) {
+        allQuestions.push(valid[0]);
+        topicNames.push(candidate.conceptName);
+      }
     }
-  } catch { /* non-critical — proceed without error context */ }
-
-  // Try existing pipeline first
-  try {
-    const raw = await generateTopicPractice(studentId, courseId, topicName, count, difficulty, errorContext);
-    const valid = normalizeQuestions(raw);
-    if (valid.length > 0) return valid;
-  } catch { /* pipeline failed */ }
-
-  // Fallback: generate MC questions directly
-  try {
-    const fallback = await generateFallbackQuestions(topicName, count, difficulty);
-    return normalizeQuestions(fallback);
-  } catch { /* fallback also failed */ }
-
-  return [];
-}
-
-async function generateAndStorePracticeQuestions(
-  session: { id: string; studentId: string; courseId: string; topicName: string },
-  phase: "PRACTICE" | "REPAIR",
-  difficulty: "EASY" | "MEDIUM" | "HARD",
-) {
-  const existing = await db.sessionQuestion.count({ where: { sessionId: session.id } });
-  const count = phase === "REPAIR" ? 2 : PRACTICE_TARGET;
-  const qs = await generateQuestionsWithFallback(session.studentId, session.courseId, session.topicName, count, difficulty);
-  if (qs.length > 0) {
-    await storeQuestions(session.id, phase === "REPAIR" ? "REPAIR" : "PRACTICE", qs.slice(0, count), existing);
-  }
-}
-
-async function generateMasteryCheckQuestions(
-  session: { id: string; studentId: string; courseId: string; topicName: string },
-) {
-  const existing = await db.sessionQuestion.count({ where: { sessionId: session.id } });
-  // Generate 3 mixed-difficulty questions in one shot for efficiency
-  const qs = await generateFallbackQuestions(session.topicName, 3, "MEDIUM");
-  // Assign difficulty labels: first=EASY, second=MEDIUM, third=HARD
-  const labeled = normalizeQuestions(qs).slice(0, 3).map((q, i) => ({
-    ...q,
-    difficulty: (["EASY", "MEDIUM", "HARD"] as const)[i] ?? "MEDIUM",
-  }));
-  if (labeled.length > 0) {
-    await storeQuestions(session.id, "MASTERY_CHECK", labeled, existing);
-  }
-}
-
-async function generateRepairExplanation(
-  session: { topicName: string },
-): Promise<string> {
-  const ai = getAIProvider();
-  try {
-    const raw = await ai.generateText({
-      messages: [
-        { role: "system", content: "You are an encouraging tutor helping a struggling student. Be warm and brief." },
-        {
-          role: "user",
-          content: `The student is struggling with "${session.topicName}". Write 2-3 sentences that:
-1. Acknowledge the difficulty without being condescending
-2. Reteach the core idea in the simplest possible terms
-3. Point out the most common confusion
-
-Keep it under 100 words. No markdown formatting.`,
-        },
-      ],
-      maxTokens: 200,
-      temperature: 0.4,
-    });
-    return raw ?? "Let's take another look at this concept from a different angle.";
   } catch {
-    return "Let's take another look at this concept from a different angle.";
+    /* interleaving is optional — proceed without */
+  }
+
+  // Shuffle to mix primary and interleaved questions
+  for (let i = allQuestions.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [allQuestions[i], allQuestions[j]] = [allQuestions[j], allQuestions[i]];
+    [topicNames[i], topicNames[j]] = [topicNames[j], topicNames[i]];
+  }
+
+  if (allQuestions.length > 0) {
+    await storeQuestions(
+      session.id,
+      "MIXED_CHALLENGE",
+      allQuestions,
+      existing,
+      { sourceTopicNames: topicNames },
+    );
   }
 }
 
-// ─── GET EXPLANATION ────────────────────────────────────────────────────────
+// ─── Generate boss check question (transfer) ─────────────────────────────
 
-export async function getExplanation(
+async function generateBossCheckQuestion(session: {
+  id: string;
+  studentId: string;
+  courseId: string;
+  topicName: string;
+}) {
+  const existing = await db.sessionQuestion.count({
+    where: { sessionId: session.id },
+  });
+
+  const qs = await generateTransferQuestion(session.topicName, "HARD");
+  const valid = normalizeQuestions(qs);
+  if (valid.length > 0) {
+    await storeQuestions(session.id, "BOSS_CHECK", valid.slice(0, 1), existing);
+  }
+}
+
+// ─── SUBMIT REFLECTION ────────────────────────────────────────────────────
+
+export async function submitReflection(
   sessionId: string,
   studentId: string,
-  type: "simpler" | "from_notes",
-): Promise<ExplainResponse> {
-  const session = await db.studySession.findUniqueOrThrow({ where: { id: sessionId } });
+  reflection: ReflectionData,
+): Promise<SessionState> {
+  const session = await db.studySession.findUniqueOrThrow({
+    where: { id: sessionId },
+  });
   if (session.studentId !== studentId) throw new Error("Unauthorized");
 
-  const learnContent = session.learnContent as LearnContent | null;
+  // Evaluate teach-back for residual misconceptions (optional)
+  let teachBackEvaluation: ReflectionData["teachBackEvaluation"];
+  if (reflection.teachBack && reflection.teachBack.length > 20) {
+    try {
+      const ai = getAIProvider();
+      const raw = await ai.generateText({
+        messages: [
+          {
+            role: "system",
+            content:
+              'You evaluate student explanations for misconceptions. Return JSON: {"hasResidualMisconceptions": boolean, "feedback": "string"}',
+          },
+          {
+            role: "user",
+            content: `Topic: "${session.topicName}"\nStudent's explanation: "${reflection.teachBack}"\n\nDoes this explanation contain any misconceptions or significant gaps?`,
+          },
+        ],
+        maxTokens: 150,
+        temperature: 0.2,
+        json: true,
+      });
 
-  if (type === "from_notes") {
-    return {
-      explanation: learnContent?.sourceGrounding ?? "No specific course material notes available for this topic.",
-      anchors: learnContent?.materialAnchors ?? [],
-    };
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        teachBackEvaluation = {
+          hasResidualMisconceptions:
+            parsed.hasResidualMisconceptions ?? false,
+          feedback: parsed.feedback ?? "",
+        };
+      }
+    } catch {
+      /* non-critical */
+    }
   }
 
-  // "simpler" — regenerate at a lower reading level
-  const ai = getAIProvider();
-  try {
-    const raw = await ai.generateText({
-      messages: [
-        { role: "system", content: "You explain things simply, like talking to a friend. No jargon. Short sentences." },
-        {
-          role: "user",
-          content: `Explain "${session.topicName}" in the simplest possible way. Use an analogy if helpful. Keep it under 80 words.`,
-        },
-      ],
-      maxTokens: 200,
-      temperature: 0.5,
-    });
-    return { explanation: raw ?? "Let me try a different approach..." };
-  } catch {
-    return { explanation: "Let me try a different approach..." };
+  const reflectionWithEval: ReflectionData = {
+    ...reflection,
+    teachBackEvaluation,
+  };
+
+  await db.studySession.update({
+    where: { id: sessionId },
+    data: {
+      reflectionData: reflectionWithEval as object,
+      currentPhase: PrismaPhase.COMPLETE,
+    },
+  });
+
+  // XP for reflection
+  await awardXp(
+    studentId,
+    session.courseId,
+    XP_REFLECTION,
+    "Completed reflection",
+    sessionId,
+  );
+
+  // If student wants to repeat, schedule an immediate follow-up mission
+  if (reflection.nextAction === "repeat") {
+    try {
+      const plan = await db.studyPlan.findFirst({
+        where: { studentId, courseId: session.courseId, status: "ACTIVE" },
+      });
+      if (plan) {
+        await db.studyMission.create({
+          data: {
+            planId: plan.id,
+            type: "PRACTICE_DRILL",
+            topicName: session.topicName,
+            title: `Practice: ${session.topicName}`,
+            description: `You requested another practice session on this topic.`,
+            status: "PENDING",
+            priority: 1, // highest priority
+          },
+        });
+      }
+    } catch {
+      /* non-critical */
+    }
   }
+
+  return buildSessionState(sessionId);
 }
 
-// ─── COMPLETE SESSION ───────────────────────────────────────────────────────
+// ─── COMPLETE SESSION ─────────────────────────────────────────────────────
 
 export async function completeSession(
   sessionId: string,
@@ -971,58 +1525,96 @@ export async function completeSession(
     return session.result as unknown as SessionResult;
   }
 
-  const answered = session.questions.filter((q) => q.studentAnswer !== null);
+  const answered = session.questions.filter(
+    (q) => q.studentAnswer !== null,
+  );
   const correct = answered.filter((q) => q.isCorrect === true);
-  const accuracy = answered.length > 0 ? correct.length / answered.length : 0;
+  const accuracy =
+    answered.length > 0 ? correct.length / answered.length : 0;
 
-  // Check mastery check result
-  const mcQuestions = session.questions.filter((q) => q.phase === "MASTERY_CHECK" && q.studentAnswer !== null);
-  const mcCorrect = mcQuestions.filter((q) => q.isCorrect === true).length;
-  const hardQ = mcQuestions.find((q) => q.difficulty === "HARD");
-  const masteryCheckPassed = mcCorrect >= 2 && (hardQ?.isCorrect === true || !hardQ);
+  // Check boss check result (v2) or mastery check (v1)
+  const bossQuestions = session.questions.filter(
+    (q) =>
+      q.phase === "BOSS_CHECK" && q.studentAnswer !== null,
+  );
+  const bossCheckPassed =
+    bossQuestions.length > 0 &&
+    bossQuestions.every((q) => q.isCorrect === true);
 
-  // Calculate new mastery score
+  const mcQuestions = session.questions.filter(
+    (q) =>
+      q.phase === "MASTERY_CHECK" && q.studentAnswer !== null,
+  );
+  const mcCorrect = mcQuestions.filter(
+    (q) => q.isCorrect === true,
+  ).length;
+  const masteryCheckPassed =
+    mcQuestions.length > 0 ? mcCorrect >= 2 : bossCheckPassed;
+
+  // Calculate mastery change
   const masteryBefore = session.masteryBefore ?? 0;
   let masteryAfter = masteryBefore;
-  if (masteryCheckPassed) {
-    masteryAfter = Math.min(100, Math.max(masteryBefore + 20, accuracy * 100));
+  if (masteryCheckPassed || bossCheckPassed) {
+    masteryAfter = Math.min(
+      100,
+      Math.max(masteryBefore + 20, accuracy * 100),
+    );
   } else {
     masteryAfter = Math.min(100, masteryBefore + accuracy * 10);
   }
 
-  // Build phase results
-  const phaseGroups = new Map<string, { asked: number; correct: number }>();
+  // Build phase breakdown
+  const phaseGroups = new Map<
+    string,
+    { asked: number; correct: number }
+  >();
   for (const q of answered) {
-    const group = phaseGroups.get(q.phase) ?? { asked: 0, correct: 0 };
+    const group = phaseGroups.get(q.phase) ?? {
+      asked: 0,
+      correct: 0,
+    };
     group.asked++;
     if (q.isCorrect) group.correct++;
     phaseGroups.set(q.phase, group);
   }
-  const phases = Array.from(phaseGroups.entries()).map(([phase, data]) => ({
-    phase,
-    questionsAsked: data.asked,
-    correctCount: data.correct,
-  }));
+  const phases = Array.from(phaseGroups.entries()).map(
+    ([phase, data]) => ({
+      phase,
+      questionsAsked: data.asked,
+      correctCount: data.correct,
+    }),
+  );
 
-  // Confidence calibration
-  const withConfidence = answered.filter((q) => q.confidenceBefore !== null);
-  const avgBefore = withConfidence.length > 0
-    ? withConfidence.reduce((s, q) => s + (q.confidenceBefore ?? 0), 0) / withConfidence.length
-    : 0;
+  // Collect topics covered
+  const topicsCovered = [
+    ...new Set([
+      session.topicName,
+      ...session.questions
+        .map((q) => (q as Record<string, unknown>).sourceTopicName as string)
+        .filter(Boolean),
+    ]),
+  ];
 
-  // Time
-  const timeSpentSeconds = session.startedAt
-    ? Math.round((Date.now() - new Date(session.startedAt).getTime()) / 1000)
-    : 0;
+  // Warm-up concepts
+  const warmupConcepts = session.questions
+    .filter((q) => q.phase === "WARMUP")
+    .map((q) => (q as Record<string, unknown>).sourceTopicName as string)
+    .filter(Boolean);
 
-  // Total XP for session (mastery pass bonus)
+  // Total XP
   let totalXp = 0;
-  if (masteryCheckPassed) {
+  if (masteryCheckPassed || bossCheckPassed) {
     totalXp += XP_MASTERY_PASS;
-    await awardXp(studentId, session.courseId, XP_MASTERY_PASS, "Mastery check passed", sessionId);
+    await awardXp(
+      studentId,
+      session.courseId,
+      XP_MASTERY_PASS,
+      "Session mastery passed",
+      sessionId,
+    );
   }
 
-  const repairTriggered = session.repairCount > 0;
+  const rescueTriggered = session.repairCount > 0;
 
   const result: SessionResult = {
     totalQuestions: answered.length,
@@ -1032,11 +1624,11 @@ export async function completeSession(
     masteryAfter: Math.round(masteryAfter),
     masteryDelta: Math.round(masteryAfter - masteryBefore),
     xpEarned: totalXp,
-    repairTriggered,
-    masteryCheckPassed,
+    rescueTriggered,
+    topicsCovered,
     phases,
-    confidenceCalibration: { avgBefore, avgAfter: 0 },
-    timeSpentSeconds,
+    warmupConcepts: warmupConcepts.length > 0 ? warmupConcepts : undefined,
+    reflection: (session as Record<string, unknown>).reflectionData as ReflectionData | undefined,
   };
 
   // Update session
@@ -1044,7 +1636,7 @@ export async function completeSession(
     where: { id: sessionId },
     data: {
       status: "COMPLETED",
-      currentPhase: "COMPLETE",
+      currentPhase: PrismaPhase.COMPLETE,
       completedAt: new Date(),
       masteryAfter,
       result: result as object,
@@ -1060,22 +1652,42 @@ export async function completeSession(
       },
       data: {
         score: masteryAfter,
-        level: masteryAfter >= 85 ? "MASTERED" : masteryAfter >= 60 ? "PROFICIENT" : masteryAfter >= 40 ? "DEVELOPING" : "BEGINNING",
+        level:
+          masteryAfter >= 85
+            ? "MASTERED"
+            : masteryAfter >= 60
+              ? "PROFICIENT"
+              : masteryAfter >= 40
+                ? "DEVELOPING"
+                : "BEGINNING",
         lastAssessedAt: new Date(),
         responseCount: { increment: answered.length },
       },
     });
-  } catch { /* topic mastery row may not exist yet */ }
+  } catch {
+    /* topic mastery row may not exist yet */
+  }
 
   // Record streak
-  try { await recordActivity(studentId, session.courseId); } catch { /* non-critical */ }
+  try {
+    await recordActivity(studentId, session.courseId);
+  } catch {
+    /* non-critical */
+  }
 
   // Mark study plan stale
   try {
-    await markStudyPlansStaleForStudent(studentId, session.courseId, "mastery_shifted", sessionId);
-  } catch { /* non-critical */ }
+    await markStudyPlansStaleForStudent(
+      studentId,
+      session.courseId,
+      "mastery_shifted",
+      sessionId,
+    );
+  } catch {
+    /* non-critical */
+  }
 
-  // Complete linked mission + adaptive re-ranking
+  // Complete linked mission + FSRS-based review scheduling
   if (session.missionId) {
     try {
       const mission = await db.studyMission.findUnique({
@@ -1087,13 +1699,11 @@ export async function completeSession(
         const masteryDelta = masteryAfter - masteryBefore;
 
         if (masteryDelta >= 15) {
-          // Strong improvement — mission done, deprioritize topic.
           await db.studyMission.update({
             where: { id: mission.id },
             data: { status: "COMPLETED", completedAt: new Date() },
           });
         } else if (masteryDelta < 5) {
-          // Minimal improvement — escalate. Switch type if appropriate.
           const escalatedType =
             mission.type === "PRACTICE_DRILL"
               ? "MISCONCEPTION_CORRECTION"
@@ -1105,29 +1715,63 @@ export async function completeSession(
             data: {
               status: "PENDING",
               type: escalatedType,
-              priority: Math.max(1, mission.priority - 1), // lower number = higher priority
+              priority: Math.max(1, mission.priority - 1),
             },
           });
         } else {
-          // Moderate improvement — mark complete normally.
           await db.studyMission.update({
             where: { id: mission.id },
             data: { status: "COMPLETED", completedAt: new Date() },
           });
         }
 
-        // Mark items complete regardless.
         await db.studyMissionItem.updateMany({
-          where: { missionId: session.missionId, isCompleted: false },
+          where: {
+            missionId: session.missionId,
+            isCompleted: false,
+          },
           data: { isCompleted: true, completedAt: new Date() },
         });
 
-        // ── Spaced repetition: schedule a REVIEW mission ──────────────
-        // The interval scales with mastery level:
-        //   MASTERED: 14 days, PROFICIENT: 7, DEVELOPING: 3, BEGINNING: 1
-        const reviewIntervalDays =
-          masteryAfter >= 85 ? 14 : masteryAfter >= 60 ? 7 : masteryAfter >= 40 ? 3 : 1;
-        const scheduledAt = new Date(Date.now() + reviewIntervalDays * 24 * 60 * 60 * 1000);
+        // ── FSRS-based spaced repetition scheduling ──────────────────
+        // Use the concept's stability to compute the optimal review interval
+        // instead of hardcoded 1/3/7/14 day intervals.
+        let reviewIntervalDays: number;
+        try {
+          const conceptMastery = await db.conceptMastery.findFirst({
+            where: {
+              studentId,
+              concept: {
+                courseId: session.courseId,
+                name: session.topicName,
+              },
+            },
+            select: { history: true },
+          });
+          const history =
+            (conceptMastery?.history as MasterySnapshot[] | null) ??
+            [];
+          const lastStability =
+            history[history.length - 1]?.stability ?? 24;
+          reviewIntervalDays = computeOptimalInterval(
+            lastStability,
+            0.85,
+          );
+        } catch {
+          // Fallback to mastery-based intervals
+          reviewIntervalDays =
+            masteryAfter >= 85
+              ? 14
+              : masteryAfter >= 60
+                ? 7
+                : masteryAfter >= 40
+                  ? 3
+                  : 1;
+        }
+
+        const scheduledAt = new Date(
+          Date.now() + reviewIntervalDays * 24 * 60 * 60 * 1000,
+        );
 
         try {
           await db.studyMission.create({
@@ -1136,16 +1780,17 @@ export async function completeSession(
               type: "REVIEW",
               topicName: session.topicName,
               title: `Review: ${session.topicName}`,
-              description: `Reinforcement session scheduled ${reviewIntervalDays} day${reviewIntervalDays === 1 ? "" : "s"} after your last practice. Keeps mastery from decaying.`,
+              description: `Memory refresh scheduled in ${Math.round(reviewIntervalDays)} day${reviewIntervalDays === 1 ? "" : "s"}. Based on your retention pattern.`,
               status: "PENDING",
-              // Reviews are lower priority than active learning missions.
               priority: 90,
               scheduledAt,
             },
           });
-        } catch { /* non-critical — duplicate or plan already archived */ }
+        } catch {
+          /* non-critical — duplicate or plan archived */
+        }
 
-        // Re-rank remaining pending missions: boost stale ones.
+        // Re-rank pending missions
         try {
           const pendingMissions = await db.studyMission.findMany({
             where: {
@@ -1156,21 +1801,30 @@ export async function completeSession(
             select: { id: true, priority: true, createdAt: true },
           });
           for (const m of pendingMissions) {
-            const ageDays = (Date.now() - m.createdAt.getTime()) / (1000 * 60 * 60 * 24);
-            // Stale missions (>3 days old) get a priority bump.
+            const ageDays =
+              (Date.now() - m.createdAt.getTime()) /
+              (1000 * 60 * 60 * 24);
             if (ageDays > 3 && m.priority > 5) {
               await db.studyMission.update({
                 where: { id: m.id },
-                data: { priority: Math.max(1, m.priority - Math.floor(ageDays / 3)) },
+                data: {
+                  priority: Math.max(
+                    1,
+                    m.priority - Math.floor(ageDays / 3),
+                  ),
+                },
               });
             }
           }
-        } catch { /* non-critical */ }
+        } catch {
+          /* non-critical */
+        }
       }
-    } catch { /* mission may already be completed */ }
+    } catch {
+      /* mission may already be completed */
+    }
   }
 
-  // Log event
   await logEvent({
     type: "SESSION_COMPLETED",
     userId: studentId,
@@ -1178,22 +1832,72 @@ export async function completeSession(
     payload: {
       sessionId,
       topicName: session.topicName,
-      passed: masteryCheckPassed,
+      passed: masteryCheckPassed || bossCheckPassed,
       accuracy: result.accuracy,
       masteryDelta: result.masteryDelta,
+      topicsCovered,
+      sessionVersion: 2,
     },
   });
 
   return result;
 }
 
-// ─── ABANDON SESSION ────────────────────────────────────────────────────────
+// ─── GET EXPLANATION ──────────────────────────────────────────────────────
+
+export async function getExplanation(
+  sessionId: string,
+  studentId: string,
+  type: "simpler" | "from_notes",
+): Promise<ExplainResponse> {
+  const session = await db.studySession.findUniqueOrThrow({
+    where: { id: sessionId },
+  });
+  if (session.studentId !== studentId) throw new Error("Unauthorized");
+
+  const learnContent = session.learnContent as LearnContent | null;
+
+  if (type === "from_notes") {
+    return {
+      explanation:
+        learnContent?.sourceGrounding ??
+        "No specific course material notes available for this topic.",
+      materialAnchors: learnContent?.materialAnchors ?? [],
+    };
+  }
+
+  const ai = getAIProvider();
+  try {
+    const raw = await ai.generateText({
+      messages: [
+        {
+          role: "system",
+          content:
+            "You explain things simply, like talking to a friend. No jargon. Short sentences.",
+        },
+        {
+          role: "user",
+          content: `Explain "${session.topicName}" in the simplest possible way. Use an analogy if helpful. Keep it under 80 words.`,
+        },
+      ],
+      maxTokens: 200,
+      temperature: 0.5,
+    });
+    return { explanation: raw ?? "Let me try a different approach..." };
+  } catch {
+    return { explanation: "Let me try a different approach..." };
+  }
+}
+
+// ─── ABANDON SESSION ──────────────────────────────────────────────────────
 
 export async function abandonSession(
   sessionId: string,
   studentId: string,
 ): Promise<void> {
-  const session = await db.studySession.findUniqueOrThrow({ where: { id: sessionId } });
+  const session = await db.studySession.findUniqueOrThrow({
+    where: { id: sessionId },
+  });
   if (session.studentId !== studentId) throw new Error("Unauthorized");
   if (session.status !== "ACTIVE") return;
 
@@ -1206,10 +1910,14 @@ export async function abandonSession(
     type: "SESSION_ABANDONED",
     userId: studentId,
     courseId: session.courseId,
-    payload: { sessionId, topicName: session.topicName, phase: session.currentPhase },
+    payload: {
+      sessionId,
+      topicName: session.topicName,
+      phase: session.currentPhase,
+    },
   });
 }
 
-// ─── GET SESSION STATE (for resume) ─────────────────────────────────────────
+// ─── GET SESSION STATE (for resume) ───────────────────────────────────────
 
 export { buildSessionState };

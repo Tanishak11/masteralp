@@ -7,11 +7,21 @@ import { Loader2 } from "lucide-react";
 import { useSession } from "@/hooks/use-session";
 import { SessionTopBar } from "@/components/features/session/session-top-bar";
 import { LearnPhase } from "@/components/features/session/learn-phase";
+import { TeachPhase } from "@/components/features/session/teach-phase";
 import { QuestionPhase } from "@/components/features/session/question-phase";
 import { RepairPreamble } from "@/components/features/session/repair-phase";
+import { WarmupPhase } from "@/components/features/session/warmup-phase";
+import { RescuePhase } from "@/components/features/session/rescue-phase";
+import { ReflectionPhase } from "@/components/features/session/reflection-phase";
 import { SessionComplete } from "@/components/features/session/session-complete";
 import { AnsweredQuestionCard } from "@/components/features/session/answered-question-card";
-import type { AnswerFeedback, AnsweredQuestion } from "@/lib/types/session";
+import type { AnswerFeedback, AnsweredQuestion, ReflectionData } from "@/lib/types/session";
+
+/** All phases where a question is actively being answered. */
+const QUESTION_PHASES = [
+  "QUICK_CHECK", "PRACTICE", "REPAIR", "MASTERY_CHECK",       // v1
+  "WARMUP", "GUIDED_PRACTICE", "MIXED_CHALLENGE", "BOSS_CHECK", "RESCUE", // v2
+];
 
 export default function SessionPage({
   params,
@@ -22,13 +32,11 @@ export default function SessionPage({
   const router = useRouter();
   const session = useSession(sessionId);
 
-  // Answer history — persists answered questions with their feedback
   const [answeredQuestions, setAnsweredQuestions] = useState<AnsweredQuestion[]>([]);
   const [feedback, setFeedback] = useState<AnswerFeedback | null>(null);
   const [showRepairPreamble, setShowRepairPreamble] = useState(false);
   const [repairExplanation, setRepairExplanation] = useState<string>();
 
-  // Track the user's current answer data for archiving to history
   const lastAnswerRef = useRef<{
     selectedIndex?: number;
     textAnswer?: string;
@@ -38,7 +46,7 @@ export default function SessionPage({
   const startedAt = useRef(Date.now());
   const activeQuestionRef = useRef<HTMLDivElement>(null);
 
-  // Auto-scroll to the new question when history grows
+  // Auto-scroll to new question
   useEffect(() => {
     if (answeredQuestions.length > 0 && activeQuestionRef.current) {
       const timer = setTimeout(() => {
@@ -59,7 +67,6 @@ export default function SessionPage({
 
   const handleAnswer = useCallback(
     async (answer: Parameters<typeof session.answerQuestion.mutateAsync>[0]) => {
-      // Save the user's answer data so we can archive it to history later
       lastAnswerRef.current = {
         selectedIndex: answer.selectedIndex,
         textAnswer: answer.text,
@@ -69,13 +76,20 @@ export default function SessionPage({
       const result = await session.answerQuestion.mutateAsync(answer);
       setFeedback(result);
 
-      // If moving to repair phase, show preamble first
-      if (result.nextPhase === "REPAIR" && result.repairExplanation) {
+      // Rescue mode (v2) or repair preamble (v1)
+      if (result.nextPhase === "RESCUE" && result.rescueContent) {
+        // Rescue content is stored on the session state, shown inline
+      } else if (result.nextPhase === "REPAIR" && result.repairExplanation) {
         setRepairExplanation(result.repairExplanation);
         setShowRepairPreamble(true);
       }
 
-      // If session complete, auto-complete
+      // Reflection phase — don't auto-complete, wait for reflection
+      if (result.nextPhase === "REFLECTION") {
+        // Session transitions to reflection, handled by the phase renderer
+      }
+
+      // Complete (v1 path)
       if (result.nextPhase === "COMPLETE") {
         await session.completeSession.mutateAsync();
       }
@@ -86,7 +100,6 @@ export default function SessionPage({
   );
 
   const handleNext = useCallback(() => {
-    // Archive the current question + feedback to history BEFORE advancing.
     const state = session.data;
     if (state?.currentQuestion && feedback) {
       const entry: AnsweredQuestion = {
@@ -99,15 +112,9 @@ export default function SessionPage({
       setAnsweredQuestions((prev) => [...prev, entry]);
     }
 
-    // Clear feedback state FIRST, then promote the staged next question
-    // into currentQuestion. This is the two-phase transition that prevents
-    // the old bug: feedback was visible while currentQuestion had already
-    // been overwritten by the optimistic cache update.
     setFeedback(null);
     setShowRepairPreamble(false);
     lastAnswerRef.current = null;
-
-    // Promote _pendingNext → currentQuestion (set by the hook on answer success).
     session.promoteNextQuestion();
   }, [feedback, session.data, session.promoteNextQuestion]);
 
@@ -123,7 +130,15 @@ export default function SessionPage({
     return session.explain.mutateAsync("from_notes");
   }, [session.explain]);
 
-  // Loading state
+  const handleReflection = useCallback(
+    async (data: ReflectionData) => {
+      await session.submitReflection.mutateAsync(data);
+      await session.completeSession.mutateAsync();
+    },
+    [session.submitReflection, session.completeSession],
+  );
+
+  // Loading
   if (session.isLoading || !session.data) {
     return (
       <div className="flex h-[60vh] items-center justify-center">
@@ -136,6 +151,7 @@ export default function SessionPage({
   }
 
   const state = session.data;
+  const isV2 = (state.sessionVersion ?? 1) >= 2;
 
   return (
     <div className="flex min-h-screen flex-col">
@@ -147,8 +163,34 @@ export default function SessionPage({
       />
 
       <div className="flex-1">
-        {/* ── LEARN phase ── */}
+        {/* ── WARMUP phase intro (v2) ── */}
         <AnimatePresence mode="wait">
+          {state.currentPhase === "WARMUP" && state.currentQuestion && (
+            <motion.div
+              key="warmup-intro"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="mx-auto max-w-2xl px-4 pt-6 sm:px-6"
+            >
+              <WarmupPhase summary={state.warmupSummary ?? ""} />
+            </motion.div>
+          )}
+        </AnimatePresence>
+
+        {/* ── TEACH phase (v2) or LEARN phase (v1) ── */}
+        <AnimatePresence mode="wait">
+          {state.currentPhase === "TEACH" && (state.teachContent || state.learnContent) && (
+            <TeachPhase
+              key="teach"
+              content={state.teachContent ?? state.learnContent!}
+              topicName={state.topicName}
+              onReady={handleAdvanceFromLearn}
+              onExplainSimpler={handleExplainSimpler}
+              onShowFromNotes={handleShowFromNotes}
+              isAdvancing={session.advanceFromLearn.isPending}
+            />
+          )}
           {state.currentPhase === "LEARN" && state.learnContent && (
             <LearnPhase
               key="learn"
@@ -162,35 +204,53 @@ export default function SessionPage({
           )}
         </AnimatePresence>
 
+        {/* ── RESCUE phase preamble (v2) ── */}
+        <AnimatePresence>
+          {state.currentPhase === "RESCUE" && state.rescueContent && (
+            <motion.div
+              key="rescue-preamble"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0 }}
+              className="mx-auto max-w-2xl px-4 pt-6 sm:px-6"
+            >
+              <RescuePhase
+                content={state.rescueContent}
+                topicName={state.topicName}
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
+
         {/* ── Scrolling answer history ── */}
-        {answeredQuestions.length > 0 && state.currentPhase !== "LEARN" && (
-          <div className="mx-auto max-w-2xl px-4 pt-6 sm:px-6 space-y-2">
-            {answeredQuestions.map((entry, i) => {
-              // Show phase divider when the phase changes between questions
-              const prevPhase =
-                i > 0 ? answeredQuestions[i - 1].question.phase : null;
-              const showPhaseDivider =
-                prevPhase !== null && prevPhase !== entry.question.phase;
+        {answeredQuestions.length > 0 &&
+          !["LEARN", "TEACH"].includes(state.currentPhase) && (
+            <div className="mx-auto max-w-2xl px-4 pt-6 sm:px-6 space-y-2">
+              {answeredQuestions.map((entry, i) => {
+                const prevPhase =
+                  i > 0 ? answeredQuestions[i - 1].question.phase : null;
+                const showPhaseDivider =
+                  prevPhase !== null && prevPhase !== entry.question.phase;
 
-              return (
-                <div key={entry.question.id}>
-                  {showPhaseDivider && (
-                    <div className="flex items-center gap-3 py-2">
-                      <div className="h-px flex-1 bg-border" />
-                      <span className="text-[10px] font-semibold uppercase text-muted-foreground tracking-wider">
-                        {entry.question.phase.replace("_", " ")}
-                      </span>
-                      <div className="h-px flex-1 bg-border" />
-                    </div>
-                  )}
-                  <AnsweredQuestionCard entry={entry} index={i} />
-                </div>
-              );
-            })}
-          </div>
-        )}
+                return (
+                  <div key={entry.question.id}>
+                    {showPhaseDivider && (
+                      <div className="flex items-center gap-3 py-2">
+                        <div className="h-px flex-1 bg-border" />
+                        <span className="text-[10px] font-semibold uppercase text-muted-foreground tracking-wider">
+                          {entry.question.phase.replace(/_/g, " ")}
+                        </span>
+                        <div className="h-px flex-1 bg-border" />
+                      </div>
+                    )}
+                    <AnsweredQuestionCard entry={entry} index={i} />
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
-        {/* ── Repair preamble (inline between history and active question) ── */}
+        {/* ── Repair preamble (v1 compat) ── */}
         <AnimatePresence>
           {showRepairPreamble && feedback && (
             <motion.div
@@ -207,13 +267,11 @@ export default function SessionPage({
           )}
         </AnimatePresence>
 
-        {/* ── Active question (with scroll anchor) ── */}
+        {/* ── Active question ── */}
         <div ref={activeQuestionRef}>
           <AnimatePresence mode="wait">
             {state.currentQuestion &&
-              ["QUICK_CHECK", "PRACTICE", "REPAIR", "MASTERY_CHECK"].includes(
-                state.currentPhase,
-              ) && (
+              QUESTION_PHASES.includes(state.currentPhase) && (
                 <QuestionPhase
                   key={state.currentQuestion.id}
                   question={state.currentQuestion}
@@ -225,10 +283,9 @@ export default function SessionPage({
                 />
               )}
 
-            {/* Generating questions state */}
+            {/* Generating questions */}
             {!state.currentQuestion &&
-              state.currentPhase !== "LEARN" &&
-              state.currentPhase !== "COMPLETE" &&
+              QUESTION_PHASES.includes(state.currentPhase) &&
               !showRepairPreamble && (
                 <div
                   key="generating"
@@ -244,6 +301,32 @@ export default function SessionPage({
               )}
           </AnimatePresence>
         </div>
+
+        {/* ── REFLECTION phase (v2) ── */}
+        <AnimatePresence>
+          {state.currentPhase === "REFLECTION" && (
+            <motion.div
+              key="reflection"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              className="mx-auto max-w-2xl px-4 py-6 sm:px-6"
+            >
+              <ReflectionPhase
+                topicName={state.topicName}
+                prompts={state.reflectionPrompts ?? [
+                  "What was the hardest part of this session?",
+                  "Would you like to repeat this topic or move on?",
+                  "How would you explain this concept to a classmate?",
+                ]}
+                onSubmit={handleReflection}
+                isSubmitting={
+                  session.submitReflection.isPending ||
+                  session.completeSession.isPending
+                }
+              />
+            </motion.div>
+          )}
+        </AnimatePresence>
 
         {/* ── COMPLETE phase ── */}
         <AnimatePresence>

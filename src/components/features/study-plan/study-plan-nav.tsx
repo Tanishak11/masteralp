@@ -4,10 +4,12 @@ import { useRef, useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
-import { Sparkles, TrendingUp } from "lucide-react";
+import { LayoutDashboard, BookOpen, Target, TrendingUp } from "lucide-react";
 
 const tabs = [
-  { name: "Study", href: "/student/study-plan", icon: Sparkles, exact: true },
+  { name: "Dashboard", href: "/student/study-plan", icon: LayoutDashboard, exact: true },
+  { name: "Study", href: "/student/study-plan/study", icon: BookOpen },
+  { name: "Missions", href: "/student/study-plan/focus", icon: Target },
   { name: "Progress", href: "/student/study-plan/progress", icon: TrendingUp },
 ];
 
@@ -34,16 +36,27 @@ export function StudyPlanNav() {
     el.addEventListener("scroll", checkScroll, { passive: true });
     const ro = new ResizeObserver(checkScroll);
     ro.observe(el);
-    return () => { el.removeEventListener("scroll", checkScroll); ro.disconnect(); };
+    return () => {
+      el.removeEventListener("scroll", checkScroll);
+      ro.disconnect();
+    };
   }, [checkScroll]);
 
   return (
-    <div className="relative mb-8">
-      {canScrollLeft && <div className="pointer-events-none absolute left-0 top-0 bottom-0 w-8 bg-gradient-to-r from-background to-transparent z-10" />}
-      {canScrollRight && <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-background to-transparent z-10" />}
+    <div className="relative mb-6">
+      {canScrollLeft && (
+        <div className="pointer-events-none absolute left-0 top-0 bottom-0 w-8 bg-gradient-to-r from-background to-transparent z-10" />
+      )}
+      {canScrollRight && (
+        <div className="pointer-events-none absolute right-0 top-0 bottom-0 w-8 bg-gradient-to-l from-background to-transparent z-10" />
+      )}
       <div ref={scrollRef} className="overflow-x-auto scrollbar-none">
-        <nav className="flex gap-1 min-w-max p-1 rounded-2xl bg-muted/40 border border-border/50" role="tablist">
+        <nav
+          className="flex gap-0.5 min-w-max p-0.5 rounded-lg bg-muted/40 border border-border/40"
+          role="tablist"
+        >
           {tabs.map((tab) => {
+            const Icon = tab.icon;
             const isActive = tab.exact
               ? pathname === tab.href || pathname === `${tab.href}/`
               : pathname.startsWith(tab.href);
@@ -54,13 +67,13 @@ export function StudyPlanNav() {
                 role="tab"
                 aria-selected={isActive}
                 className={cn(
-                  "flex items-center gap-2 px-5 py-2.5 text-[13px] font-semibold rounded-xl transition-all duration-200 whitespace-nowrap",
+                  "flex items-center gap-1.5 px-4 py-2 text-xs font-medium rounded-md transition-all whitespace-nowrap",
                   isActive
-                    ? "bg-card text-foreground shadow-sm border border-border/60"
-                    : "text-muted-foreground hover:text-foreground hover:bg-card/50"
+                    ? "bg-card text-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                <tab.icon className={cn("h-3.5 w-3.5", isActive ? "text-primary" : "")} />
+                <Icon className="h-3.5 w-3.5" />
                 {tab.name}
               </Link>
             );

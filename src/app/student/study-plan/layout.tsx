@@ -6,7 +6,7 @@ export default function StudyPlanLayout({
   children: React.ReactNode;
 }) {
   return (
-    <div>
+    <div className="mx-auto max-w-[720px]">
       <StudyPlanNav />
       {children}
     </div>

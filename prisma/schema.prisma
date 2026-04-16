@@ -232,19 +232,35 @@ enum SessionStatus {
 }
 
 enum SessionPhaseEnum {
+  // Legacy (v1)
   LEARN
   QUICK_CHECK
   PRACTICE
   REPAIR
   MASTERY_CHECK
   COMPLETE
+  // Mastery Path (v2)
+  WARMUP
+  TEACH
+  GUIDED_PRACTICE
+  MIXED_CHALLENGE
+  BOSS_CHECK
+  REFLECTION
+  RESCUE
 }
 
 enum SessionQuestionPhase {
+  // Legacy (v1)
   LEARN_CHECK
   PRACTICE
   REPAIR
   MASTERY_CHECK
+  // Mastery Path (v2)
+  WARMUP
+  GUIDED_PRACTICE
+  MIXED_CHALLENGE
+  BOSS_CHECK
+  RESCUE
 }
 
 enum InterventionType {
@@ -1789,6 +1805,12 @@ model StudySession {
   consecutiveWrong   Int              @default(0)
   repairCount        Int              @default(0)
   masteryAttempts    Int              @default(0)
+  /// 1 = legacy loop, 2 = mastery path loop
+  sessionVersion     Int              @default(2)
+  /// Reflection metacognitive data (JSON: ReflectionData)
+  reflectionData     Json?
+  /// Rescue mode content (JSON: RescueContent)
+  rescueContent      Json?
   result             Json?
   startedAt          DateTime         @default(now())
   completedAt        DateTime?
@@ -1822,6 +1844,12 @@ model SessionQuestion {
   timeToAnswerMs   Int?
   repairTriggered  Boolean              @default(false)
   sortOrder        Int                  @default(0)
+  /// Question type hint for rendering (MULTIPLE_CHOICE, SHORT_ANSWER, etc.)
+  questionType     String?
+  /// Process hint for GUIDED_PRACTICE — first step of solution, not the answer
+  hint             String?
+  /// Source topic name for interleaved MIXED_CHALLENGE questions
+  sourceTopicName  String?
   answeredAt       DateTime?
   createdAt        DateTime             @default(now())
 
