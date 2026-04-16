@@ -20,7 +20,7 @@ gcloud run deploy "$SERVICE_NAME" \
   --cpu 1 \
   --min-instances 0 \
   --max-instances 1 \
-  --set-env-vars "NODE_ENV=production" \
+  --update-env-vars "NODE_ENV=production" \
   --timeout 300
 
 echo ""
