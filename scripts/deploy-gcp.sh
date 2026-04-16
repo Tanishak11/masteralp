@@ -16,12 +16,12 @@ gcloud run deploy "$SERVICE_NAME" \
   --platform managed \
   --allow-unauthenticated \
   --port 3000 \
-  --memory 512Mi \
+  --memory 1Gi \
   --cpu 1 \
   --min-instances 0 \
-  --max-instances 3 \
+  --max-instances 1 \
   --set-env-vars "NODE_ENV=production" \
-  --timeout 60
+  --timeout 300
 
 echo ""
 echo "Deploy complete! Your app is live at:"

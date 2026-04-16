@@ -319,6 +319,192 @@ function buildUnitsPromptBlock(units: AssessableUnit[]): string {
   return lines.join("\n");
 }
 
+// ── Batched Stage 2 generation ──
+//
+// runGenerationBatch builds a per-batch user prompt asking the LLM for
+// exactly batchUnits.length questions. The system prompt is shared across
+// batches; only the units block + the question count change.
+//
+// mergeBatchResults stitches the batch JSON results together into a single
+// GeneratedAssessmentResult. Top-level metadata (title, instructions,
+// distributions) is taken from the first successful batch — they're
+// approximately correct for the merged set since every batch shares the
+// same guidance/policy. Per-question fields are concatenated.
+
+interface RunGenerationBatchArgs {
+  ai: ReturnType<typeof getAIProvider>;
+  systemPrompt: string;
+  assessmentType: string;
+  batchUnits: AssessableUnit[];
+  batchIndex: number;
+  numBatches: number;
+  assessmentId: string;
+  guidanceContext: string;
+  policyContext: string;
+  intelligenceContext: string;
+  coverageBrief: string;
+  materialTitles: string[];
+  onProgress?: ProgressCallback;
+}
+
+async function runGenerationBatch(
+  args: RunGenerationBatchArgs
+): Promise<GeneratedAssessmentResult> {
+  const {
+    ai,
+    systemPrompt,
+    assessmentType,
+    batchUnits,
+    batchIndex,
+    numBatches,
+    assessmentId,
+    guidanceContext,
+    policyContext,
+    intelligenceContext,
+    coverageBrief,
+    materialTitles,
+  } = args;
+
+  const unitsContext = buildUnitsPromptBlock(batchUnits);
+  const batchLabel =
+    numBatches > 1 ? ` (batch ${batchIndex + 1} of ${numBatches})` : "";
+
+  const userPrompt = `Generate a ${assessmentType.toLowerCase()} of exactly ${batchUnits.length} high-quality questions${batchLabel}, ONE per assessable unit below.
+
+${guidanceContext}
+
+${policyContext}
+
+Materials in scope: ${materialTitles.join(", ")}
+${intelligenceContext}
+${coverageBrief}
+
+${unitsContext}
+
+CITATION RULES:
+- For every question, include in "sourceChunks" the chunk ids listed in that unit's sourceChunks line (format: {{CHUNK:<id>}}).
+- Never emit a question whose prompt says "this section", "the material", "based on X:", or asks to "explain the key concepts covered". These are banned templates.
+- Every question prompt MUST name the specific concept / procedure / term it is asking about.
+- Base each question ONLY on the \`fact\` body of its unit — do not hallucinate details the unit doesn't contain.`;
+
+  // Per-batch budget: same per-question allocation as the single-call path
+  // but with smaller scaffolding overhead since we don't need the full
+  // top-level metadata in every batch.
+  const budget = Math.max(1500, batchUnits.length * 420 + 400);
+  const start = Date.now();
+  const aiContent = await ai.generateText({
+    messages: [
+      { role: "system", content: systemPrompt },
+      { role: "user", content: userPrompt },
+    ],
+    maxTokens: Math.min(budget, 8000),
+    temperature: 0.4,
+    json: true,
+  });
+  const durationMs = Date.now() - start;
+  logger.info("Assessment generation: batch complete", {
+    assessmentId,
+    batchIndex,
+    numBatches,
+    batchSize: batchUnits.length,
+    durationMs,
+  });
+  args.onProgress?.({
+    stage: "generation:batch-complete",
+    batchIndex,
+    numBatches,
+    durationMs,
+  });
+
+  if (!aiContent) {
+    throw new Error(`batch ${batchIndex}: llm_returned_null`);
+  }
+  try {
+    return JSON.parse(aiContent) as GeneratedAssessmentResult;
+  } catch (parseErr) {
+    logger.error("Assessment generation: batch JSON parse failed", {
+      assessmentId,
+      batchIndex,
+      error: parseErr instanceof Error ? parseErr.message : String(parseErr),
+    });
+    throw new Error(`batch ${batchIndex}: llm_json_parse_failed`);
+  }
+}
+
+interface MergedBatchResult {
+  result: GeneratedAssessmentResult | null;
+  fallbackReason: string | null;
+}
+
+function mergeBatchResults(
+  batchResults: PromiseSettledResult<GeneratedAssessmentResult>[],
+  assessmentId: string
+): MergedBatchResult {
+  const fulfilled = batchResults
+    .filter(
+      (r): r is PromiseFulfilledResult<GeneratedAssessmentResult> =>
+        r.status === "fulfilled"
+    )
+    .map((r) => r.value);
+
+  const rejected = batchResults.filter((r) => r.status === "rejected");
+
+  if (rejected.length > 0) {
+    logger.warn("Assessment generation: some batches failed", {
+      assessmentId,
+      totalBatches: batchResults.length,
+      failedBatches: rejected.length,
+      reasons: rejected
+        .slice(0, 3)
+        .map((r) =>
+          r.status === "rejected"
+            ? r.reason instanceof Error
+              ? r.reason.message
+              : String(r.reason)
+            : ""
+        ),
+    });
+  }
+
+  if (fulfilled.length === 0) {
+    return { result: null, fallbackReason: "all_batches_failed" };
+  }
+
+  // Use the first batch's top-level metadata; concatenate questions from
+  // all successful batches. Distributions/warnings are aggregated.
+  const base = fulfilled[0];
+  const allQuestions = fulfilled.flatMap((b) =>
+    Array.isArray(b.questions) ? b.questions : []
+  );
+  const allWarnings = fulfilled.flatMap((b) =>
+    Array.isArray(b.warnings) ? b.warnings : []
+  );
+
+  const merged: GeneratedAssessmentResult = {
+    ...base,
+    questions: allQuestions,
+    warnings: allWarnings,
+  };
+
+  return { result: merged, fallbackReason: null };
+}
+
+// ── Progress events (consumed by SSE endpoint to stream UX progress) ──
+//
+// The route handler converts these into Server-Sent Events. Decoupling
+// the emit from HTTP keeps generateAssessment usable from non-HTTP
+// callers (cron, tests) without forcing them to invent a fake stream.
+
+export type GenerationProgressEvent =
+  | { stage: "retrieval"; chunkCount: number }
+  | { stage: "extraction"; unitCount: number }
+  | { stage: "generation:start"; numBatches: number; totalUnits: number }
+  | { stage: "generation:batch-complete"; batchIndex: number; numBatches: number; durationMs: number }
+  | { stage: "validation"; accepted: number; rejected: number }
+  | { stage: "complete" };
+
+export type ProgressCallback = (event: GenerationProgressEvent) => void;
+
 // ── Main Generation Function ──
 
 export async function generateAssessment(
@@ -328,7 +514,8 @@ export async function generateAssessment(
   materialIds: string[],
   guidance: ProfessorGuidance,
   policy: PolicyRules,
-  userId: string
+  userId: string,
+  onProgress?: ProgressCallback
 ): Promise<GeneratedAssessmentResult> {
   await db.assessmentGenerationConfig.update({
     where: { assessmentId },
@@ -439,6 +626,7 @@ export async function generateAssessment(
         .slice(0, 6)
         .map((r) => `${r.chunk.sectionTitle ?? "?"}: ${r.quality.reasons.join(", ")}`),
     });
+    onProgress?.({ stage: "retrieval", chunkCount: chunks.length });
 
     // If the gate killed everything — materials may be pure logistics or
     // empty — fall through with a hard failure instead of emitting junk.
@@ -513,6 +701,10 @@ export async function generateAssessment(
         .slice(0, 3)
         .map((u) => `${u.type}: ${u.title}`),
     });
+    onProgress?.({
+      stage: "extraction",
+      unitCount: unitExtraction.units.length,
+    });
 
     const guidanceContext = buildGuidanceContext(guidance);
     const policyContext = buildPolicyContext(policy);
@@ -562,38 +754,72 @@ CITATION RULES:
       // Nothing to generate from. Don't emit template junk.
       generationFallbackReason = "no_assessable_units";
     } else {
-      // Budget per question: ~420 tokens covers a 4-option MC with
-      // options + answerKey + explanation + rationale + sourceChunks
-      // array + concept/topic/category metadata. Plus ~600 tokens
-      // of top-level scaffolding (title, instructions, distributions,
-      // warnings). Capped at 12000 so we never truncate mid-JSON for
-      // typical assessment sizes (15-25 questions). For very large
-      // assessments we'd want batched generation, but this is fine for
-      // now.
-      const budget = Math.max(2500, guidance.questionCount * 420 + 600);
-      const aiContent = await ai.generateText({
-        messages: [
-          { role: "system", content: systemPrompt },
-          { role: "user", content: userPrompt },
-        ],
-        maxTokens: Math.min(budget, 12000),
-        temperature: 0.4,
-        json: true,
+      // ── Batched orchestration ──
+      //
+      // Sequential single-call generation latency scales linearly with
+      // question count because Stage 2's output is one big JSON blob.
+      // For assessments above BATCH_THRESHOLD units we partition the
+      // units round-robin across N parallel batches — each batch is a
+      // smaller, faster LLM call, and Promise.allSettled runs them
+      // concurrently. The merged result is quality-equivalent because
+      // the unit→question mapping is 1:1 (Stage 1's invariant); we're
+      // just asking the LLM to do less per call.
+      //
+      // Round-robin (vs. sequential slice) keeps each batch type- and
+      // difficulty-diverse, so a batch never gets a homogeneous slice
+      // that would force the LLM into a degenerate template.
+      const BATCH_THRESHOLD = 10;
+      const TARGET_BATCH_SIZE = 10;
+      const useBatches = unitExtraction.units.length > BATCH_THRESHOLD;
+      const numBatches = useBatches
+        ? Math.ceil(unitExtraction.units.length / TARGET_BATCH_SIZE)
+        : 1;
+
+      const batches: AssessableUnit[][] = Array.from(
+        { length: numBatches },
+        () => []
+      );
+      unitExtraction.units.forEach((u, i) => {
+        batches[i % numBatches].push(u);
       });
 
-      if (!aiContent) {
-        generationFallbackReason = "llm_returned_null";
-      } else {
-        try {
-          result = JSON.parse(aiContent) as GeneratedAssessmentResult;
-        } catch (parseErr) {
-          generationFallbackReason = "llm_json_parse_failed";
-          logger.error("Assessment generation: LLM JSON parse failed", {
+      logger.info("Assessment generation: batch plan", {
+        assessmentId,
+        totalUnits: unitExtraction.units.length,
+        numBatches,
+        batchSizes: batches.map((b) => b.length),
+      });
+      onProgress?.({
+        stage: "generation:start",
+        numBatches,
+        totalUnits: unitExtraction.units.length,
+      });
+
+      const batchResults = await Promise.allSettled(
+        batches.map((batchUnits, idx) =>
+          runGenerationBatch({
+            ai,
+            systemPrompt,
+            assessmentType,
+            batchUnits,
+            batchIndex: idx,
+            numBatches,
             assessmentId,
-            error: parseErr instanceof Error ? parseErr.message : String(parseErr),
-          });
-        }
-      }
+            // Each batch gets the same context blocks so questions stay
+            // grounded the same way as the single-call path.
+            guidanceContext,
+            policyContext,
+            intelligenceContext,
+            coverageBrief,
+            materialTitles,
+            onProgress,
+          })
+        )
+      );
+
+      const merged = mergeBatchResults(batchResults, assessmentId);
+      result = merged.result;
+      generationFallbackReason = merged.fallbackReason;
     }
 
     // ── STAGE 3: Post-generation validation ──
@@ -626,6 +852,11 @@ CITATION RULES:
             ]
           : []),
       ];
+      onProgress?.({
+        stage: "validation",
+        accepted: validated.accepted.length,
+        rejected: validated.rejected.length,
+      });
     }
 
     // If generation failed or the validator emptied the set, we emit a
@@ -661,6 +892,7 @@ CITATION RULES:
         generatedAt: new Date(),
       },
     });
+    onProgress?.({ stage: "complete" });
 
     // Knowledge graph wiring: record bidirectional Assessment ↔ Material
     // links so the materials detail page can show "used in" and so we can

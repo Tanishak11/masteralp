@@ -5,9 +5,30 @@ import {
   persistGeneratedQuestions,
   type ProfessorGuidance,
   type PolicyRules,
+  type GenerationProgressEvent,
 } from "@/lib/services/assessment-generation";
 
 import { requireAuth, isErrorResponse } from "@/lib/api-utils";
+
+// ───────────────────────────────────────────────────────────────────────────
+//  POST /api/courses/[courseId]/assessments/generate
+//
+//  Streams assessment generation progress as Server-Sent Events. The
+//  client (assessment-wizard.tsx) consumes the stream via `fetch` +
+//  `response.body.getReader()` rather than `EventSource` because we need
+//  to POST the generation config in the request body — EventSource is
+//  GET-only.
+//
+//  Event types emitted:
+//    - stage         {stage: "retrieval"|"extraction"|"generation:start"|
+//                            "generation:batch-complete"|"validation"|
+//                            "complete", ...details}
+//    - complete      {assessment, generation}     ← final payload
+//    - error         {message, assessmentId?}     ← on failure
+//
+//  Stream stays open until either `complete` or `error` is emitted.
+// ───────────────────────────────────────────────────────────────────────────
+
 export async function POST(
   req: Request,
   { params }: { params: Promise<{ courseId: string }> }
@@ -53,6 +74,9 @@ export async function POST(
     );
   }
 
+  // Create the assessment record + config BEFORE opening the stream so
+  // any DB-level failure surfaces as a normal JSON 500 instead of half-
+  // closed SSE that the client can't easily recover from.
   const assessment = await db.assessment.create({
     data: {
       courseId,
@@ -75,87 +99,106 @@ export async function POST(
     },
   });
 
-  try {
-    const result = await generateAssessment(
-      assessment.id,
-      courseId,
-      type,
-      materialIds,
-      guidance,
-      policyRules,
-      userId
-    );
+  const encoder = new TextEncoder();
 
-    if (result.instructions && !assessment.instructions) {
-      await db.assessment.update({
-        where: { id: assessment.id },
-        data: { instructions: result.instructions },
-      });
-    }
-
-    const persistResult = await persistGeneratedQuestions(
-      assessment.id,
-      courseId,
-      result.questions
-    );
-
-    // Refresh assessment↔material linkage now that we have accurate
-    // per-material question counts from persistence. `generateAssessment`
-    // creates initial links with count=0; here we overwrite them with the
-    // real numbers so the professor "used in" view is trustworthy.
-    try {
-      const { linkAssessmentToMaterials } = await import(
-        "@/lib/services/material-graph"
-      );
-      const materialIdsWithQuestions = Object.keys(
-        persistResult.materialQuestionCounts
-      );
-      if (materialIdsWithQuestions.length > 0) {
-        await linkAssessmentToMaterials(
-          assessment.id,
-          materialIdsWithQuestions,
-          {
-            role: "source",
-            questionCounts: persistResult.materialQuestionCounts,
-          }
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const send = (event: string, data: unknown) => {
+        controller.enqueue(
+          encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
         );
-      }
-    } catch {
-      // best-effort; the initial links are already in place
-    }
+      };
 
-    return NextResponse.json(
-      {
-        assessment: { id: assessment.id },
-        generation: {
-          questionsGenerated: result.questions.length,
-          questionsCreated: persistResult.created,
-          topicsCreated: persistResult.topicsCreated,
-          conceptsCreated: persistResult.conceptsCreated,
-          questionsWithSource: persistResult.questionsWithSource,
-          materialQuestionCounts: persistResult.materialQuestionCounts,
-          coverageLevel: result.coverageLevel,
-          confidenceLevel: result.confidenceLevel,
-          warnings: result.warnings,
-          generationSummary: result.generationSummary,
-          designRationale: result.designRationale,
-          sourceAttribution: result.sourceAttribution,
-          topicDistribution: result.topicDistribution,
-          difficultyDistribution: result.difficultyDistribution,
-        },
-      },
-      { status: 201 }
-    );
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Generation failed";
-    return NextResponse.json(
-      {
-        error: "Assessment generation failed",
-        message,
-        assessmentId: assessment.id,
-      },
-      { status: 500 }
-    );
-  }
+      try {
+        const onProgress = (ev: GenerationProgressEvent) => {
+          send("stage", ev);
+        };
+
+        const result = await generateAssessment(
+          assessment.id,
+          courseId,
+          type,
+          materialIds,
+          guidance,
+          policyRules,
+          userId,
+          onProgress
+        );
+
+        if (result.instructions && !assessment.instructions) {
+          await db.assessment.update({
+            where: { id: assessment.id },
+            data: { instructions: result.instructions },
+          });
+        }
+
+        const persistResult = await persistGeneratedQuestions(
+          assessment.id,
+          courseId,
+          result.questions
+        );
+
+        // Refresh assessment↔material linkage with real per-material
+        // question counts (initial links from generateAssessment have count=0).
+        try {
+          const { linkAssessmentToMaterials } = await import(
+            "@/lib/services/material-graph"
+          );
+          const materialIdsWithQuestions = Object.keys(
+            persistResult.materialQuestionCounts
+          );
+          if (materialIdsWithQuestions.length > 0) {
+            await linkAssessmentToMaterials(
+              assessment.id,
+              materialIdsWithQuestions,
+              {
+                role: "source",
+                questionCounts: persistResult.materialQuestionCounts,
+              }
+            );
+          }
+        } catch {
+          // best-effort; initial links are already in place
+        }
+
+        send("complete", {
+          assessment: { id: assessment.id },
+          generation: {
+            questionsGenerated: result.questions.length,
+            questionsCreated: persistResult.created,
+            topicsCreated: persistResult.topicsCreated,
+            conceptsCreated: persistResult.conceptsCreated,
+            questionsWithSource: persistResult.questionsWithSource,
+            materialQuestionCounts: persistResult.materialQuestionCounts,
+            coverageLevel: result.coverageLevel,
+            confidenceLevel: result.confidenceLevel,
+            warnings: result.warnings,
+            generationSummary: result.generationSummary,
+            designRationale: result.designRationale,
+            sourceAttribution: result.sourceAttribution,
+            topicDistribution: result.topicDistribution,
+            difficultyDistribution: result.difficultyDistribution,
+          },
+        });
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : "Generation failed";
+        send("error", { message, assessmentId: assessment.id });
+      } finally {
+        controller.close();
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "text/event-stream; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      Connection: "keep-alive",
+      // Tell intermediaries (Cloud Run frontend, Vercel edge) not to
+      // buffer the stream; without this we'd see all events arrive
+      // bunched at the end instead of progressively.
+      "X-Accel-Buffering": "no",
+    },
+  });
 }

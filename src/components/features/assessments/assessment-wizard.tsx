@@ -117,6 +117,136 @@ const AI_STEPS = [
 
 const MANUAL_STEPS = ["Mode", "Type", "Details", "Options", "Review"];
 
+// ── Streaming progress (consumed from /api/.../generate SSE) ──
+//
+// Mirrors GenerationProgressEvent on the server but kept inline to avoid
+// importing server-only types into a "use client" boundary.
+
+type ServerStage =
+  | { stage: "retrieval"; chunkCount: number }
+  | { stage: "extraction"; unitCount: number }
+  | { stage: "generation:start"; numBatches: number; totalUnits: number }
+  | { stage: "generation:batch-complete"; batchIndex: number; numBatches: number; durationMs: number }
+  | { stage: "validation"; accepted: number; rejected: number }
+  | { stage: "complete" };
+
+interface GenerationProgress {
+  // Ordered list of stages we render as a checklist.
+  stages: {
+    key: string;
+    label: string;
+    detail?: string;
+    done: boolean;
+  }[];
+  // 0..1 for the progress bar (approximate — based on which stages have arrived).
+  fraction: number;
+}
+
+const STAGE_TEMPLATE: { key: ServerStage["stage"]; label: string }[] = [
+  { key: "retrieval", label: "Reading materials" },
+  { key: "extraction", label: "Identifying assessable concepts" },
+  { key: "generation:start", label: "Generating questions" },
+  { key: "validation", label: "Validating quality" },
+  { key: "complete", label: "Done" },
+];
+
+function applyStage(prev: GenerationProgress | null, ev: ServerStage): GenerationProgress {
+  // Initialize the checklist on the first event.
+  const stages: GenerationProgress["stages"] =
+    prev?.stages ??
+    STAGE_TEMPLATE.map((s) => ({
+      key: s.key,
+      label: s.label,
+      done: false,
+      detail: undefined,
+    }));
+
+  let detailUpdate: { idx: number; detail: string } | null = null;
+  let doneUpdate: number | null = null;
+
+  switch (ev.stage) {
+    case "retrieval":
+      doneUpdate = 0;
+      detailUpdate = { idx: 0, detail: `${ev.chunkCount} relevant chunks` };
+      break;
+    case "extraction":
+      doneUpdate = 1;
+      detailUpdate = { idx: 1, detail: `${ev.unitCount} units extracted` };
+      break;
+    case "generation:start":
+      detailUpdate = {
+        idx: 2,
+        detail: `${ev.numBatches > 1 ? `${ev.numBatches} batches in parallel` : "single batch"}`,
+      };
+      break;
+    case "generation:batch-complete": {
+      // Mark stage 2 (generation) done only after the LAST batch resolves.
+      const idx = 2;
+      const completed = (() => {
+        const m = stages[idx].detail?.match(/(\d+)\/(\d+) batches/);
+        return m ? parseInt(m[1], 10) + 1 : 1;
+      })();
+      detailUpdate = {
+        idx,
+        detail: `${completed}/${ev.numBatches} batches`,
+      };
+      if (completed >= ev.numBatches) doneUpdate = idx;
+      break;
+    }
+    case "validation":
+      doneUpdate = 3;
+      detailUpdate = {
+        idx: 3,
+        detail: `${ev.accepted} accepted${ev.rejected > 0 ? `, ${ev.rejected} rejected` : ""}`,
+      };
+      break;
+    case "complete":
+      doneUpdate = 4;
+      break;
+  }
+
+  const next = stages.map((s, i) => ({
+    ...s,
+    done: doneUpdate != null && i <= doneUpdate ? true : s.done,
+    detail: detailUpdate?.idx === i ? detailUpdate.detail : s.detail,
+  }));
+  const doneCount = next.filter((s) => s.done).length;
+  return { stages: next, fraction: doneCount / next.length };
+}
+
+// Parse Server-Sent Events from a streaming Response body.
+async function* readSSE(
+  response: Response
+): AsyncGenerator<{ event: string; data: string }> {
+  if (!response.body) return;
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let buffer = "";
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buffer += decoder.decode(value, { stream: true });
+
+    // SSE messages are separated by blank lines (\n\n).
+    let sepIndex;
+    while ((sepIndex = buffer.indexOf("\n\n")) !== -1) {
+      const raw = buffer.slice(0, sepIndex);
+      buffer = buffer.slice(sepIndex + 2);
+
+      let event = "message";
+      const dataLines: string[] = [];
+      for (const line of raw.split("\n")) {
+        if (line.startsWith("event:")) event = line.slice(6).trim();
+        else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+      }
+      if (dataLines.length > 0) {
+        yield { event, data: dataLines.join("\n") };
+      }
+    }
+  }
+}
+
 // ── Component ──
 
 export function AssessmentWizard({
@@ -129,6 +259,8 @@ export function AssessmentWizard({
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [creating, setCreating] = useState(false);
+  // Streamed progress from /api/.../generate (SSE). null = not generating.
+  const [progress, setProgress] = useState<GenerationProgress | null>(null);
 
   // Common state
   const [mode, setMode] = useState<"ai" | "manual" | "">("");
@@ -237,6 +369,7 @@ export function AssessmentWizard({
 
   async function handleAIGenerate() {
     setCreating(true);
+    setProgress(null);
     try {
       const typeLabel = type === "EXAM" ? "Test" : type === "BENCHMARK" ? "Benchmark" : "Quiz";
       const autoTitle = title.trim() || `${courseName.split("—")[0].trim()} ${typeLabel}`;
@@ -278,23 +411,63 @@ export function AssessmentWizard({
       });
 
       if (!res.ok) {
-        const data = await res.json();
-        throw new Error(data.message || "Generation failed");
+        // Server emitted a JSON error before opening the stream (auth/validation).
+        let message = "Generation failed";
+        try {
+          const data = await res.json();
+          message = data.message || data.error || message;
+        } catch {
+          // body wasn't JSON; keep generic message
+        }
+        throw new Error(message);
       }
 
-      const data = await res.json();
-      setGenerationResult(data.generation);
+      // SSE stream — consume events and update progress as they arrive.
+      // Generation payload mirrors the route's `complete` event shape.
+      type CompletePayload = {
+        assessment: { id: string };
+        generation: {
+          questionsGenerated: number;
+          coverageLevel: string;
+          warnings: string[];
+          generationSummary: string;
+          designRationale: string;
+          sourceAttribution: string[];
+          topicDistribution: Record<string, number>;
+          difficultyDistribution: Record<string, number>;
+        };
+      };
+      let completePayload: CompletePayload | null = null;
+      let errorMessage: string | null = null;
+
+      for await (const { event, data } of readSSE(res)) {
+        if (event === "stage") {
+          const ev = JSON.parse(data) as ServerStage;
+          setProgress((prev) => applyStage(prev, ev));
+        } else if (event === "complete") {
+          completePayload = JSON.parse(data);
+        } else if (event === "error") {
+          const parsed = JSON.parse(data) as { message?: string };
+          errorMessage = parsed.message ?? "Generation failed";
+        }
+      }
+
+      if (errorMessage) throw new Error(errorMessage);
+      if (!completePayload) throw new Error("Stream ended without a result");
+
+      setGenerationResult(completePayload.generation);
       toast.success(
-        `Generated ${data.generation.questionsGenerated} questions!`
+        `Generated ${completePayload.generation.questionsGenerated} questions!`
       );
       router.push(
-        `/professor/courses/${courseId}/assessments/${data.assessment.id}`
+        `/professor/courses/${courseId}/assessments/${completePayload.assessment.id}`
       );
     } catch (err) {
       toast.error(
         err instanceof Error ? err.message : "Failed to generate assessment"
       );
       setCreating(false);
+      setProgress(null);
     }
   }
 
@@ -1072,6 +1245,54 @@ export function AssessmentWizard({
                 </div>
               )}
             </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Streaming generation progress */}
+      {creating && progress && (
+        <Card className="mt-6 border-violet-500/30 bg-violet-500/5">
+          <CardContent className="py-4 space-y-3">
+            <div className="flex items-center gap-2">
+              <Loader2 className="h-4 w-4 animate-spin text-violet-500" />
+              <p className="text-sm font-semibold">Generating assessment…</p>
+            </div>
+            <div className="h-1.5 w-full overflow-hidden rounded-full bg-violet-500/10">
+              <div
+                className="h-full bg-gradient-to-r from-violet-500 to-indigo-500 transition-all duration-500"
+                style={{ width: `${Math.round(progress.fraction * 100)}%` }}
+              />
+            </div>
+            <ul className="space-y-1.5 mt-1">
+              {progress.stages.map((s) => (
+                <li
+                  key={s.key}
+                  className={cn(
+                    "flex items-start gap-2 text-sm",
+                    s.done ? "text-foreground" : "text-muted-foreground"
+                  )}
+                >
+                  <div
+                    className={cn(
+                      "mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border",
+                      s.done
+                        ? "bg-violet-500 border-violet-500 text-white"
+                        : "border-border"
+                    )}
+                  >
+                    {s.done && <Check className="h-2.5 w-2.5" />}
+                  </div>
+                  <div className="min-w-0">
+                    <span>{s.label}</span>
+                    {s.detail && (
+                      <span className="ml-1.5 text-xs text-muted-foreground">
+                        · {s.detail}
+                      </span>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
           </CardContent>
         </Card>
       )}

@@ -286,7 +286,12 @@ export function createProvider(
       try {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const { OpenAIProvider } = require("@/lib/ai/openai");
-        provider = new OpenAIProvider(key, model || "gpt-4o-mini");
+        // gpt-4.1-mini is the current speed/cost sweet spot for OpenAI's
+        // structured-output (JSON mode) calls — measurably faster than
+        // gpt-4o-mini on long-context generation, parity-or-better quality
+        // on the narrow templated prompts we use for assessment generation.
+        // Professor-selected models in Settings still take precedence.
+        provider = new OpenAIProvider(key, model || "gpt-4.1-mini");
       } catch {
         provider = new FallbackProvider();
       }
