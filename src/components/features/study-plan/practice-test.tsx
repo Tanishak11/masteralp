@@ -37,6 +37,32 @@ interface PracticeQuestion {
   sourceReference?: string;
 }
 
+type RenderMode = "tf" | "options" | "text";
+
+/**
+ * Determine how to render a question. Uses explicit `type` when
+ * available, otherwise applies heuristics based on the options array.
+ * This prevents TRUE_FALSE questions from rendering as short-answer
+ * textareas when the generator omits the options array.
+ */
+function resolveRenderMode(q: PracticeQuestion): RenderMode {
+  const t = q.type?.toUpperCase();
+  if (t === "TRUE_FALSE") return "tf";
+  if (t === "SHORT_ANSWER" || t === "LONG_ANSWER" || t === "CONCEPT_CHECK") return "text";
+  if (t === "MULTIPLE_CHOICE" || t === "MULTIPLE_SELECT") {
+    return q.options && q.options.length >= 2 ? "options" : "text";
+  }
+  // No explicit type — heuristic fallback for legacy data.
+  if (q.options && q.options.length === 2) {
+    const normalized = q.options.map((o) => o.trim().toLowerCase());
+    if (normalized.includes("true") && normalized.includes("false")) {
+      return "tf";
+    }
+  }
+  if (q.options && q.options.length >= 2) return "options";
+  return "text";
+}
+
 interface PracticeTestResult {
   sessionId: string;
   title: string;
@@ -452,17 +478,38 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
     const dcfg = DIFFICULTY_CONFIG[test.difficulty as Difficulty] ?? DIFFICULTY_CONFIG.MEDIUM;
 
     return (
-      <Card>
+      <Card className="overflow-hidden">
+        {/* Celebration gradient bar for good scores */}
+        <div className={cn(
+          "h-1.5",
+          pct >= 80
+            ? "bg-gradient-to-r from-emerald-400 via-emerald-500 to-teal-500"
+            : pct >= 60
+              ? "bg-gradient-to-r from-amber-400 via-amber-500 to-orange-500"
+              : "bg-gradient-to-r from-red-400 via-red-500 to-rose-500"
+        )} />
         <CardContent className="py-8 space-y-6">
           {/* Score hero */}
           <div className="text-center space-y-2">
+            {pct >= 80 && (
+              <div className="mb-3 animate-in-scale">
+                <span className="text-4xl">
+                  {pct >= 90 ? "\uD83C\uDF89" : "\uD83C\uDF1F"}
+                </span>
+              </div>
+            )}
             <div className={cn(
               "inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium",
               dcfg.bg, dcfg.color
             )}>
               {dcfg.label} difficulty
             </div>
-            <p className="text-5xl font-bold tracking-tight">{pct}%</p>
+            <p className={cn(
+              "text-5xl font-bold tracking-tight animate-in-up",
+              pct >= 80 ? "text-success" : pct >= 60 ? "text-warning" : "text-destructive"
+            )}>
+              {pct}%
+            </p>
             <p className="text-lg text-muted-foreground">
               {correct}/{total} correct
             </p>
@@ -480,7 +527,7 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
               {test.materialSourceCount > 0 && (
                 <span className="flex items-center gap-1">
                   <FileText className="h-4 w-4" />
-                  {test.materialSourceCount} source{test.materialSourceCount !== 1 ? "s" : ""}
+                  {test.materialSourceCount} material{test.materialSourceCount !== 1 ? "s" : ""}
                 </span>
               )}
             </div>
@@ -632,23 +679,30 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
             <p className="text-xs font-medium text-muted-foreground">How confident are you?</p>
             <div className="flex flex-wrap gap-1.5">
               {[
-                { v: 1, l: "Guessing", c: "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700" },
-                { v: 2, l: "Not sure", c: "bg-warning/10 dark:bg-amber-950 text-warning dark:text-amber-400 border-warning/30 dark:border-amber-800" },
-                { v: 3, l: "Somewhat", c: "bg-info/10 dark:bg-blue-950 text-info dark:text-blue-400 border-info/30 dark:border-blue-800" },
-                { v: 4, l: "Confident", c: "bg-success/10 dark:bg-emerald-950 text-success dark:text-emerald-400 border-success/30 dark:border-emerald-800" },
-                { v: 5, l: "Very confident", c: "bg-violet-50 dark:bg-violet-950 text-violet-700 dark:text-violet-400 border-violet-200 dark:border-violet-800" },
-              ].map((lvl) => (
-                <button
-                  key={lvl.v}
-                  onClick={() => setCurrentConfidence(lvl.v)}
-                  className={cn(
-                    "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-all",
-                    currentConfidence === lvl.v ? `${lvl.c} ring-1 ring-current` : lvl.c
-                  )}
-                >
-                  {lvl.l}
-                </button>
-              ))}
+                { v: 1, l: "Guessing", e: "\uD83C\uDFB2", c: "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700" },
+                { v: 2, l: "Not sure", e: "\uD83D\uDE15", c: "bg-warning/10 dark:bg-amber-950 text-warning dark:text-amber-400 border-warning/30 dark:border-amber-800" },
+                { v: 3, l: "Somewhat", e: "\uD83E\uDD14", c: "bg-info/10 dark:bg-blue-950 text-info dark:text-blue-400 border-info/30 dark:border-blue-800" },
+                { v: 4, l: "Confident", e: "\uD83D\uDE0A", c: "bg-success/10 dark:bg-emerald-950 text-success dark:text-emerald-400 border-success/30 dark:border-emerald-800" },
+                { v: 5, l: "Very confident", e: "\uD83E\uDD13", c: "bg-violet-50 dark:bg-violet-950 text-violet-700 dark:text-violet-400 border-violet-200 dark:border-violet-800" },
+              ].map((lvl) => {
+                const isSelected = currentConfidence === lvl.v;
+                return (
+                  <button
+                    key={lvl.v}
+                    onClick={() => setCurrentConfidence(lvl.v)}
+                    className={cn(
+                      "rounded-full border px-2.5 py-1.5 text-[11px] font-medium transition-all inline-flex items-center gap-1",
+                      isSelected
+                        ? `${lvl.c} ring-2 ring-current scale-105 shadow-sm font-bold`
+                        : `${lvl.c} opacity-60 hover:opacity-90`
+                    )}
+                  >
+                    <span className="text-sm">{lvl.e}</span>
+                    {lvl.l}
+                    {isSelected && <CheckCircle2 className="h-3 w-3 ml-0.5" />}
+                  </button>
+                );
+              })}
             </div>
             {currentConfidence === null && (
               <p className="text-[10px] text-muted-foreground italic">Rate your confidence before answering</p>
@@ -673,64 +727,100 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
           </div>
         )}
 
-        {/* Options (MC / TF) */}
-        {question.options && question.options.length > 0 && (
-          <div className="space-y-2">
-            {question.options.map((option, i) => {
-              const isSelected = answer?.selectedIndex === i;
-              // `correctIndex` is only present after the student has
-              // already submitted. Before that it's undefined so nothing
-              // gets highlighted as correct.
-              const isCorrect = correctIndex === i;
-              const revealed = isAnswered || isReview;
-              return (
-                <button
-                  key={i}
-                  onClick={() => selectAnswer(question.id, i)}
-                  disabled={isAnswered || (!isReview && currentConfidence === null)}
-                  className={cn(
-                    "w-full text-left rounded-lg border p-3 text-sm transition-all",
-                    revealed && isCorrect &&
-                      "border-emerald-300 bg-success/10 dark:bg-emerald-950 dark:border-emerald-800",
-                    revealed && isSelected && !isCorrect &&
-                      "border-destructive/30 bg-destructive/10 dark:bg-red-950 dark:border-red-800",
-                    !revealed && "hover:bg-muted/30 cursor-pointer",
-                    !revealed && isSelected && "border-primary bg-primary/5"
-                  )}
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span className={cn(
-                      "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-medium",
-                      revealed && isCorrect
-                        ? "border-emerald-400 bg-success/10 text-success dark:bg-emerald-900 dark:text-emerald-300"
-                        : revealed && isSelected && !isCorrect
-                          ? "border-red-400 bg-destructive/10 text-destructive dark:bg-red-900 dark:text-red-300"
-                          : "border-zinc-300 dark:border-zinc-600"
-                    )}>
-                      {revealed && isCorrect ? (
-                        <CheckCircle2 className="h-4 w-4" />
-                      ) : revealed && isSelected && !isCorrect ? (
-                        <XCircle className="h-4 w-4" />
-                      ) : (
-                        String.fromCharCode(65 + i)
-                      )}
-                    </span>
-                    <span>{option}</span>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
+        {/* Answer input — render mode decides T/F buttons, MC options, or text input */}
+        {(() => {
+          const mode = resolveRenderMode(question);
+          const revealed = isAnswered || isReview;
 
-        {/* Text answer (SHORT_ANSWER / CONCEPT_CHECK) */}
-        {(!question.options || question.options.length === 0) && (
-          <TextAnswerInput
-            answered={isAnswered}
-            onSubmit={(text) => submitTextAnswer(question.id, text)}
-            correctAnswer={isAnswered ? correctAnswer : undefined}
-          />
-        )}
+          if (mode === "tf") {
+            // Dedicated True/False buttons — large, side-by-side
+            return (
+              <div className="grid grid-cols-2 gap-3">
+                {["True", "False"].map((label, i) => {
+                  const isSelected = answer?.selectedIndex === i;
+                  const isCorrectOption = correctIndex === i;
+                  const isWrongSelected = revealed && isSelected && !isCorrectOption;
+                  return (
+                    <button
+                      key={label}
+                      onClick={() => selectAnswer(question.id, i)}
+                      disabled={isAnswered || (!isReview && currentConfidence === null)}
+                      className={cn(
+                        "flex items-center justify-center gap-2 rounded-xl border-2 py-4 text-base font-semibold transition-all",
+                        !revealed && isSelected && "border-primary bg-primary/5 ring-1 ring-primary/20",
+                        !revealed && !isSelected && "border-border hover:border-primary/30 hover:bg-muted/30",
+                        revealed && isCorrectOption && "border-emerald-500 bg-emerald-50 dark:bg-emerald-900/20",
+                        isWrongSelected && "border-red-500 bg-red-50 dark:bg-red-900/20",
+                        revealed && !isCorrectOption && !isWrongSelected && "opacity-50",
+                      )}
+                    >
+                      {label}
+                      {revealed && isCorrectOption && <CheckCircle2 className="h-5 w-5 text-emerald-500" />}
+                      {isWrongSelected && <XCircle className="h-5 w-5 text-red-500" />}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          }
+
+          if (mode === "options") {
+            // Multiple choice options
+            return (
+              <div className="space-y-2">
+                {(question.options ?? []).map((option, i) => {
+                  const isSelected = answer?.selectedIndex === i;
+                  const isCorrect = correctIndex === i;
+                  return (
+                    <button
+                      key={i}
+                      onClick={() => selectAnswer(question.id, i)}
+                      disabled={isAnswered || (!isReview && currentConfidence === null)}
+                      className={cn(
+                        "w-full text-left rounded-lg border p-3 text-sm transition-all",
+                        revealed && isCorrect &&
+                          "border-emerald-300 bg-success/10 dark:bg-emerald-950 dark:border-emerald-800",
+                        revealed && isSelected && !isCorrect &&
+                          "border-destructive/30 bg-destructive/10 dark:bg-red-950 dark:border-red-800",
+                        !revealed && "hover:bg-muted/30 cursor-pointer",
+                        !revealed && isSelected && "border-primary bg-primary/5"
+                      )}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span className={cn(
+                          "flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-xs font-medium",
+                          revealed && isCorrect
+                            ? "border-emerald-400 bg-success/10 text-success dark:bg-emerald-900 dark:text-emerald-300"
+                            : revealed && isSelected && !isCorrect
+                              ? "border-red-400 bg-destructive/10 text-destructive dark:bg-red-900 dark:text-red-300"
+                              : "border-zinc-300 dark:border-zinc-600"
+                        )}>
+                          {revealed && isCorrect ? (
+                            <CheckCircle2 className="h-4 w-4" />
+                          ) : revealed && isSelected && !isCorrect ? (
+                            <XCircle className="h-4 w-4" />
+                          ) : (
+                            String.fromCharCode(65 + i)
+                          )}
+                        </span>
+                        <span>{option}</span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          }
+
+          // Text input (SHORT_ANSWER / CONCEPT_CHECK)
+          return (
+            <TextAnswerInput
+              answered={isAnswered}
+              onSubmit={(text) => submitTextAnswer(question.id, text)}
+              correctAnswer={isAnswered ? correctAnswer : undefined}
+            />
+          );
+        })()}
 
         {/* Explanation (only after submit) */}
         {showExp && explanation && (
@@ -740,7 +830,7 @@ export function PracticeTest({ courseId }: PracticeTestProps) {
             {question.sourceReference && (
               <p className="text-xs text-muted-foreground italic flex items-center gap-1">
                 <FileText className="h-3 w-3" />
-                {question.sourceReference}
+                From: {question.sourceReference}
               </p>
             )}
           </div>

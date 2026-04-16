@@ -176,7 +176,7 @@ export default async function ResultsPage({
       </div>
 
       {misconceptionResponses.length > 0 && (
-        <Card className="mb-4 border-destructive/30 bg-destructive/30">
+        <Card className="mb-4 border-destructive/30 bg-destructive/5">
           <CardHeader>
             <CardTitle className="font-medium flex items-center gap-2 text-destructive">
               <AlertTriangle className="h-4 w-4" />
@@ -189,7 +189,7 @@ export default async function ResultsPage({
               of the underlying concept — not just a careless mistake.
             </p>
             {misconceptionResponses.map((r) => (
-              <div key={r.id} className="text-sm bg-white rounded-lg p-3 border border-red-100">
+              <div key={r.id} className="text-sm bg-card text-card-foreground rounded-lg p-3 border border-destructive/20">
                 <span className="font-medium">Q{attempt.responses.indexOf(r) + 1}:</span>{" "}
                 {r.question.prompt?.slice(0, 120)}{(r.question.prompt?.length ?? 0) > 120 ? "…" : ""}
                 {r.question.explanation && (
@@ -202,7 +202,7 @@ export default async function ResultsPage({
       )}
 
       {unstableResponses.length > 0 && (
-        <Card className="mb-6 border-warning/30 bg-warning/30">
+        <Card className="mb-6 border-warning/30 bg-warning/5">
           <CardHeader>
             <CardTitle className="font-medium flex items-center gap-2 text-warning">
               <HelpCircle className="h-4 w-4" />
@@ -214,7 +214,7 @@ export default async function ResultsPage({
               You got these right but weren&apos;t confident. Worth reviewing to solidify your understanding.
             </p>
             {unstableResponses.slice(0, 5).map((r) => (
-              <div key={r.id} className="text-sm bg-white rounded-lg p-3 border border-yellow-100">
+              <div key={r.id} className="text-sm bg-card text-card-foreground rounded-lg p-3 border border-warning/20">
                 <span className="font-medium">Q{attempt.responses.indexOf(r) + 1}:</span>{" "}
                 {r.question.prompt?.slice(0, 120)}{(r.question.prompt?.length ?? 0) > 120 ? "…" : ""}
               </div>

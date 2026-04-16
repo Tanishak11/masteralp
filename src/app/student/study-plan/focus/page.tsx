@@ -83,6 +83,12 @@ export default function StudyPlanFocusPage() {
 
   return (
     <div className="space-y-8">
+      <Link
+        href="/student/study-plan"
+        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+      >
+        &larr; Back to Study Plan
+      </Link>
       <PageHeader title="Focus areas" description="Your missions ranked by importance — start from the top" />
 
       {/* Stats */}

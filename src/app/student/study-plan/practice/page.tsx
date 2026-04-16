@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { useStudyPlan } from "@/hooks/use-study-plan";
@@ -95,6 +96,12 @@ export default function StudyPlanPracticePage() {
 
   return (
     <div className="space-y-6">
+      <Link
+        href="/student/study-plan"
+        className="inline-flex items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground transition-colors"
+      >
+        &larr; Back to Study Plan
+      </Link>
       <PageHeader
         title="Practice lab"
         description="Targeted exercises and AI mini-lessons for your weak topics."

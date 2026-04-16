@@ -65,7 +65,8 @@ function ConceptNodeEl({
           clickable && "cursor-pointer hover:scale-110 hover:shadow-md",
           clickable && colors.ring && `ring-2 ${colors.ring}`,
           !clickable && node.state === "locked" && "cursor-not-allowed",
-          !clickable && node.state === "mastered" && "cursor-default",
+          !clickable && node.state === "mastered" && "cursor-default shadow-emerald-200/50 dark:shadow-emerald-900/50 shadow-md",
+          node.state === "needs_review" && "animate-pulse",
         )}
       >
         <NodeIcon state={node.state} />
@@ -74,6 +75,10 @@ function ConceptNodeEl({
         )}
         {node.state === "available" && (
           <span className="text-[10px] font-bold">GO</span>
+        )}
+        {/* Green glow for mastered nodes */}
+        {node.state === "mastered" && (
+          <span className="absolute inset-0 rounded-full bg-emerald-400/20 dark:bg-emerald-400/10 blur-sm -z-10" />
         )}
       </button>
 

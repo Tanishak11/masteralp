@@ -191,9 +191,33 @@ export default async function StudentDashboard() {
         <StreakBadge streak={topStreak} />
       </PageHeader>
 
+      {/* Continue Studying CTA — the single most prominent action */}
+      {hasActivePlan && (
+        <Link
+          href="/student/study-plan"
+          className="block rounded-2xl bg-gradient-to-br from-primary to-primary/80 p-5 text-white shadow-lg hover:shadow-xl transition-shadow animate-in-up"
+        >
+          <div className="flex items-center gap-4">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/20 backdrop-blur-sm">
+              <Zap className="h-6 w-6" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-lg font-bold">Continue studying</p>
+              <p className="text-sm text-white/70">
+                {todaysMissions.length > 0
+                  ? `${todaysMissions.length} mission${todaysMissions.length !== 1 ? "s" : ""} waiting`
+                  : "Pick up where you left off"}
+                {topStreak >= 2 ? ` · ${topStreak}-day streak` : ""}
+              </p>
+            </div>
+            <ArrowRight className="h-5 w-5 text-white/60 shrink-0" />
+          </div>
+        </Link>
+      )}
+
       {/* Today's Plan */}
       {hasActivePlan && todaysMissions.length > 0 && (
-        <div className="atlas-card overflow-hidden animate-in-up">
+        <div className="atlas-card overflow-hidden animate-in-up stagger-1">
           <div className="h-1 bg-gradient-to-r from-primary via-primary/50 to-transparent" />
           <div className="p-6">
             <div className="flex items-center gap-3 mb-5">

@@ -66,7 +66,6 @@ export default function StudyPlanPage() {
   const { data: smartView, isLoading } = useStudyPlan();
   const startSession = useStartSession();
   const [showFullPath, setShowFullPath] = useState(false);
-  const [showConceptPath, setShowConceptPath] = useState(false);
   const [showPracticeLab, setShowPracticeLab] = useState(false);
 
   // ── Course scope ──
@@ -275,6 +274,27 @@ export default function StudyPlanPage() {
     });
   }
 
+  // Add a micro-lesson suggestion if there's a second quick-study option
+  const microLesson = quickStudySuggestions.find(
+    (s) =>
+      s.type === "micro_lesson" &&
+      s.courseId === selectedPlan?.course.id &&
+      s.topicName !== quickDrill?.topicName
+  );
+  if (microLesson && alternatives.length < 3) {
+    alternatives.push({
+      id: `lesson-${microLesson.topicName ?? "any"}`,
+      label: `Quick lesson: ${microLesson.topicName ?? "weak topic"}`,
+      reason: microLesson.reason || "A 2-minute refresher on a concept you're shaky on",
+      minutes: microLesson.estimatedMinutes ?? 3,
+      icon: <Sparkles className="h-4 w-4" />,
+      onClick: () =>
+        router.push(
+          `/student/study-plan/practice?course=${selectedPlan?.course.id ?? ""}`
+        ),
+    });
+  }
+
   if (alternatives.length < 3) {
     alternatives.push({
       id: "practice-lab",
@@ -293,42 +313,12 @@ export default function StudyPlanPage() {
     <div className="space-y-6">
       <PageHeader title="Study plan" description={subtitle} />
 
-      {/* Course picker — only shown when the student is in > 1 course.
-          This is the single entry point for "which course's study plan
-          am I looking at right now?" When there's only one course, the
-          picker is hidden entirely and the whole experience is implicitly
-          scoped to that course. */}
+      {/* Course picker — only shown when the student is in > 1 course. */}
       {plans.length > 1 && (
         <CoursePicker
           plans={plans}
           selectedCourseId={selectedPlan?.course.id ?? null}
           onSelect={selectCourse}
-        />
-      )}
-
-      {/* Slim status strip — replaces the old full-card Learning Pulse.
-          The full analytics view lives on the Progress tab. */}
-      <StatusStrip
-        streakDays={metrics.streakDays}
-        readinessScore={Math.round(selectedPlan?.readinessScore ?? metrics.readinessScore)}
-        completedMissions={planDerivation.completedCount}
-        totalMissions={planDerivation.totalMissions}
-      />
-
-      {/* "From your latest assessment" banner — surfaces the attempt that
-          drove the current plan. Stamped onto the plan by
-          materializeAttemptIntoStudyPlan during enrichAttemptSync, so the
-          banner appears the very first time the student lands here after
-          submitting. The banner pulses softly when the user arrived from
-          a `?fromAttempt=` deep link (e.g. the per-attempt remediation
-          page now redirects here) so they immediately know their plan
-          was just refreshed. */}
-      {selectedPlan?.lastAttempt && (
-        <LastAttemptBanner
-          attempt={selectedPlan.lastAttempt}
-          highlight={
-            searchParams.get("fromAttempt") === selectedPlan.lastAttempt.attemptId
-          }
         />
       )}
 
@@ -339,7 +329,7 @@ export default function StudyPlanPage() {
 
       {/* Resume session banner — shown when an active session exists */}
       {smartView.activeSession && smartView.activeSession.courseId === selectedPlan?.course.id && (
-        <Card className="border-2 border-primary/40 bg-primary/5">
+        <Card className="border-2 border-primary/40 bg-primary/5 animate-in-up">
           <CardContent className="py-4">
             <div className="flex items-center gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/15">
@@ -363,26 +353,27 @@ export default function StudyPlanPage() {
         </Card>
       )}
 
-      {/* THE HERO — one dominant next step. No siblings at its weight. */}
+      {/* ── THE HERO — first actionable element on the page ──
+          This is what the student should see and click. Stats come after. */}
       {heroAction ? (
-        <NextStepHero
-          type={heroAction.type}
-          title={heroAction.title}
-          reason={heroAction.reason}
-          estimatedMinutes={heroAction.estimatedMinutes}
-          courseName={heroAction.courseName}
-          urgency={heroAction.urgency}
-          masteryScore={heroAction.masteryScore}
-          isStarting={startSession.isPending}
-          onStart={() => {
-            const topicName = heroAction.title.replace(/^(Fix|Learn|Practice|Retake Prep|Correct|Review|Master):\s*/i, "");
-            startSessionForTopic(topicName, heroAction.courseId, heroAction.missionId ?? undefined);
-          }}
-        />
+        <div className="animate-in-up">
+          <NextStepHero
+            type={heroAction.type}
+            title={heroAction.title}
+            reason={heroAction.reason}
+            estimatedMinutes={heroAction.estimatedMinutes}
+            courseName={heroAction.courseName}
+            urgency={heroAction.urgency}
+            masteryScore={heroAction.masteryScore}
+            isStarting={startSession.isPending}
+            onStart={() => {
+              const topicName = heroAction.title.replace(/^(Fix|Learn|Practice|Retake Prep|Correct|Review|Master):\s*/i, "");
+              startSessionForTopic(topicName, heroAction.courseId, heroAction.missionId ?? undefined);
+            }}
+          />
+        </div>
       ) : (
-        // All missions complete for this course — still a clean empty
-        // state, not a broken page.
-        <Card className="border-2 border-success/40 bg-success/5">
+        <Card className="border-2 border-success/40 bg-success/5 animate-in-up">
           <CardContent className="py-6">
             <div className="flex items-start gap-3">
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-success/15">
@@ -402,122 +393,149 @@ export default function StudyPlanPage() {
         </Card>
       )}
 
+      {/* Progress momentum — connects stats to emotional context */}
+      <ProgressMomentum
+        streakDays={metrics.streakDays}
+        completedCount={planDerivation.completedCount}
+        totalMissions={planDerivation.totalMissions}
+      />
+
       {/* "Or try instead" — max 3 subtle alternatives */}
       {alternatives.length > 0 && (
         <AlternativesRow alternatives={alternatives} />
       )}
 
-      {/* Learning path — visual concept graph */}
-      {selectedPlan?.course.id && (
-        <Accordion
-          open={showConceptPath}
-          onToggle={() => setShowConceptPath((v) => !v)}
-          title="Your learning path"
-          subtitle="Concept mastery map — click a node to start a session"
-          icon={<Route className="h-4 w-4" />}
-        >
-          <ConceptPath courseId={selectedPlan.course.id} maxNodes={12} />
-        </Accordion>
+      {/* "From your latest assessment" banner */}
+      {selectedPlan?.lastAttempt && (
+        <LastAttemptBanner
+          attempt={selectedPlan.lastAttempt}
+          highlight={
+            searchParams.get("fromAttempt") === selectedPlan.lastAttempt.attemptId
+          }
+        />
       )}
 
-      {/* Progressive disclosure — the course's full path */}
-      {planDerivation.orderedMissions.length > 0 && (
+      {/* Stats strip — now below the action area so numbers don't
+          block the student from seeing what to DO first. */}
+      <StatusStrip
+        streakDays={metrics.streakDays}
+        readinessScore={Math.round(selectedPlan?.readinessScore ?? metrics.readinessScore)}
+        completedMissions={planDerivation.completedCount}
+        totalMissions={planDerivation.totalMissions}
+      />
+
+      {/* Your roadmap — merged concept graph + mission list */}
+      {(selectedPlan?.course.id || planDerivation.orderedMissions.length > 0) && (
         <Accordion
           open={showFullPath}
           onToggle={() => setShowFullPath((v) => !v)}
-          title={`${selectedPlan?.course.code ?? "This course"}'s full path`}
+          title="Your roadmap"
           subtitle={`${planDerivation.completedCount} of ${planDerivation.totalMissions} complete · ${planDerivation.estimatedMinutes} min remaining`}
-          icon={<ClipboardList className="h-4 w-4" />}
+          icon={<Route className="h-4 w-4" />}
         >
-          <div className="space-y-2 pt-2">
-            {planDerivation.orderedMissions.slice(0, 6).map((m) => {
-              const isComplete = m.status === "COMPLETED";
-              return (
-                <button
-                  key={m.id}
-                  type="button"
-                  onClick={() => openMission(m.id)}
-                  className={cn(
-                    "mission-card flex w-full items-center gap-3 text-left",
-                    isComplete && "opacity-60",
-                    !isComplete && m.urgency === "critical" && "mission-card-critical",
-                    !isComplete && m.urgency === "important" && "mission-card-important",
-                    !isComplete && m.urgency !== "critical" && m.urgency !== "important" && "mission-card-normal"
-                  )}
-                >
-                  <div
-                    className={cn(
-                      "flex h-8 w-8 items-center justify-center rounded-xl shrink-0",
-                      isComplete
-                        ? "bg-success/10 text-success"
-                        : m.urgency === "critical"
-                          ? "bg-destructive/10 text-destructive"
-                          : m.urgency === "important"
-                            ? "bg-warning/10 text-warning"
-                            : "bg-info/10 text-info"
-                    )}
-                  >
-                    {isComplete ? (
-                      <CheckCircle2 className="h-4 w-4" />
-                    ) : (
-                      <Target className="h-4 w-4" />
-                    )}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <p
+          <div className="space-y-4 pt-2">
+            {/* Visual concept graph */}
+            {selectedPlan?.course.id && (
+              <div>
+                <p className="text-xs font-semibold text-muted-foreground mb-2">Concept mastery map</p>
+                <ConceptPath courseId={selectedPlan.course.id} maxNodes={12} />
+              </div>
+            )}
+
+            {/* Mission list */}
+            {planDerivation.orderedMissions.length > 0 && (
+              <div className="space-y-2">
+                <p className="text-xs font-semibold text-muted-foreground">Focus areas</p>
+                {planDerivation.orderedMissions.slice(0, 6).map((m) => {
+                  const isComplete = m.status === "COMPLETED";
+                  return (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => openMission(m.id)}
                       className={cn(
-                        "text-sm font-semibold truncate",
-                        isComplete && "text-muted-foreground line-through"
+                        "mission-card flex w-full items-center gap-3 text-left",
+                        isComplete && "opacity-60",
+                        !isComplete && m.urgency === "critical" && "mission-card-critical",
+                        !isComplete && m.urgency === "important" && "mission-card-important",
+                        !isComplete && m.urgency !== "critical" && m.urgency !== "important" && "mission-card-normal"
                       )}
                     >
-                      {m.title}
-                    </p>
-                    <p className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5">
-                      {m.whyShown}
-                    </p>
-                  </div>
-                  {m.estimatedMinutes && (
-                    <span className="atlas-chip bg-muted/50 text-muted-foreground px-2 py-0.5 text-[10px] shrink-0">
-                      {m.estimatedMinutes}m
-                    </span>
-                  )}
-                  <ArrowRight className="h-4 w-4 text-muted-foreground/40 shrink-0" />
-                </button>
-              );
-            })}
-            {planDerivation.orderedMissions.length > 6 && (
-              <Button variant="ghost" className="w-full justify-center text-xs" asChild>
-                <Link
-                  href={`/student/study-plan/focus?course=${selectedPlan?.course.id ?? ""}`}
-                >
-                  View all {planDerivation.totalMissions} focus areas
-                </Link>
-              </Button>
+                      <div
+                        className={cn(
+                          "flex h-8 w-8 items-center justify-center rounded-xl shrink-0",
+                          isComplete
+                            ? "bg-success/10 text-success"
+                            : m.urgency === "critical"
+                              ? "bg-destructive/10 text-destructive"
+                              : m.urgency === "important"
+                                ? "bg-warning/10 text-warning"
+                                : "bg-info/10 text-info"
+                        )}
+                      >
+                        {isComplete ? (
+                          <CheckCircle2 className="h-4 w-4" />
+                        ) : (
+                          <Target className="h-4 w-4" />
+                        )}
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <p
+                          className={cn(
+                            "text-sm font-semibold truncate",
+                            isComplete && "text-muted-foreground line-through"
+                          )}
+                        >
+                          {m.title}
+                        </p>
+                        <p className="text-[11px] text-muted-foreground line-clamp-1 mt-0.5">
+                          {m.whyShown}
+                        </p>
+                      </div>
+                      {m.estimatedMinutes && (
+                        <span className="atlas-chip bg-muted/50 text-muted-foreground px-2 py-0.5 text-[10px] shrink-0">
+                          {m.estimatedMinutes}m
+                        </span>
+                      )}
+                      <ArrowRight className="h-4 w-4 text-muted-foreground/40 shrink-0" />
+                    </button>
+                  );
+                })}
+                {planDerivation.orderedMissions.length > 6 && (
+                  <Button variant="ghost" className="w-full justify-center text-xs" asChild>
+                    <Link
+                      href={`/student/study-plan/focus?course=${selectedPlan?.course.id ?? ""}`}
+                    >
+                      View all {planDerivation.totalMissions} focus areas
+                    </Link>
+                  </Button>
+                )}
+              </div>
             )}
           </div>
         </Accordion>
       )}
 
-      {/* Practice lab — deep link to the power-user destination */}
+      {/* Quick practice — renamed from "Practice lab" */}
       <Accordion
         open={showPracticeLab}
         onToggle={() => setShowPracticeLab((v) => !v)}
-        title="Practice lab"
-        subtitle={`Full practice tests, micro-lessons, and retake prep for ${selectedPlan?.course.code ?? "this course"}`}
-        icon={<BookOpen className="h-4 w-4" />}
+        title="Quick practice"
+        subtitle={`Practice tests, mini-lessons, and challenges for ${selectedPlan?.course.code ?? "this course"}`}
+        icon={<Zap className="h-4 w-4" />}
       >
         <div className="space-y-3 pt-2">
           <p className="text-sm text-muted-foreground leading-relaxed">
-            Go deeper with a full timed practice test, generate a short
-            lesson for a weak topic, or run the pre-retake challenge.
+            Take a practice test, generate a quick lesson for a weak topic,
+            or run a retake challenge.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" asChild>
               <Link
                 href={`/student/study-plan/practice?course=${selectedPlan?.course.id ?? ""}`}
               >
-                <BookOpen className="mr-1.5 h-3.5 w-3.5" />
-                Open practice lab
+                <Zap className="mr-1.5 h-3.5 w-3.5" />
+                Open practice
               </Link>
             </Button>
             <Button size="sm" variant="outline" asChild>
@@ -668,6 +686,48 @@ function StatusCard({ icon, iconBg, value, label }: { icon: React.ReactNode; ico
         <p className="text-lg font-bold leading-none tabular-nums">{value}</p>
         <p className="text-[10px] text-muted-foreground mt-0.5">{label}</p>
       </div>
+    </div>
+  );
+}
+
+// ── Progress momentum ────────────────────────────────────────────────────
+//
+// A short motivational line that connects raw stats to emotional context.
+// Displayed right below the hero so the student feels momentum, not just
+// "here are numbers." Streak fires + completion progress in one line.
+
+function ProgressMomentum({
+  streakDays,
+  completedCount,
+  totalMissions,
+}: {
+  streakDays: number;
+  completedCount: number;
+  totalMissions: number;
+}) {
+  const remaining = totalMissions - completedCount;
+
+  let message: string;
+  if (streakDays >= 7) {
+    message = `${streakDays}-day streak! You're on fire.`;
+  } else if (streakDays >= 3) {
+    message = `${streakDays}-day streak — keep it going!`;
+  } else if (completedCount > 0 && remaining > 0) {
+    message = `${completedCount} mission${completedCount !== 1 ? "s" : ""} done — ${remaining} to go.`;
+  } else if (completedCount > 0 && remaining === 0) {
+    message = `All ${completedCount} missions complete! Try a practice test.`;
+  } else {
+    message = "Start your first mission to build momentum.";
+  }
+
+  return (
+    <div className="flex items-center gap-2 px-1">
+      {streakDays >= 3 ? (
+        <Flame className="h-4 w-4 text-warning shrink-0" />
+      ) : (
+        <Sparkles className="h-4 w-4 text-primary/60 shrink-0" />
+      )}
+      <p className="text-sm text-muted-foreground">{message}</p>
     </div>
   );
 }

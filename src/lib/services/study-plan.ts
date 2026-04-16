@@ -12,6 +12,7 @@ import {
 import {
   repairBias,
   splitPublicAndKey,
+  detectAbsoluteLanguageBias,
   type AnswerKeyEntry,
 } from "@/lib/services/question-hygiene";
 import {
@@ -1166,7 +1167,15 @@ export async function generateTopicPractice(
       messages: [
         {
           role: "system",
-          content: `Generate ${count} practice questions about "${topicName}" at ${difficulty} difficulty. Questions MUST be answerable from the source materials. Return JSON: { "questions": [{ "type": "MULTIPLE_CHOICE" | "TRUE_FALSE" | "SHORT_ANSWER" | "CONCEPT_CHECK", "prompt": string, "options": string[] (4 for MC), "correctIndex": number (for MC, 0-3), "correctAnswer": string (for SHORT_ANSWER/CONCEPT_CHECK), "explanation": string, "topic": string, "difficulty": string, "rationale": string, "sourceReference": string }] }`,
+          content: `Generate ${count} practice questions about "${topicName}" at ${difficulty} difficulty. Questions MUST be answerable from the source materials.
+
+RULES:
+- For MULTIPLE_CHOICE: provide exactly 4 options. Make distractors plausible near-misses, not obviously wrong.
+- CRITICAL: Do NOT use absolute language ("only", "exclusively", "solely", "always", "never") more in wrong options than in the correct answer. Students learn this meta-pattern. All options should read with similar tone and specificity.
+- For TRUE_FALSE: provide options ["True", "False"] and set correctIndex to 0 or 1.
+- For SHORT_ANSWER / CONCEPT_CHECK: provide the expected answer text. Accept synonyms and rephrasings.
+
+Return JSON: { "questions": [{ "type": "MULTIPLE_CHOICE" | "TRUE_FALSE" | "SHORT_ANSWER" | "CONCEPT_CHECK", "prompt": string, "options": string[] (4 for MC; ["True","False"] for TF), "correctIndex": number (for MC/TF, 0-based), "correctAnswer": string (for SHORT_ANSWER/CONCEPT_CHECK), "explanation": string, "topic": string, "difficulty": string, "rationale": string, "sourceReference": string }] }`,
         },
         {
           role: "user",
@@ -1483,6 +1492,8 @@ RULES:
 7. For SHORT_ANSWER / CONCEPT_CHECK: provide the expected answer text.
 8. Vary the phrasing and question style — no two questions should feel identical.
 9. Make distractors (wrong options) plausible, not obviously wrong.
+10. CRITICAL DISTRACTOR LANGUAGE: Do NOT use absolute language ("only", "exclusively", "solely", "always", "never", "must", "cannot") more in wrong options than in the correct answer. Students learn this meta-pattern and can guess correct answers without knowing the material. If the correct answer uses hedged language ("often", "typically", "generally"), distractors should ALSO use hedged language. All options should read with similar tone and specificity.
+11. Distractor sophistication: distractors should be plausible near-misses (same concept, slightly different detail or adjacent idea), not just obviously wrong statements padded with absolute qualifiers.
 
 Return valid JSON:
 {
@@ -1506,6 +1517,8 @@ Return valid JSON:
 
 TOPICS TO COVER (prioritize weak areas):
 ${topicsForTest.map((t, i) => `${i + 1}. ${t}`).join("\n")}
+
+CONSTRAINT: Every question's "topic" field MUST exactly match one of the topics listed above. Do NOT invent new topic names or generate questions on topics not in this list.
 
 ${
   errorPatterns.length > 0
@@ -1564,17 +1577,58 @@ ${sourceCtx ? `SOURCE MATERIALS:\n${sourceCtx}` : "No uploaded materials availab
         );
       }
 
+      // ── STAGE 1.5: topic-relevance filtering ──
+      // Drop questions whose `topic` doesn't match any of the provided
+      // topics (case-insensitive substring match). This prevents the LLM
+      // from generating off-topic questions when source context is thin.
+      const normalizedTopics = topicsForTest.map((t) => t.toLowerCase().trim());
+      const topicFiltered = accepted.filter((q) => {
+        const qTopic = (q.topic ?? "").toLowerCase().trim();
+        if (!qTopic) return true; // keep questions with no topic set
+        return normalizedTopics.some(
+          (t) => qTopic.includes(t) || t.includes(qTopic)
+        );
+      });
+      const droppedOffTopic = accepted.length - topicFiltered.length;
+      if (droppedOffTopic > 0) {
+        logger.warn("practice-test: dropped off-topic questions", {
+          droppedCount: droppedOffTopic,
+          remaining: topicFiltered.length,
+          sample: accepted
+            .filter((q) => !topicFiltered.includes(q))
+            .slice(0, 3)
+            .map((q) => ({ topic: q.topic, prompt: q.prompt?.slice(0, 80) })),
+        });
+      }
+      // Only keep filtered set if we retain at least 70% of requested count
+      const topicClean =
+        topicFiltered.length >= Math.ceil(questionCount * 0.7)
+          ? topicFiltered
+          : accepted;
+
       // ── STAGE 2: repair position + length bias ──
       // Shuffles MC options so the correct answer isn't clustered at index 1,
       // then length-normalises correct answers that are still the longest
       // option. Uses a deterministic seed from the student+course so the
       // same session always produces the same order.
       const batchSeed = `${studentId}::${courseId}::${Date.now()}`;
-      const repair = repairBias(accepted, batchSeed);
+      const repair = repairBias(topicClean, batchSeed);
+
+      // ── STAGE 2.5: absolute-language bias detection ──
+      const absReport = detectAbsoluteLanguageBias(repair.repaired);
+      if (absReport.biasRate > 0) {
+        logger.warn("practice-test: absolute-language bias detected", {
+          biasRate: absReport.biasRate,
+          flaggedCount: absReport.questionsWithAbsoluteDistracters,
+          totalMC: absReport.totalMC,
+        });
+      }
+
       logger.info("practice-test: hygiene applied", {
         generated: rawQuestions.length,
-        accepted: accepted.length,
+        accepted: topicClean.length,
         rejected: rejected.length,
+        droppedOffTopic,
         biasBefore: repair.before.biasScore,
         biasAfter: repair.after.biasScore,
         positionBefore: repair.before.indexDistribution,

@@ -178,7 +178,7 @@ export function MicroLessonCard({
             {lesson.sourceReferences.length > 0 && (
               <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
                 <FileText className="h-3 w-3" />
-                Source: {lesson.sourceReferences.slice(0, 2).join(", ")}
+                Based on: {lesson.sourceReferences.slice(0, 2).join(", ")}
               </div>
             )}
 

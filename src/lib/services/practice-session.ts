@@ -140,14 +140,18 @@ export async function gradePracticeAnswer(
   const key = session.key[questionIndex] ?? {};
 
   let isCorrect = false;
+  let gradingFeedback: string | undefined;
+
   if (typeof key.correctIndex === "number" && typeof submitted.selectedIndex === "number") {
     isCorrect = submitted.selectedIndex === key.correctIndex;
   } else if (key.correctAnswer && submitted.text) {
-    // Simple case-insensitive match for SHORT_ANSWER / CONCEPT_CHECK.
-    // Callers can upgrade to fuzzy later, but this at least catches the
-    // obvious exact-match cases instead of always returning isCorrect=false.
-    isCorrect =
-      submitted.text.trim().toLowerCase() === key.correctAnswer.trim().toLowerCase();
+    // AI-powered grading for text answers — supports synonyms, rephrasings,
+    // and partial credit instead of requiring exact string matches.
+    const questionPrompt = session.public.questions[questionIndex]?.prompt ?? "";
+    const { gradeTextAnswer } = await import("@/lib/services/text-grading");
+    const grade = await gradeTextAnswer(questionPrompt, key.correctAnswer, submitted.text);
+    isCorrect = grade.score >= 0.6;
+    gradingFeedback = grade.feedback;
   }
 
   return {
@@ -156,7 +160,9 @@ export async function gradePracticeAnswer(
       isCorrect,
       correctIndex: key.correctIndex,
       correctAnswer: key.correctAnswer,
-      explanation: key.explanation,
+      explanation: gradingFeedback
+        ? `${gradingFeedback}${key.explanation ? `\n\n${key.explanation}` : ""}`
+        : key.explanation,
     },
   };
 }

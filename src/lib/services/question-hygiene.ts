@@ -314,6 +314,81 @@ export function repairBias<Q extends HygieneQuestion>(
   return { repaired, before, after: hygieneReport(repaired), passes };
 }
 
+// ── Absolute-language bias detection ─────────────────────────────────────
+//
+// LLMs have a well-documented tendency to make wrong options contain
+// absolute language ("only", "exclusively", "solely") while correct
+// options use hedged language ("often", "typically"). Students learn
+// this meta-pattern after a few questions and can game it.
+
+const ABSOLUTE_MARKERS = new Set([
+  "only", "exclusively", "solely", "always", "never", "all",
+  "none", "every", "must", "cannot", "impossible", "absolutely",
+  "certainly", "definitely", "entirely", "completely",
+]);
+
+function countAbsoluteWords(text: string): number {
+  const words = text.toLowerCase().split(/\s+/);
+  return words.filter((w) => ABSOLUTE_MARKERS.has(w)).length;
+}
+
+export interface AbsoluteLanguageReport {
+  questionsWithAbsoluteDistracters: number;
+  totalMC: number;
+  biasRate: number;
+  flaggedIndices: number[];
+}
+
+/**
+ * Detect questions where distractors disproportionately use absolute
+ * language compared to the correct answer. Returns a report with the
+ * bias rate and indices of flagged questions.
+ */
+export function detectAbsoluteLanguageBias<Q extends HygieneQuestion>(
+  questions: Q[]
+): AbsoluteLanguageReport {
+  let totalMC = 0;
+  let flagged = 0;
+  const flaggedIndices: number[] = [];
+
+  for (let i = 0; i < questions.length; i++) {
+    const q = questions[i];
+    if (
+      q.type !== "MULTIPLE_CHOICE" ||
+      !Array.isArray(q.options) ||
+      typeof q.correctIndex !== "number"
+    )
+      continue;
+
+    totalMC++;
+    const correctText = q.options[q.correctIndex] ?? "";
+    const correctAbsolutes = countAbsoluteWords(correctText);
+
+    let distractorAbsolutes = 0;
+    let distractorCount = 0;
+    for (let j = 0; j < q.options.length; j++) {
+      if (j === q.correctIndex) continue;
+      distractorAbsolutes += countAbsoluteWords(q.options[j]);
+      distractorCount++;
+    }
+
+    // Flag if distractors average 2+ absolutes and correct has 0
+    const avgDistractorAbsolutes =
+      distractorCount > 0 ? distractorAbsolutes / distractorCount : 0;
+    if (avgDistractorAbsolutes >= 1.5 && correctAbsolutes === 0) {
+      flagged++;
+      flaggedIndices.push(i);
+    }
+  }
+
+  return {
+    questionsWithAbsoluteDistracters: flagged,
+    totalMC,
+    biasRate: totalMC > 0 ? flagged / totalMC : 0,
+    flaggedIndices,
+  };
+}
+
 // ── Public answer-key extraction ──────────────────────────────────────────
 
 /**

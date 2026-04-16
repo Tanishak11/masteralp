@@ -93,9 +93,47 @@ export function NextStepHero({ type, title, reason, estimatedMinutes, courseName
         </h2>
 
         {/* Reason */}
-        <p className="text-[15px] text-white/70 leading-relaxed max-w-2xl mb-7">
+        <p className="text-[15px] text-white/70 leading-relaxed max-w-2xl mb-3">
           {reason}
         </p>
+
+        {/* What you'll do — concrete learning outcomes so the student
+            knows what's inside before clicking */}
+        <div className="flex flex-wrap gap-x-4 gap-y-1 mb-7">
+          {type === "misconception" && (
+            <>
+              <span className="text-xs text-white/50 flex items-center gap-1"><ArrowRight className="h-3 w-3" /> See where you went wrong</span>
+              <span className="text-xs text-white/50 flex items-center gap-1"><ArrowRight className="h-3 w-3" /> Practice the correct approach</span>
+              <span className="text-xs text-white/50 flex items-center gap-1"><ArrowRight className="h-3 w-3" /> Prove mastery with a check</span>
+            </>
+          )}
+          {type === "gap" && (
+            <>
+              <span className="text-xs text-white/50 flex items-center gap-1"><ArrowRight className="h-3 w-3" /> Learn the core concept</span>
+              <span className="text-xs text-white/50 flex items-center gap-1"><ArrowRight className="h-3 w-3" /> Practice with guided questions</span>
+              <span className="text-xs text-white/50 flex items-center gap-1"><ArrowRight className="h-3 w-3" /> Confirm understanding</span>
+            </>
+          )}
+          {type === "practice" && (
+            <>
+              <span className="text-xs text-white/50 flex items-center gap-1"><ArrowRight className="h-3 w-3" /> Mixed practice questions</span>
+              <span className="text-xs text-white/50 flex items-center gap-1"><ArrowRight className="h-3 w-3" /> Instant feedback + explanations</span>
+            </>
+          )}
+          {type === "retake_prep" && (
+            <>
+              <span className="text-xs text-white/50 flex items-center gap-1"><ArrowRight className="h-3 w-3" /> Review weak areas</span>
+              <span className="text-xs text-white/50 flex items-center gap-1"><ArrowRight className="h-3 w-3" /> Practice retake-style questions</span>
+              <span className="text-xs text-white/50 flex items-center gap-1"><ArrowRight className="h-3 w-3" /> Check readiness</span>
+            </>
+          )}
+          {(type === "micro_lesson" || type === "review") && (
+            <>
+              <span className="text-xs text-white/50 flex items-center gap-1"><ArrowRight className="h-3 w-3" /> Quick concept refresher</span>
+              <span className="text-xs text-white/50 flex items-center gap-1"><ArrowRight className="h-3 w-3" /> Knowledge check</span>
+            </>
+          )}
+        </div>
 
         {/* Actions */}
         <div className="flex flex-wrap items-center gap-3">
@@ -103,7 +141,7 @@ export function NextStepHero({ type, title, reason, estimatedMinutes, courseName
             size="lg"
             onClick={onStart}
             disabled={isStarting}
-            className="bg-white text-gray-900 hover:bg-white/90 font-bold shadow-lg shadow-black/10 rounded-xl gap-2 h-12 px-7 disabled:opacity-80"
+            className="bg-white text-gray-900 hover:bg-white/90 font-bold shadow-lg shadow-black/10 rounded-xl gap-2 h-12 px-7 disabled:opacity-80 animate-pulse-subtle"
           >
             {isStarting ? (
               <>
