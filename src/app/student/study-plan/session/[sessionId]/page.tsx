@@ -86,7 +86,7 @@ export default function SessionPage({
   );
 
   const handleNext = useCallback(() => {
-    // Archive the current question + feedback to history BEFORE clearing
+    // Archive the current question + feedback to history BEFORE advancing.
     const state = session.data;
     if (state?.currentQuestion && feedback) {
       const entry: AnsweredQuestion = {
@@ -99,12 +99,17 @@ export default function SessionPage({
       setAnsweredQuestions((prev) => [...prev, entry]);
     }
 
-    // Now clear feedback — the optimistic cache update in the hook
-    // already placed the next question in the cache, so it renders immediately
+    // Clear feedback state FIRST, then promote the staged next question
+    // into currentQuestion. This is the two-phase transition that prevents
+    // the old bug: feedback was visible while currentQuestion had already
+    // been overwritten by the optimistic cache update.
     setFeedback(null);
     setShowRepairPreamble(false);
     lastAnswerRef.current = null;
-  }, [feedback, session.data]);
+
+    // Promote _pendingNext → currentQuestion (set by the hook on answer success).
+    session.promoteNextQuestion();
+  }, [feedback, session.data, session.promoteNextQuestion]);
 
   const handleAdvanceFromLearn = useCallback(async () => {
     await session.advanceFromLearn.mutateAsync();

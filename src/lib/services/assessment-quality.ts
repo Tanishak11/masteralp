@@ -239,7 +239,8 @@ export interface QuestionValidationIssue {
     | "trivially_short"
     | "prompt_too_short"
     | "unanswerable_mc"
-    | "duplicate";
+    | "duplicate"
+    | "schema_violation";
   message: string;
 }
 
@@ -287,11 +288,96 @@ export interface ValidatableQuestion {
   topic?: string;
 }
 
+// ── Per-type schema enforcement ────────────────────────────────────────────
+//
+// Every question type has a required shape. Violations are structural bugs
+// (generator produced the wrong shape), not quality issues — they should
+// never reach a student. Called from validateQuestion() as rule 0.
+
+function enforceQuestionSchema(q: ValidatableQuestion): QuestionValidationIssue[] {
+  const issues: QuestionValidationIssue[] = [];
+  const ak = (q.answerKey && typeof q.answerKey === "object"
+    ? q.answerKey
+    : {}) as Record<string, unknown>;
+
+  switch (q.type) {
+    case "TRUE_FALSE": {
+      // Must have exactly 2 options resembling True/False, OR answerKey.correct boolean.
+      const hasCorrectBool = typeof ak.correct === "boolean";
+      const hasCorrectIndex = typeof ak.correctIndex === "number" && ak.correctIndex >= 0 && ak.correctIndex <= 1;
+      if (!hasCorrectBool && !hasCorrectIndex) {
+        issues.push({ code: "schema_violation", message: "TRUE_FALSE needs answerKey.correct (boolean) or answerKey.correctIndex (0|1)" });
+      }
+      // If options exist, must be exactly 2.
+      if (Array.isArray(q.options) && q.options.length !== 0 && q.options.length !== 2) {
+        issues.push({ code: "schema_violation", message: `TRUE_FALSE must have exactly 2 options, got ${q.options.length}` });
+      }
+      break;
+    }
+    case "MULTIPLE_CHOICE": {
+      if (!Array.isArray(q.options) || q.options.length < 3 || q.options.length > 6) {
+        issues.push({ code: "schema_violation", message: `MULTIPLE_CHOICE needs 3-6 options, got ${q.options?.length ?? 0}` });
+      }
+      if (typeof ak.correctIndex !== "number") {
+        issues.push({ code: "schema_violation", message: "MULTIPLE_CHOICE needs answerKey.correctIndex (number)" });
+      } else if (Array.isArray(q.options) && (ak.correctIndex < 0 || ak.correctIndex >= q.options.length)) {
+        issues.push({ code: "schema_violation", message: `correctIndex ${ak.correctIndex} out of bounds for ${q.options.length} options` });
+      }
+      // All options must be non-empty and distinct.
+      if (Array.isArray(q.options)) {
+        const trimmed = q.options.map((o) => (o ?? "").trim());
+        if (trimmed.some((o) => o.length === 0)) {
+          issues.push({ code: "schema_violation", message: "MULTIPLE_CHOICE has empty option(s)" });
+        }
+        if (new Set(trimmed.map((o) => o.toLowerCase())).size !== trimmed.length) {
+          issues.push({ code: "schema_violation", message: "MULTIPLE_CHOICE has duplicate options" });
+        }
+      }
+      break;
+    }
+    case "MULTIPLE_SELECT": {
+      if (!Array.isArray(q.options) || q.options.length < 3) {
+        issues.push({ code: "schema_violation", message: `MULTIPLE_SELECT needs ≥3 options, got ${q.options?.length ?? 0}` });
+      }
+      if (!Array.isArray(ak.correctIndices) || (ak.correctIndices as unknown[]).length === 0) {
+        issues.push({ code: "schema_violation", message: "MULTIPLE_SELECT needs answerKey.correctIndices (non-empty array)" });
+      }
+      break;
+    }
+    case "SHORT_ANSWER": {
+      // Must have an expected answer or accepted answers list.
+      const hasExpected = typeof ak.expectedAnswer === "string" && (ak.expectedAnswer as string).trim().length > 0;
+      const hasAccepted = Array.isArray(ak.acceptedAnswers) && (ak.acceptedAnswers as unknown[]).length > 0;
+      if (!hasExpected && !hasAccepted) {
+        issues.push({ code: "schema_violation", message: "SHORT_ANSWER needs answerKey.expectedAnswer or .acceptedAnswers" });
+      }
+      break;
+    }
+    case "LONG_ANSWER": {
+      const hasRubric = Array.isArray(ak.rubricPoints) && (ak.rubricPoints as unknown[]).length > 0;
+      if (!hasRubric) {
+        issues.push({ code: "schema_violation", message: "LONG_ANSWER needs answerKey.rubricPoints" });
+      }
+      break;
+    }
+    // Unknown types pass through — don't block extensibility.
+  }
+
+  return issues;
+}
+
 export function validateQuestion(
   q: ValidatableQuestion,
   options?: { seenPrompts?: Set<string> }
 ): ValidationResult {
   const issues: QuestionValidationIssue[] = [];
+
+  // 0) Per-type schema enforcement ----------------------------------------
+  //    Structural: wrong shape = instant reject. Catches T/F without
+  //    boolean answer, MC with wrong option count, SA without expected
+  //    answer, etc. This is the "you can't be dumber than this" floor.
+  issues.push(...enforceQuestionSchema(q));
+
   const prompt = (q.prompt ?? "").trim();
   const promptLen = prompt.length;
   const words = prompt.split(/\s+/).filter(Boolean);

@@ -238,11 +238,23 @@ HARD RULES (violations will be rejected and the question dropped):
    - MECHANISM  → SHORT_ANSWER or MULTIPLE_CHOICE
    - CONTRAST   → MULTIPLE_CHOICE with a direct "which distinguishes A from B" framing
    - EXAMPLE    → MULTIPLE_CHOICE with a scenario, or SHORT_ANSWER
-6. REQUIRED: if multiple_choice, provide exactly 4 plausible, disjoint options — distractors should be believable misconceptions, not obviously wrong. Use the unit's \`commonMisconception\` as one of the distractors when present.
+6. REQUIRED: if multiple_choice, provide exactly 4 plausible, disjoint options. DISTRACTOR RULES:
+   - Each distractor MUST represent a specific, named misconception or error type — never a joke, obviously wrong, or unrelated answer.
+   - At least one distractor should come from a common PROCEDURAL slip (wrong step, wrong order, wrong formula application).
+   - At least one should come from a TERMINOLOGY confusion (similar-sounding term, adjacent concept).
+   - Use the unit's \`commonMisconception\` as one distractor when present.
+   - All 4 options must be approximately the same length and specificity. If the correct answer is a detailed sentence, EVERY distractor must also be a detailed sentence.
+   - Never use "None of the above" or "All of the above" as a distractor.
+   - Vary the correct answer position: do NOT always put the correct answer as the longest option or at index 0.
 7. REQUIRED: provide a concrete answer key. For SHORT_ANSWER give 2–4 \`acceptedAnswers\` strings — real answers, not "see above" or placeholders.
 8. REQUIRED: provide a 1–2 sentence \`explanation\` that cites the relevant chunk by id. Don't just repeat the prompt.
 9. REQUIRED: include \`sourceChunks\` with the ids from the unit's \`sourceChunks\` list. These are the ONLY valid ids — never invent one.
 10. Honor professor guidance and policy rules as hard constraints.
+11. REQUIRED: difficulty MUST reflect cognitive level, not just obscurity:
+    - EASY = RECALL or UNDERSTAND: "What is X?", "Which of the following defines Y?"
+    - MEDIUM = APPLY or ANALYZE: "Given this scenario, what would happen?", "How does A differ from B?"
+    - HARD = EVALUATE or CREATE: multi-step reasoning, transfer to novel scenarios, "Which approach best solves this problem and why?"
+    Questions that ask "What is X?" MUST be marked EASY, not MEDIUM or HARD. Questions requiring multi-step reasoning MUST be marked HARD.
 
 OUTPUT: generate EXACTLY one question per unit (in the same order the units are listed), no more, no fewer.${
     assessmentType === "BENCHMARK"
@@ -1326,11 +1338,11 @@ function unitToQuestion(u: AssessableUnit): GeneratedAssessmentQuestion | null {
       u.worthiness * 100
     )}% for question-worthiness.`,
     questionCategory:
-      u.cognitiveLevel === "RECALL"
+      u.cognitiveLevel === "RECALL" || u.cognitiveLevel === "UNDERSTAND"
         ? "FOUNDATIONAL"
-        : u.cognitiveLevel === "APPLICATION"
+        : u.cognitiveLevel === "APPLY"
           ? "APPLICATION"
-          : u.cognitiveLevel === "ANALYSIS"
+          : u.cognitiveLevel === "ANALYZE" || u.cognitiveLevel === "EVALUATE"
             ? "ANALYTICAL"
             : "DIAGNOSTIC",
     isHighPriority: u.worthiness >= 0.8,

@@ -1129,7 +1129,11 @@ export async function generateTopicPractice(
   courseId: string,
   topicName: string,
   count = 3,
-  difficulty: "EASY" | "MEDIUM" | "HARD" = "MEDIUM"
+  difficulty: "EASY" | "MEDIUM" | "HARD" = "MEDIUM",
+  /** Optional error-targeting context injected by the session engine.
+   *  When present, the LLM is told to generate questions targeting the
+   *  student's dominant error pattern. */
+  errorTargetingContext?: string,
 ): Promise<PracticeQuestion[]> {
   const { studentMaterials, professorMaterials, professorIds } =
     await findCourseMaterials(studentId, courseId);
@@ -1166,7 +1170,9 @@ export async function generateTopicPractice(
         },
         {
           role: "user",
-          content: `SOURCE MATERIALS:\n${sourceCtx}\n\nGenerate ${count} practice questions for "${topicName}" at ${difficulty} difficulty.`,
+          content: `SOURCE MATERIALS:\n${sourceCtx}\n\nGenerate ${count} practice questions for "${topicName}" at ${difficulty} difficulty.${
+            errorTargetingContext ? `\n\n${errorTargetingContext}` : ""
+          }`,
         },
       ],
       maxTokens: 2000,

@@ -52,6 +52,8 @@ export interface SessionQuestionPublic {
   id: string;
   phase: QuestionPhase;
   questionText: string;
+  /** Rendering hint — TRUE_FALSE, MULTIPLE_CHOICE, SHORT_ANSWER, etc. */
+  questionType?: string;
   options?: string[];
   difficulty: string;
   sortOrder: number;

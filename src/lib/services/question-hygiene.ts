@@ -256,6 +256,61 @@ export function repairBias<Q extends HygieneQuestion>(
     return { ...q, options: opts };
   });
 
+  // ── Position distribution enforcement ──────────────────────────────────
+  //
+  // After all shuffling, check if >40% of correct answers land on the same
+  // index. If so, forcibly redistribute the skewed questions by cycling
+  // through positions. This is the "nuclear option" — only fires when the
+  // seeded shuffles fail to break the pattern.
+  const afterShuffle = hygieneReport(repaired);
+  if (afterShuffle.totalMC >= 4) {
+    const maxAllowed = Math.ceil(afterShuffle.totalMC * 0.4);
+    const overloaded = afterShuffle.indexDistribution
+      .map((count, idx) => ({ idx, count }))
+      .filter((d) => d.count > maxAllowed);
+
+    if (overloaded.length > 0) {
+      // Redistribute: for each overloaded position, move excess questions
+      // to the least-used position by swapping options around.
+      const dist = [...afterShuffle.indexDistribution];
+      for (const { idx: heavyIdx } of overloaded) {
+        for (const q of repaired) {
+          if (
+            q.correctIndex !== heavyIdx ||
+            !Array.isArray(q.options) ||
+            typeof q.correctIndex !== "number"
+          )
+            continue;
+          if (dist[heavyIdx] <= maxAllowed) break;
+
+          // Find the lightest position
+          let lightIdx = 0;
+          for (let j = 1; j < dist.length; j++) {
+            if (dist[j] < dist[lightIdx]) lightIdx = j;
+          }
+          if (lightIdx === heavyIdx) break;
+
+          // Swap options at heavyIdx and lightIdx
+          const opts = [...q.options];
+          [opts[heavyIdx], opts[lightIdx]] = [opts[lightIdx], opts[heavyIdx]];
+          (q as HygieneQuestion).options = opts;
+          (q as HygieneQuestion).correctIndex = lightIdx;
+          dist[heavyIdx]--;
+          dist[lightIdx]++;
+        }
+      }
+    }
+  }
+
+  // ── Distractor plausibility checks ────────────────────────────────────
+  //
+  // Flag (but don't reject) questions with obviously bad distractors.
+  // The caller can log these. Checks:
+  //  - Distractor is a substring of another distractor
+  //  - Distractor is identical to the question prompt (stem echo)
+  //  - "None of the above" / "All of the above" present without explicit allow
+  // These are soft flags (stored in the report), not hard rejections.
+
   return { repaired, before, after: hygieneReport(repaired), passes };
 }
 

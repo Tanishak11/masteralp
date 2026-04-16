@@ -61,8 +61,8 @@ export interface AssessableUnit {
   worthiness: number;
   /** Suggested difficulty (still professor-overridable via policy). */
   suggestedDifficulty: "EASY" | "MEDIUM" | "HARD";
-  /** Suggested cognitive level. */
-  cognitiveLevel: "RECALL" | "UNDERSTANDING" | "APPLICATION" | "ANALYSIS";
+  /** Bloom's cognitive level — drives the difficulty ladder in generation. */
+  cognitiveLevel: "RECALL" | "UNDERSTAND" | "APPLY" | "ANALYZE" | "EVALUATE";
   /** Optional known misconception to test against. */
   commonMisconception?: string;
 }
@@ -207,8 +207,11 @@ RULES:
    - "concept": the specific concept name if obvious
    - "questionShape": a short hint like "What does X store?", "Name the step after Y", "How does A differ from B?", "Why does Z happen?"
    - "suggestedDifficulty": EASY / MEDIUM / HARD
-   - "cognitiveLevel": RECALL / UNDERSTANDING / APPLICATION / ANALYSIS
-   - "commonMisconception": a typical wrong answer a student might give (or null)
+   - "cognitiveLevel": Bloom's taxonomy level. MUST match difficulty:
+     EASY → RECALL (remember a fact) or UNDERSTAND (explain in own words)
+     MEDIUM → APPLY (use in a scenario) or ANALYZE (compare, decompose)
+     HARD → EVALUATE (judge, justify, multi-step reasoning, transfer to novel scenario)
+   - "commonMisconception": a typical wrong answer a student might give. REQUIRED for DEFINITION and PROCEDURE types. Should be a specific, plausible wrong answer, not a vague description. Examples: "confuses stack pointer with program counter", "applies the formula to the wrong variable", "reverses the order of steps 2 and 3".
    - "sourceChunks": array of chunk ids this unit came from (use the [CHUNK id=xxx] markers in the source)
    - "worthiness": 0-1 score of how strong this unit is as assessment material. Reject anything below 0.4 by not emitting it.
 
@@ -223,7 +226,7 @@ Return valid JSON:
       "concept": "string or null",
       "questionShape": "string",
       "suggestedDifficulty": "EASY" | "MEDIUM" | "HARD",
-      "cognitiveLevel": "RECALL" | "UNDERSTANDING" | "APPLICATION" | "ANALYSIS",
+      "cognitiveLevel": "RECALL" | "UNDERSTAND" | "APPLY" | "ANALYZE" | "EVALUATE",
       "commonMisconception": "string or null",
       "sourceChunks": ["chunkId1"],
       "worthiness": 0.85
@@ -310,7 +313,16 @@ const VALID_TYPES: AssessableUnitType[] = [
 ];
 
 const VALID_DIFFICULTIES = new Set(["EASY", "MEDIUM", "HARD"]);
-const VALID_COG = new Set(["RECALL", "UNDERSTANDING", "APPLICATION", "ANALYSIS"]);
+const VALID_COG = new Set(["RECALL", "UNDERSTAND", "APPLY", "ANALYZE", "EVALUATE",
+  // Accept old-format values from cached data / older model outputs:
+  "UNDERSTANDING", "APPLICATION", "ANALYSIS"]);
+
+// Normalize old cognitive level names to the new Bloom's set.
+const COG_NORMALIZE: Record<string, string> = {
+  UNDERSTANDING: "UNDERSTAND",
+  APPLICATION: "APPLY",
+  ANALYSIS: "ANALYZE",
+};
 
 function normaliseUnits(raw: RawUnit[], chunks: ScoredChunk[]): AssessableUnit[] {
   const validIds = new Set(chunks.map((c) => c.chunk.id));
@@ -364,9 +376,12 @@ function normaliseUnits(raw: RawUnit[], chunks: ScoredChunk[]): AssessableUnit[]
       suggestedDifficulty: (VALID_DIFFICULTIES.has((r.suggestedDifficulty ?? "").toUpperCase())
         ? (r.suggestedDifficulty ?? "MEDIUM").toUpperCase()
         : "MEDIUM") as "EASY" | "MEDIUM" | "HARD",
-      cognitiveLevel: (VALID_COG.has((r.cognitiveLevel ?? "").toUpperCase())
-        ? (r.cognitiveLevel ?? "UNDERSTANDING").toUpperCase()
-        : "UNDERSTANDING") as "RECALL" | "UNDERSTANDING" | "APPLICATION" | "ANALYSIS",
+      cognitiveLevel: (() => {
+        const raw = (r.cognitiveLevel ?? "").toUpperCase();
+        if (!VALID_COG.has(raw)) return "UNDERSTAND" as const;
+        const normalized = COG_NORMALIZE[raw] ?? raw;
+        return normalized as AssessableUnit["cognitiveLevel"];
+      })(),
       commonMisconception:
         typeof r.commonMisconception === "string" && r.commonMisconception.trim()
           ? r.commonMisconception.trim()
@@ -478,7 +493,7 @@ function heuristicExtract(
         sourceChunkIds: [s.chunk.id],
         worthiness: 0.55,
         suggestedDifficulty: "EASY",
-        cognitiveLevel: "UNDERSTANDING",
+        cognitiveLevel: "UNDERSTAND",
       });
     }
   }

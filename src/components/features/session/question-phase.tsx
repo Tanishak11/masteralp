@@ -27,6 +27,32 @@ const PHASE_CONFIG: Record<
   MASTERY_CHECK: { label: "Mastery Check", icon: Trophy, color: "text-emerald-500 bg-emerald-500/10" },
 };
 
+type RenderMode = "tf" | "options" | "text";
+
+/**
+ * Determine how to render a question. Uses explicit `questionType` when
+ * available, otherwise applies heuristics based on the options array.
+ * This is the rendering-side safety net — even if the generator produces
+ * a TRUE_FALSE with options:null, we render it correctly.
+ */
+function resolveRenderMode(q: SessionQuestionPublic): RenderMode {
+  const t = q.questionType?.toUpperCase();
+  if (t === "TRUE_FALSE") return "tf";
+  if (t === "SHORT_ANSWER" || t === "LONG_ANSWER") return "text";
+  if (t === "MULTIPLE_CHOICE" || t === "MULTIPLE_SELECT") {
+    return q.options && q.options.length >= 2 ? "options" : "text";
+  }
+  // No explicit type — heuristic fallback for legacy data.
+  if (q.options && q.options.length === 2) {
+    const normalized = q.options.map((o) => o.trim().toLowerCase());
+    if (normalized.includes("true") && normalized.includes("false")) {
+      return "tf";
+    }
+  }
+  if (q.options && q.options.length >= 2) return "options";
+  return "text";
+}
+
 interface QuestionPhaseProps {
   question: SessionQuestionPublic;
   phase: QuestionPhase;
@@ -57,15 +83,22 @@ export function QuestionPhase({
   const config = PHASE_CONFIG[phase];
   const Icon = config.icon;
 
-  const hasOptions = question.options && question.options.length > 0;
-  const canSubmit = hasOptions ? selectedIndex !== null : textAnswer.trim().length > 0;
+  // Determine render mode from explicit questionType (if set) with
+  // heuristic fallback for legacy data. TRUE_FALSE always renders as
+  // two buttons even if options is null — prevents the "T/F renders as
+  // short-answer" bug.
+  const renderMode = resolveRenderMode(question);
+  const canSubmit =
+    renderMode === "text"
+      ? textAnswer.trim().length > 0
+      : selectedIndex !== null;
 
   const handleSubmit = async () => {
     const timeMs = Date.now() - startTime.current;
     await onAnswer({
       questionId: question.id,
       selectedIndex: selectedIndex ?? undefined,
-      text: !hasOptions ? textAnswer : undefined,
+      text: renderMode === "text" ? textAnswer : undefined,
       confidence,
       timeMs,
     });
@@ -102,10 +135,40 @@ export function QuestionPhase({
         </div>
       )}
 
-      {/* Options or text input */}
-      {hasOptions ? (
+      {/* Options or text input — type-aware rendering */}
+      {renderMode === "tf" ? (
+        <div className="grid grid-cols-2 gap-3 mb-6">
+          {["True", "False"].map((label, i) => {
+            const isSelected = selectedIndex === i;
+            const isCorrectOption = feedback && feedback.correctIndex === i;
+            const isWrongSelected = feedback && isSelected && !feedback.isCorrect;
+            return (
+              <motion.button
+                key={label}
+                type="button"
+                disabled={!!feedback}
+                onClick={() => setSelectedIndex(i)}
+                animate={isWrongSelected ? { x: [0, -6, 6, -3, 3, 0] } : {}}
+                transition={{ duration: 0.35 }}
+                className={cn(
+                  "flex items-center justify-center gap-2 rounded-xl border py-4 text-base font-semibold transition-all",
+                  !feedback && isSelected && "border-primary bg-primary/5 ring-1 ring-primary/20",
+                  !feedback && !isSelected && "border-border hover:border-primary/30 hover:bg-muted/30",
+                  isCorrectOption && "border-emerald-500 bg-emerald-50 dark:bg-emerald-900/20",
+                  isWrongSelected && "border-red-500 bg-red-50 dark:bg-red-900/20",
+                  feedback && !isCorrectOption && !isWrongSelected && "opacity-50",
+                )}
+              >
+                {label}
+                {isCorrectOption && <CheckCircle2 className="h-5 w-5 text-emerald-500" />}
+                {isWrongSelected && <XCircle className="h-5 w-5 text-red-500" />}
+              </motion.button>
+            );
+          })}
+        </div>
+      ) : renderMode === "options" ? (
         <div className="space-y-2 mb-6">
-          {question.options!.map((option, i) => {
+          {(question.options ?? []).map((option, i) => {
             const isSelected = selectedIndex === i;
             const isCorrectOption = feedback && feedback.correctIndex === i;
             const isWrongSelected = feedback && isSelected && !feedback.isCorrect;
@@ -231,7 +294,7 @@ export function QuestionPhase({
                     <p className="text-sm text-foreground/80">{feedback.explanation}</p>
                   )}
                   {/* Show expected answer for partial/wrong text answers */}
-                  {!feedback.isCorrect && feedback.correctAnswer && !hasOptions && (
+                  {!feedback.isCorrect && feedback.correctAnswer && renderMode === "text" && (
                     <p className="text-sm mt-2 text-foreground/60">
                       <span className="font-medium">Expected:</span> {feedback.correctAnswer}
                     </p>

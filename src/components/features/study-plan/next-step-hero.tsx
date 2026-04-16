@@ -7,6 +7,7 @@ import {
   Brain,
   Clock,
   Flame,
+  Loader2,
   Sparkles,
   Target,
   TrendingUp,
@@ -29,6 +30,7 @@ interface Props {
   masteryScore: number | null;
   onStart: () => void;
   onSkip?: () => void;
+  isStarting?: boolean;
 }
 
 const TYPE_META: Record<NextStepType, { icon: LucideIcon; label: string; gradient: string }> = {
@@ -40,7 +42,7 @@ const TYPE_META: Record<NextStepType, { icon: LucideIcon; label: string; gradien
   review: { icon: Brain, label: "Review", gradient: "from-sky-500 to-blue-600" },
 };
 
-export function NextStepHero({ type, title, reason, estimatedMinutes, courseName, urgency, masteryScore, onStart, onSkip }: Props) {
+export function NextStepHero({ type, title, reason, estimatedMinutes, courseName, urgency, masteryScore, onStart, onSkip, isStarting }: Props) {
   const meta = TYPE_META[type];
   const Icon = meta.icon;
 
@@ -100,10 +102,20 @@ export function NextStepHero({ type, title, reason, estimatedMinutes, courseName
           <Button
             size="lg"
             onClick={onStart}
-            className="bg-white text-gray-900 hover:bg-white/90 font-bold shadow-lg shadow-black/10 rounded-xl gap-2 h-12 px-7"
+            disabled={isStarting}
+            className="bg-white text-gray-900 hover:bg-white/90 font-bold shadow-lg shadow-black/10 rounded-xl gap-2 h-12 px-7 disabled:opacity-80"
           >
-            <Play className="h-4 w-4" />
-            Start now
+            {isStarting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Preparing your session…
+              </>
+            ) : (
+              <>
+                <Play className="h-4 w-4" />
+                Start now
+              </>
+            )}
           </Button>
 
           <span className="inline-flex items-center gap-1.5 text-sm text-white/50 font-medium">

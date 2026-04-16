@@ -11,6 +11,7 @@
 import { db } from "@/lib/db";
 import { getAIProvider } from "@/lib/ai/provider";
 import { generateTopicPractice, findCourseMaterials } from "@/lib/services/study-plan";
+import { getDominantErrorPatterns, describeErrorPattern } from "@/lib/services/error-targeting";
 import { resolveAnchorsForTopics, type MaterialAnchor } from "@/lib/services/material-grounding";
 // validatePracticeQuestions is too strict for session use — we use normalizeQuestions instead
 import { recordScoredPracticeResponse, awardXp } from "@/lib/services/gamification-scoring";
@@ -50,6 +51,7 @@ function toPublicQuestion(q: {
   id: string;
   phase: string;
   questionText: string;
+  questionType?: string;
   options: unknown;
   difficulty: string;
   sortOrder: number;
@@ -58,6 +60,7 @@ function toPublicQuestion(q: {
     id: q.id,
     phase: q.phase as SessionQuestionPublic["phase"],
     questionText: q.questionText,
+    questionType: q.questionType,
     options: (q.options as string[] | null) ?? undefined,
     difficulty: q.difficulty,
     sortOrder: q.sortOrder,
@@ -322,9 +325,17 @@ export async function startSession(
   // Clean topic name — strip mission type prefixes
   const topicName = rawTopicName.replace(/^(Fix|Learn|Practice|Retake Prep|Correct|Review|Master):\s*/i, "").trim();
 
-  // Check for existing active session on same topic
+  // Idempotency: if an ACTIVE session already exists for this mission (or
+  // topic when no missionId is provided), return it instead of creating a
+  // duplicate. This handles rapid double-clicks and network retries.
   const existing = await db.studySession.findFirst({
-    where: { studentId, courseId, topicName, status: "ACTIVE" },
+    where: {
+      studentId,
+      courseId,
+      topicName,
+      status: "ACTIVE",
+      ...(missionId ? { missionId } : {}),
+    },
   });
   if (existing) return buildSessionState(existing.id);
 
@@ -369,6 +380,11 @@ export async function startSession(
     // If question gen fails, we'll let the student skip to practice
   }
 
+  // Mastery-aware starting difficulty — don't waste an advanced student's
+  // time on EASY recall if they're already DEVELOPING+.
+  const startingDifficulty: "EASY" | "MEDIUM" | "HARD" =
+    masteryBefore >= 0.6 ? "HARD" : masteryBefore >= 0.3 ? "MEDIUM" : "EASY";
+
   // Create session
   const session = await db.studySession.create({
     data: {
@@ -380,7 +396,7 @@ export async function startSession(
       currentPhase: "LEARN",
       learnContent: learnContent as object,
       masteryBefore,
-      currentDifficulty: "EASY",
+      currentDifficulty: startingDifficulty,
     },
   });
 
@@ -611,14 +627,28 @@ export async function answerQuestion(
     }
   }
 
-  // Update session difficulty tracking
+  // ── Bidirectional difficulty adaptation ──────────────────────────────
+  //
+  // Old logic: 2 consecutive correct → increment. Never decrements.
+  // New logic:
+  //   UP:   2 correct + high confidence → increment
+  //   DOWN: 2 wrong OR 1 wrong + low confidence → decrement
+  // Floor: EASY. Ceiling: HARD. Cross-phase REPAIR handles deeper regression.
   const newConsCorrect = isCorrect ? session.consecutiveCorrect + 1 : 0;
   const newConsWrong = isCorrect ? 0 : session.consecutiveWrong + 1;
+  const isHighConf = answer.confidence >= 4;
+  const isLowConf = answer.confidence <= 2;
 
   let newDifficulty = session.currentDifficulty;
-  if (isCorrect && newConsCorrect >= 2) {
+  // Upward — 2 consecutive correct with confidence
+  if (isCorrect && newConsCorrect >= 2 && isHighConf) {
     if (newDifficulty === "EASY") newDifficulty = "MEDIUM";
     else if (newDifficulty === "MEDIUM") newDifficulty = "HARD";
+  }
+  // Downward — 2 consecutive wrong, or 1 wrong + low confidence
+  if (!isCorrect && (newConsWrong >= 2 || isLowConf)) {
+    if (newDifficulty === "HARD") newDifficulty = "MEDIUM";
+    else if (newDifficulty === "MEDIUM") newDifficulty = "EASY";
   }
 
   // Determine next phase
@@ -799,9 +829,25 @@ async function generateQuestionsWithFallback(
   count: number,
   difficulty: "EASY" | "MEDIUM" | "HARD",
 ): Promise<PracticeQuestion[]> {
+  // ── Error-targeting: surface what this student struggles with ─────────
+  // getDominantErrorPatterns is cheap (single DB query) and gives the
+  // generator a constraint that makes questions target the student's
+  // actual weakness instead of random recall.
+  let errorContext: string | undefined;
+  try {
+    const patterns = await getDominantErrorPatterns(studentId, courseId, { limit: 2 });
+    const topicPatterns = patterns.filter((p) =>
+      p.topicName.toLowerCase() === topicName.toLowerCase()
+    );
+    if (topicPatterns.length > 0) {
+      const desc = describeErrorPattern(topicPatterns[0]);
+      errorContext = `STUDENT ERROR PATTERN on "${topicName}": ${topicPatterns[0].errorType} (${topicPatterns[0].count} recent errors). ${desc.practiceFocus} Generate at least ${Math.min(count, 2)} of ${count} questions specifically targeting this error type.`;
+    }
+  } catch { /* non-critical — proceed without error context */ }
+
   // Try existing pipeline first
   try {
-    const raw = await generateTopicPractice(studentId, courseId, topicName, count, difficulty);
+    const raw = await generateTopicPractice(studentId, courseId, topicName, count, difficulty, errorContext);
     const valid = normalizeQuestions(raw);
     if (valid.length > 0) return valid;
   } catch { /* pipeline failed */ }
@@ -1029,17 +1075,98 @@ export async function completeSession(
     await markStudyPlansStaleForStudent(studentId, session.courseId, "mastery_shifted", sessionId);
   } catch { /* non-critical */ }
 
-  // Complete linked mission
+  // Complete linked mission + adaptive re-ranking
   if (session.missionId) {
     try {
-      await db.studyMission.update({
+      const mission = await db.studyMission.findUnique({
         where: { id: session.missionId },
-        data: { status: "COMPLETED", completedAt: new Date() },
+        select: { id: true, planId: true, type: true, priority: true },
       });
-      await db.studyMissionItem.updateMany({
-        where: { missionId: session.missionId, isCompleted: false },
-        data: { isCompleted: true, completedAt: new Date() },
-      });
+
+      if (mission) {
+        const masteryDelta = masteryAfter - masteryBefore;
+
+        if (masteryDelta >= 15) {
+          // Strong improvement — mission done, deprioritize topic.
+          await db.studyMission.update({
+            where: { id: mission.id },
+            data: { status: "COMPLETED", completedAt: new Date() },
+          });
+        } else if (masteryDelta < 5) {
+          // Minimal improvement — escalate. Switch type if appropriate.
+          const escalatedType =
+            mission.type === "PRACTICE_DRILL"
+              ? "MISCONCEPTION_CORRECTION"
+              : mission.type === "MISCONCEPTION_CORRECTION"
+                ? "REASSESSMENT"
+                : mission.type;
+          await db.studyMission.update({
+            where: { id: mission.id },
+            data: {
+              status: "PENDING",
+              type: escalatedType,
+              priority: Math.max(1, mission.priority - 1), // lower number = higher priority
+            },
+          });
+        } else {
+          // Moderate improvement — mark complete normally.
+          await db.studyMission.update({
+            where: { id: mission.id },
+            data: { status: "COMPLETED", completedAt: new Date() },
+          });
+        }
+
+        // Mark items complete regardless.
+        await db.studyMissionItem.updateMany({
+          where: { missionId: session.missionId, isCompleted: false },
+          data: { isCompleted: true, completedAt: new Date() },
+        });
+
+        // ── Spaced repetition: schedule a REVIEW mission ──────────────
+        // The interval scales with mastery level:
+        //   MASTERED: 14 days, PROFICIENT: 7, DEVELOPING: 3, BEGINNING: 1
+        const reviewIntervalDays =
+          masteryAfter >= 85 ? 14 : masteryAfter >= 60 ? 7 : masteryAfter >= 40 ? 3 : 1;
+        const scheduledAt = new Date(Date.now() + reviewIntervalDays * 24 * 60 * 60 * 1000);
+
+        try {
+          await db.studyMission.create({
+            data: {
+              planId: mission.planId,
+              type: "REVIEW",
+              topicName: session.topicName,
+              title: `Review: ${session.topicName}`,
+              description: `Reinforcement session scheduled ${reviewIntervalDays} day${reviewIntervalDays === 1 ? "" : "s"} after your last practice. Keeps mastery from decaying.`,
+              status: "PENDING",
+              // Reviews are lower priority than active learning missions.
+              priority: 90,
+              scheduledAt,
+            },
+          });
+        } catch { /* non-critical — duplicate or plan already archived */ }
+
+        // Re-rank remaining pending missions: boost stale ones.
+        try {
+          const pendingMissions = await db.studyMission.findMany({
+            where: {
+              planId: mission.planId,
+              status: "PENDING",
+              id: { not: session.missionId },
+            },
+            select: { id: true, priority: true, createdAt: true },
+          });
+          for (const m of pendingMissions) {
+            const ageDays = (Date.now() - m.createdAt.getTime()) / (1000 * 60 * 60 * 24);
+            // Stale missions (>3 days old) get a priority bump.
+            if (ageDays > 3 && m.priority > 5) {
+              await db.studyMission.update({
+                where: { id: m.id },
+                data: { priority: Math.max(1, m.priority - Math.floor(ageDays / 3)) },
+              });
+            }
+          }
+        } catch { /* non-critical */ }
+      }
     } catch { /* mission may already be completed */ }
   }
 

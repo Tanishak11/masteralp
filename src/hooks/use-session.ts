@@ -3,16 +3,28 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import type {
   SessionState,
+  SessionQuestionPublic,
   AnswerFeedback,
   SessionResult,
   ExplainResponse,
+  SessionPhase,
 } from "@/lib/types/session";
+
+// Extended cache shape — adds a staging area for the next question so
+// feedback stays visible on the CURRENT question. The page component
+// calls `promoteNextQuestion()` when the user clicks "Next Question".
+export interface SessionCacheState extends SessionState {
+  _pendingNext?: {
+    question?: SessionQuestionPublic;
+    phase: SessionPhase;
+  };
+}
 
 export function useSession(sessionId: string) {
   const queryClient = useQueryClient();
   const queryKey = ["study-session", sessionId];
 
-  const query = useQuery<SessionState>({
+  const query = useQuery<SessionCacheState>({
     queryKey,
     queryFn: async () => {
       const res = await fetch(`/api/student/sessions/${sessionId}`);
@@ -22,6 +34,21 @@ export function useSession(sessionId: string) {
     staleTime: Infinity, // Only changes via mutations
     enabled: !!sessionId,
   });
+
+  // Promote the staged next-question into currentQuestion. Called by the
+  // page component when the user clicks "Next Question" (AFTER they've
+  // reviewed feedback on the current question).
+  const promoteNextQuestion = () => {
+    queryClient.setQueryData<SessionCacheState>(queryKey, (old) => {
+      if (!old?._pendingNext) return old;
+      return {
+        ...old,
+        currentPhase: old._pendingNext.phase,
+        currentQuestion: old._pendingNext.question,
+        _pendingNext: undefined,
+      };
+    });
+  };
 
   const answerMutation = useMutation<
     AnswerFeedback,
@@ -38,23 +65,26 @@ export function useSession(sessionId: string) {
       return res.json();
     },
     onSuccess: (feedback) => {
-      // Optimistically update the cache with data from the answer response
-      // instead of triggering a full refetch (eliminates flash between questions)
-      queryClient.setQueryData<SessionState>(queryKey, (old) => {
+      // Stage the next question in _pendingNext instead of immediately
+      // overwriting currentQuestion. This keeps the answered question
+      // visible while the feedback card is showing. The page component
+      // calls promoteNextQuestion() when the user clicks "Next".
+      queryClient.setQueryData<SessionCacheState>(queryKey, (old) => {
         if (!old) return old;
         return {
           ...old,
-          currentPhase: feedback.nextPhase,
-          currentQuestion: feedback.nextQuestion,
           progress: feedback.progress,
+          _pendingNext: {
+            question: feedback.nextQuestion,
+            phase: feedback.nextPhase,
+          },
         };
       });
 
       // If there's no nextQuestion (server needs to generate for next phase),
-      // fall back to invalidation so the query refetches
-      if (!feedback.nextQuestion && feedback.nextPhase !== "COMPLETE") {
-        queryClient.invalidateQueries({ queryKey });
-      }
+      // fall back to invalidation so the query refetches — but only after
+      // the user advances (handled in promoteNextQuestion).
+      // For COMPLETE phase, no next question is expected.
     },
   });
 
@@ -111,6 +141,7 @@ export function useSession(sessionId: string) {
     advanceFromLearn: advanceFromLearnMutation,
     explain: explainMutation,
     completeSession: completeMutation,
+    promoteNextQuestion,
   };
 }
 

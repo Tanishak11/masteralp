@@ -1331,12 +1331,18 @@ model StudyMission {
   status            MissionStatus @default(PENDING)
   assignedBy        String?
   completedAt       DateTime?
+  /** For spaced-repetition REVIEW missions: when the review is due.
+   *  Missions with scheduledAt > now() are hidden from the active queue. */
+  scheduledAt       DateTime?
+  /** Denormalized topic name for quick display + dedup checks. */
+  topicName         String?
   createdAt         DateTime      @default(now())
 
   plan  StudyPlan          @relation(fields: [planId], references: [id], onDelete: Cascade)
   items StudyMissionItem[]
 
   @@index([planId, targetDate])
+  @@index([planId, scheduledAt])
   @@index([planId, status])
   @@map("study_missions")
 }

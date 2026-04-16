@@ -373,6 +373,7 @@ export default function StudyPlanPage() {
           courseName={heroAction.courseName}
           urgency={heroAction.urgency}
           masteryScore={heroAction.masteryScore}
+          isStarting={startSession.isPending}
           onStart={() => {
             const topicName = heroAction.title.replace(/^(Fix|Learn|Practice|Retake Prep|Correct|Review|Master):\s*/i, "");
             startSessionForTopic(topicName, heroAction.courseId, heroAction.missionId ?? undefined);
