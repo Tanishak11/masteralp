@@ -312,3 +312,71 @@ export function setAIProvider(provider: AIProvider, config?: { provider: AIProvi
 export function getActiveConfig() {
   return activeConfig;
 }
+
+// ─── Task-specific provider helpers ─────────────────────────────────────────
+//
+// The default `getAIProvider()` is optimized for cost (gpt-4.1-mini). Two
+// specific call sites want different trade-offs and shouldn't be forced to
+// go through professor Settings for it:
+//
+//   - Question generation (one LLM call per slot) wants the best quality
+//     model we can afford — prompts are narrow and per-question so the
+//     cost-per-assessment is bounded. Uses gpt-4.1 / claude-sonnet-4 /
+//     gemini-2.5-pro by default. Override via AI_GENERATION_MODEL.
+//
+//   - The question critic runs N times per assessment (once per slot,
+//     sometimes twice with regen). It needs to be cheap, so it pins to
+//     the mini/haiku/flash variants. Override via AI_CHEAP_MODEL.
+//
+// Both helpers bypass the cached `activeProvider` so the default
+// `getAIProvider()` callers are not affected by these picks.
+
+function autoDetectGenerationModel(providerKey: AIProviderKey): string | undefined {
+  if (process.env.AI_GENERATION_MODEL) return process.env.AI_GENERATION_MODEL;
+  switch (providerKey) {
+    case "openai":
+      return "gpt-4.1";
+    case "anthropic":
+      return "claude-sonnet-4-20250514";
+    case "gemini":
+      return "gemini-2.5-pro";
+    default:
+      return undefined;
+  }
+}
+
+function autoDetectCheapModel(providerKey: AIProviderKey): string | undefined {
+  if (process.env.AI_CHEAP_MODEL) return process.env.AI_CHEAP_MODEL;
+  switch (providerKey) {
+    case "openai":
+      return "gpt-4.1-mini";
+    case "anthropic":
+      return "claude-3-5-haiku-20241022";
+    case "gemini":
+      return "gemini-2.0-flash";
+    default:
+      return undefined;
+  }
+}
+
+export function getGenerationAIProvider(): { provider: AIProvider; model: string; providerKey: AIProviderKey } {
+  const envProvider = process.env.AI_PROVIDER as AIProviderKey | undefined;
+  const providerKey: AIProviderKey = envProvider ?? autoDetectProviderKey();
+  const model = autoDetectGenerationModel(providerKey);
+  return {
+    provider: createProvider(providerKey, model),
+    model: model ?? "default",
+    providerKey,
+  };
+}
+
+export function getCheapAIProvider(): { provider: AIProvider; model: string; providerKey: AIProviderKey } {
+  const envProvider = process.env.AI_PROVIDER as AIProviderKey | undefined;
+  const providerKey: AIProviderKey = envProvider ?? autoDetectProviderKey();
+  const model = autoDetectCheapModel(providerKey);
+  return {
+    provider: createProvider(providerKey, model),
+    model: model ?? "default",
+    providerKey,
+  };
+}

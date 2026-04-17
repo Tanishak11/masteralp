@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import {
   Card,
@@ -112,6 +112,7 @@ const AI_STEPS = [
   "Materials",
   "Guidance",
   "Policy",
+  "Preview plan",
   "Review",
 ];
 
@@ -125,8 +126,13 @@ const MANUAL_STEPS = ["Mode", "Type", "Details", "Options", "Review"];
 type ServerStage =
   | { stage: "retrieval"; chunkCount: number }
   | { stage: "extraction"; unitCount: number }
-  | { stage: "generation:start"; numBatches: number; totalUnits: number }
+  // v1 batched pipeline (kept so older clients don't crash):
+  | { stage: "generation:start"; numBatches?: number; totalUnits?: number; totalSlots?: number }
   | { stage: "generation:batch-complete"; batchIndex: number; numBatches: number; durationMs: number }
+  // v2 plan → generate → critic pipeline:
+  | { stage: "planning"; slotCount: number; warnings: number }
+  | { stage: "generation:slot-complete"; order: number; total: number; durationMs: number; attempts: number; failed: boolean }
+  | { stage: "critique"; passed: number; revised: number; dropped: number }
   | { stage: "validation"; accepted: number; rejected: number }
   | { stage: "complete" };
 
@@ -142,11 +148,15 @@ interface GenerationProgress {
   fraction: number;
 }
 
-const STAGE_TEMPLATE: { key: ServerStage["stage"]; label: string }[] = [
+// v2 pipeline has more stages than v1; the wizard renders all of them and
+// marks irrelevant ones silently complete when the server doesn't emit them.
+const STAGE_TEMPLATE: { key: string; label: string }[] = [
   { key: "retrieval", label: "Reading materials" },
   { key: "extraction", label: "Identifying assessable concepts" },
-  { key: "generation:start", label: "Generating questions" },
-  { key: "validation", label: "Validating quality" },
+  { key: "planning", label: "Planning slots" },
+  { key: "generation:slot-complete", label: "Generating questions" },
+  { key: "critique", label: "Reviewing quality" },
+  { key: "validation", label: "Final validation" },
   { key: "complete", label: "Done" },
 ];
 
@@ -164,6 +174,9 @@ function applyStage(prev: GenerationProgress | null, ev: ServerStage): Generatio
   let detailUpdate: { idx: number; detail: string } | null = null;
   let doneUpdate: number | null = null;
 
+  // Stage indices for the v2 template:
+  //   0 retrieval · 1 extraction · 2 planning · 3 generation · 4 critique ·
+  //   5 validation · 6 complete
   switch (ev.stage) {
     case "retrieval":
       doneUpdate = 0;
@@ -173,35 +186,60 @@ function applyStage(prev: GenerationProgress | null, ev: ServerStage): Generatio
       doneUpdate = 1;
       detailUpdate = { idx: 1, detail: `${ev.unitCount} units extracted` };
       break;
-    case "generation:start":
+    case "planning":
+      doneUpdate = 2;
       detailUpdate = {
         idx: 2,
-        detail: `${ev.numBatches > 1 ? `${ev.numBatches} batches in parallel` : "single batch"}`,
+        detail: `${ev.slotCount} slots${ev.warnings > 0 ? ` · ${ev.warnings} warnings` : ""}`,
       };
       break;
+    case "generation:start": {
+      // v1 "numBatches" / v2 "totalSlots" — render whichever arrives.
+      const total = ev.totalSlots ?? ev.totalUnits ?? 0;
+      detailUpdate = {
+        idx: 3,
+        detail: total > 0 ? `0/${total} questions` : "starting…",
+      };
+      break;
+    }
     case "generation:batch-complete": {
-      // Mark stage 2 (generation) done only after the LAST batch resolves.
-      const idx = 2;
+      // v1 batched path: aggregate "n/N batches".
+      const idx = 3;
       const completed = (() => {
         const m = stages[idx].detail?.match(/(\d+)\/(\d+) batches/);
         return m ? parseInt(m[1], 10) + 1 : 1;
       })();
-      detailUpdate = {
-        idx,
-        detail: `${completed}/${ev.numBatches} batches`,
-      };
+      detailUpdate = { idx, detail: `${completed}/${ev.numBatches} batches` };
       if (completed >= ev.numBatches) doneUpdate = idx;
       break;
     }
-    case "validation":
-      doneUpdate = 3;
+    case "generation:slot-complete": {
+      // v2 per-slot: aggregate "n/N questions".
+      const idx = 3;
+      const completed = (() => {
+        const m = stages[idx].detail?.match(/(\d+)\/(\d+) questions/);
+        return m ? parseInt(m[1], 10) + 1 : 1;
+      })();
+      detailUpdate = { idx, detail: `${completed}/${ev.total} questions` };
+      if (completed >= ev.total) doneUpdate = idx;
+      break;
+    }
+    case "critique":
+      doneUpdate = 4;
       detailUpdate = {
-        idx: 3,
+        idx: 4,
+        detail: `${ev.passed} passed${ev.revised > 0 ? `, ${ev.revised} revised` : ""}${ev.dropped > 0 ? `, ${ev.dropped} dropped` : ""}`,
+      };
+      break;
+    case "validation":
+      doneUpdate = 5;
+      detailUpdate = {
+        idx: 5,
         detail: `${ev.accepted} accepted${ev.rejected > 0 ? `, ${ev.rejected} rejected` : ""}`,
       };
       break;
     case "complete":
-      doneUpdate = 4;
+      doneUpdate = 6;
       break;
   }
 
@@ -309,6 +347,106 @@ export function AssessmentWizard({
     difficultyDistribution: Record<string, number>;
   } | null>(null);
 
+  // Plan preview (v2 pipeline). Deterministic server-side — if the inputs
+  // don't change between preview and generate, the preview IS what the
+  // student will see (minus the question text itself).
+  type PlanPreviewSlot = {
+    slotId: string;
+    order: number;
+    type: string;
+    difficulty: "EASY" | "MEDIUM" | "HARD";
+    cognitiveLevel: string;
+    rigorBoost: number;
+    points: number;
+    requiredTopic?: string;
+    isImportantTopic: boolean;
+    emphasisArea?: string;
+    angle: string;
+    isReuse: boolean;
+    pinCorrectBool?: boolean;
+    unit: {
+      id: string;
+      type: string;
+      title: string;
+      topic?: string;
+      concept?: string;
+    };
+  };
+  type PlanPreviewResponse = {
+    slots: PlanPreviewSlot[];
+    distribution: {
+      byType: Record<string, number>;
+      byDifficulty: Record<"EASY" | "MEDIUM" | "HARD", number>;
+      byTopic: Record<string, number>;
+      bloomLadder: Record<string, number>;
+      requiredTopicCoverage: { topic: string; covered: boolean }[];
+      excludedTopicHits: string[];
+    };
+    warnings: string[];
+    unitShortfall: number;
+    unitsFound: number;
+    chunksFound: number;
+    materialTitles: string[];
+  };
+  const [planPreview, setPlanPreview] = useState<PlanPreviewResponse | null>(
+    null
+  );
+  const [planLoading, setPlanLoading] = useState(false);
+  const [planError, setPlanError] = useState<string | null>(null);
+  const [planExpanded, setPlanExpanded] = useState(false);
+
+  // Signature of inputs that affect the plan. When any of these change,
+  // a previously-fetched plan is stale and should be discarded.
+  const planInputKey = useMemo(
+    () =>
+      JSON.stringify({
+        type,
+        materialIds,
+        importantTopics,
+        rigorLevel,
+        emphasisAreas,
+        requiredTopics,
+        excludedTopics,
+        questionTypes,
+        difficultyDist,
+        commonMistakes,
+        questionCount,
+        additionalNotes,
+        assessmentStyle,
+        noTrickQuestions,
+        avoidUntaughtContent,
+        alignToSyllabus,
+        emphasizeApplication,
+        includeCumulativeReview,
+        gradingPhilosophy,
+        additionalRules,
+      }),
+    [
+      type,
+      materialIds,
+      importantTopics,
+      rigorLevel,
+      emphasisAreas,
+      requiredTopics,
+      excludedTopics,
+      questionTypes,
+      difficultyDist,
+      commonMistakes,
+      questionCount,
+      additionalNotes,
+      assessmentStyle,
+      noTrickQuestions,
+      avoidUntaughtContent,
+      alignToSyllabus,
+      emphasizeApplication,
+      includeCumulativeReview,
+      gradingPhilosophy,
+      additionalRules,
+    ]
+  );
+  const [planKeyAtFetch, setPlanKeyAtFetch] = useState<string | null>(null);
+  const planStale = planPreview !== null && planKeyAtFetch !== planInputKey;
+
   const steps = mode === "ai" ? AI_STEPS : MANUAL_STEPS;
 
   const canProceed = useCallback(() => {
@@ -317,13 +455,97 @@ export function AssessmentWizard({
       if (step === 1) return type !== "";
       if (step === 2) return materialIds.length > 0;
       if (step === 3) return questionTypes.length > 0 && parseInt(questionCount) > 0;
+      if (step === 4) return true; // Policy
+      if (step === 5)
+        return planPreview !== null && !planLoading && !planStale && !planError;
       return true;
     } else {
       if (step === 1) return type !== "";
       if (step === 2) return title.trim().length > 0;
       return true;
     }
-  }, [step, mode, type, materialIds, questionTypes, questionCount, title]);
+  }, [step, mode, type, materialIds, questionTypes, questionCount, title, planPreview, planLoading, planStale, planError]);
+
+  // ── Plan preview fetch ──
+  //
+  // Runs when the user lands on step 5 (Preview plan) OR when they edit any
+  // upstream field while on step 5 (discarding the stale plan). Uses the
+  // /plan-preview endpoint which runs the deterministic front-half of the
+  // v2 pipeline (retrieval + unit extraction + planner) and returns the
+  // exact slot plan that /generate will later produce.
+  const onPreviewStep = mode === "ai" && step === 5;
+  useEffect(() => {
+    if (!onPreviewStep) return;
+    if (planLoading) return;
+    if (planPreview && !planStale) return;
+
+    let cancelled = false;
+    setPlanLoading(true);
+    setPlanError(null);
+    setPlanKeyAtFetch(planInputKey);
+
+    fetch(`/api/courses/${courseId}/assessments/plan-preview`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        type,
+        materialIds,
+        guidance: {
+          importantTopics,
+          rigorLevel,
+          emphasisAreas,
+          requiredTopics,
+          excludedTopics,
+          questionTypes,
+          difficultyDistribution: difficultyDist,
+          commonMistakes,
+          questionCount: parseInt(questionCount) || 15,
+          additionalNotes,
+        },
+        policyRules: {
+          assessmentStyle,
+          noTrickQuestions,
+          avoidUntaughtContent,
+          alignToSyllabus,
+          emphasizeApplication,
+          includeCumulativeReview,
+          difficultyConstraints: "",
+          questionTypeConstraints: "",
+          gradingPhilosophy,
+          additionalRules,
+        },
+      }),
+    })
+      .then(async (res) => {
+        if (cancelled) return;
+        if (!res.ok) {
+          let msg = "Failed to build plan preview";
+          try {
+            const j = await res.json();
+            msg = j.error || msg;
+          } catch {}
+          throw new Error(msg);
+        }
+        const data = (await res.json()) as PlanPreviewResponse;
+        if (cancelled) return;
+        setPlanPreview(data);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setPlanError(err instanceof Error ? err.message : "Plan preview failed");
+        setPlanPreview(null);
+      })
+      .finally(() => {
+        if (!cancelled) setPlanLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+    // planInputKey captures all the generate-affecting fields; the other
+    // deps are static refs we use inside the fetch body.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onPreviewStep, planInputKey]);
 
   function toggleArrayItem(arr: string[], item: string, setter: (v: string[]) => void) {
     setter(arr.includes(item) ? arr.filter((i) => i !== item) : [...arr, item]);
@@ -967,8 +1189,269 @@ export function AssessmentWizard({
         </Card>
       )}
 
-      {/* Step 5 (AI): Review */}
+      {/* Step 5 (AI): Preview plan */}
       {mode === "ai" && step === 5 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <BarChart3 className="h-5 w-5" />
+              Preview the question plan
+            </CardTitle>
+            <CardDescription>
+              Atlas plans exactly which questions it will generate before
+              spending tokens. The plan below is deterministic — it IS what
+              you&apos;ll get.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {planLoading && (
+              <div className="flex items-center gap-2 py-6">
+                <Loader2 className="h-4 w-4 animate-spin text-violet-500" />
+                <p className="text-sm text-muted-foreground">
+                  Reading materials & planning slots…
+                </p>
+              </div>
+            )}
+            {planError && !planLoading && (
+              <div className="flex items-start gap-2 text-destructive">
+                <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+                <div className="space-y-2">
+                  <p className="text-sm font-medium">Plan preview failed</p>
+                  <p className="text-xs">{planError}</p>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => {
+                      setPlanPreview(null);
+                      setPlanKeyAtFetch(null);
+                      setPlanError(null);
+                    }}
+                  >
+                    Retry
+                  </Button>
+                </div>
+              </div>
+            )}
+            {!planLoading && !planError && planPreview && (
+              <>
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge variant="secondary" className="text-xs">
+                    {planPreview.slots.length} slots
+                  </Badge>
+                  {Object.entries(planPreview.distribution.byType)
+                    .filter(([, v]) => v > 0)
+                    .map(([k, v]) => (
+                      <Badge key={k} variant="outline" className="text-xs">
+                        {v}{" "}
+                        {QUESTION_TYPES.find((q) => q.value === k)?.label ?? k}
+                      </Badge>
+                    ))}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-muted-foreground">
+                    Difficulty:
+                  </span>
+                  {(["EASY", "MEDIUM", "HARD"] as const).map((d) => (
+                    <Badge
+                      key={d}
+                      variant="outline"
+                      className={cn(
+                        "text-xs",
+                        d === "EASY" && "border-emerald-500/40",
+                        d === "MEDIUM" && "border-amber-500/40",
+                        d === "HARD" && "border-rose-500/40"
+                      )}
+                    >
+                      {planPreview.distribution.byDifficulty[d] ?? 0}{" "}
+                      {d.toLowerCase()}
+                    </Badge>
+                  ))}
+                </div>
+
+                {/* Bloom ladder */}
+                <div className="space-y-1">
+                  <p className="text-xs text-muted-foreground">
+                    Cognitive levels
+                  </p>
+                  <div className="flex flex-wrap gap-1">
+                    {Object.entries(planPreview.distribution.bloomLadder)
+                      .filter(([, v]) => v > 0)
+                      .map(([k, v]) => (
+                        <Badge key={k} variant="secondary" className="text-xs">
+                          {v} · {k.toLowerCase()}
+                        </Badge>
+                      ))}
+                  </div>
+                </div>
+
+                {/* Required-topic coverage */}
+                {planPreview.distribution.requiredTopicCoverage.length > 0 && (
+                  <div className="space-y-1">
+                    <p className="text-xs text-muted-foreground">
+                      Required topic coverage
+                    </p>
+                    <ul className="space-y-0.5 text-sm">
+                      {planPreview.distribution.requiredTopicCoverage.map(
+                        (r) => (
+                          <li
+                            key={r.topic}
+                            className={cn(
+                              "flex items-center gap-2",
+                              r.covered
+                                ? "text-foreground"
+                                : "text-muted-foreground"
+                            )}
+                          >
+                            {r.covered ? (
+                              <Check className="h-3.5 w-3.5 text-emerald-500" />
+                            ) : (
+                              <AlertTriangle className="h-3.5 w-3.5 text-amber-500" />
+                            )}
+                            <span>{r.topic}</span>
+                            {!r.covered && (
+                              <span className="text-xs">
+                                · no matching unit
+                              </span>
+                            )}
+                          </li>
+                        )
+                      )}
+                    </ul>
+                  </div>
+                )}
+
+                {/* Warnings */}
+                {planPreview.warnings.length > 0 && (
+                  <div className="space-y-1">
+                    {planPreview.warnings.map((w, i) => (
+                      <div
+                        key={i}
+                        className="flex items-start gap-2 text-warning dark:text-amber-400"
+                      >
+                        <AlertTriangle className="h-4 w-4 mt-0.5 shrink-0" />
+                        <p className="text-xs">{w}</p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Slot list */}
+                <div className="space-y-1">
+                  <button
+                    type="button"
+                    onClick={() => setPlanExpanded((v) => !v)}
+                    className="text-xs text-muted-foreground hover:text-foreground"
+                  >
+                    {planExpanded ? "Hide" : "Show"} slot list (
+                    {planPreview.slots.length})
+                  </button>
+                  {planExpanded && (
+                    <ul className="rounded-md border divide-y text-sm max-h-96 overflow-y-auto">
+                      {planPreview.slots.map((s) => (
+                        <li
+                          key={s.slotId}
+                          className="px-3 py-2 flex items-start gap-2"
+                        >
+                          <span className="text-xs text-muted-foreground w-6 shrink-0">
+                            {s.order + 1}.
+                          </span>
+                          <div className="flex-1 min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Badge
+                                variant="outline"
+                                className="text-[10px] uppercase"
+                              >
+                                {s.type.replace("_", " ")}
+                              </Badge>
+                              <Badge
+                                variant="outline"
+                                className={cn(
+                                  "text-[10px]",
+                                  s.difficulty === "EASY" &&
+                                    "border-emerald-500/40",
+                                  s.difficulty === "MEDIUM" &&
+                                    "border-amber-500/40",
+                                  s.difficulty === "HARD" &&
+                                    "border-rose-500/40"
+                                )}
+                              >
+                                {s.difficulty.toLowerCase()}
+                              </Badge>
+                              {s.rigorBoost >= 2 && (
+                                <Badge
+                                  variant="secondary"
+                                  className="text-[10px]"
+                                >
+                                  rigor+{s.rigorBoost}
+                                </Badge>
+                              )}
+                              {s.emphasisArea && (
+                                <Badge
+                                  variant="secondary"
+                                  className="text-[10px]"
+                                >
+                                  {s.emphasisArea.toLowerCase()}
+                                </Badge>
+                              )}
+                              {s.isReuse && (
+                                <Badge
+                                  variant="secondary"
+                                  className="text-[10px]"
+                                >
+                                  reused · {s.angle}
+                                </Badge>
+                              )}
+                              {s.requiredTopic && (
+                                <Badge
+                                  variant="secondary"
+                                  className="text-[10px] bg-violet-50 text-violet-700 dark:bg-violet-950/30 dark:text-violet-400"
+                                >
+                                  required · {s.requiredTopic}
+                                </Badge>
+                              )}
+                            </div>
+                            <p className="text-xs mt-0.5">
+                              {s.unit.title}
+                              {s.unit.topic && (
+                                <span className="text-muted-foreground">
+                                  {" "}
+                                  · {s.unit.topic}
+                                </span>
+                              )}
+                            </p>
+                          </div>
+                          <span className="text-xs text-muted-foreground shrink-0">
+                            {s.points} pt
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-2 pt-1">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setPlanPreview(null);
+                      setPlanKeyAtFetch(null);
+                    }}
+                  >
+                    Rebuild plan
+                  </Button>
+                  <p className="text-xs text-muted-foreground">
+                    Change any earlier field to invalidate this plan.
+                  </p>
+                </div>
+              </>
+            )}
+          </CardContent>
+        </Card>
+      )}
+
+      {/* Step 6 (AI): Review */}
+      {mode === "ai" && step === 6 && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">

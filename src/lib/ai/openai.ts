@@ -112,18 +112,63 @@ export class OpenAIProvider implements AIProvider {
   }
 
   async generateText(options: GenerateTextOptions): Promise<string | null> {
-    try {
-      const response = await this.client.chat.completions.create({
-        model: this.model,
-        messages: options.messages,
-        max_tokens: options.maxTokens ?? 4000,
-        temperature: options.temperature ?? 0.5,
-        ...(options.json ? { response_format: { type: "json_object" as const } } : {}),
-      });
-      return response.choices[0]?.message?.content ?? null;
-    } catch (err) {
-      logger.error("OpenAI generateText failed", { error: err instanceof Error ? err.message : String(err) });
-      return null;
+    // 429 TPM rate limits are common when generating N questions in
+    // parallel against gpt-4.1 (30k TPM cap on lower tiers). OpenAI's
+    // error message includes the retry-after window ("try again in Xs")
+    // — parse it and wait, up to 3 attempts. Retries also help with
+    // transient 5xx and network hiccups.
+    const MAX_ATTEMPTS = 3;
+    let lastErr: unknown = null;
+    for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
+      try {
+        const response = await this.client.chat.completions.create({
+          model: this.model,
+          messages: options.messages,
+          max_tokens: options.maxTokens ?? 4000,
+          temperature: options.temperature ?? 0.5,
+          ...(options.json ? { response_format: { type: "json_object" as const } } : {}),
+        });
+        return response.choices[0]?.message?.content ?? null;
+      } catch (err) {
+        lastErr = err;
+        const msg = err instanceof Error ? err.message : String(err);
+        const status = (err as { status?: number })?.status;
+        const is429 = status === 429 || /\b429\b/.test(msg);
+        const is5xx = typeof status === "number" && status >= 500 && status < 600;
+        if (!is429 && !is5xx) {
+          logger.error("OpenAI generateText failed (non-retryable)", { error: msg });
+          return null;
+        }
+        if (attempt === MAX_ATTEMPTS - 1) break;
+        // Prefer OpenAI's suggested wait ("try again in 14.55s" or "in 420ms").
+        const suggested = parseRetryAfterMs(msg);
+        const backoff = suggested ?? Math.min(15_000, 1000 * Math.pow(2, attempt));
+        logger.warn("OpenAI generateText retrying", {
+          attempt: attempt + 1,
+          backoffMs: backoff,
+          reason: is429 ? "rate_limit" : "server_error",
+        });
+        await sleep(backoff + 250); // small jitter over the exact retry-after
+      }
     }
+    logger.error("OpenAI generateText failed after retries", {
+      error: lastErr instanceof Error ? lastErr.message : String(lastErr),
+    });
+    return null;
   }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+/** Parse OpenAI's "Please try again in Xs." / "in Xms." / "in Xm Ys." */
+function parseRetryAfterMs(message: string): number | null {
+  const msMatch = message.match(/in\s+([\d.]+)\s*ms/i);
+  if (msMatch) return Math.round(parseFloat(msMatch[1]));
+  const sMatch = message.match(/in\s+([\d.]+)\s*s\b/i);
+  if (sMatch) return Math.round(parseFloat(sMatch[1]) * 1000);
+  const mMatch = message.match(/in\s+(\d+)m\s*(\d+)s/i);
+  if (mMatch) return (parseInt(mMatch[1], 10) * 60 + parseInt(mMatch[2], 10)) * 1000;
+  return null;
 }

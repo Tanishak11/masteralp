@@ -240,7 +240,9 @@ export interface QuestionValidationIssue {
     | "prompt_too_short"
     | "unanswerable_mc"
     | "duplicate"
-    | "schema_violation";
+    | "schema_violation"
+    | "type_mismatch"
+    | "difficulty_mismatch";
   message: string;
 }
 
@@ -286,6 +288,15 @@ export interface ValidatableQuestion {
   answerKey?: unknown;
   concept?: string;
   topic?: string;
+  difficulty?: string;
+}
+
+/** Optional plan-conformance checks used by the question-critic's programmatic
+ *  layer. When supplied, `validateQuestion` also fails on type/difficulty
+ *  mismatches against the assigned QuestionPlan slot. */
+export interface PlanExpectations {
+  expectedType?: string;
+  expectedDifficulty?: string;
 }
 
 // ── Per-type schema enforcement ────────────────────────────────────────────
@@ -368,7 +379,7 @@ function enforceQuestionSchema(q: ValidatableQuestion): QuestionValidationIssue[
 
 export function validateQuestion(
   q: ValidatableQuestion,
-  options?: { seenPrompts?: Set<string> }
+  options?: { seenPrompts?: Set<string>; plan?: PlanExpectations }
 ): ValidationResult {
   const issues: QuestionValidationIssue[] = [];
 
@@ -377,6 +388,25 @@ export function validateQuestion(
   //    boolean answer, MC with wrong option count, SA without expected
   //    answer, etc. This is the "you can't be dumber than this" floor.
   issues.push(...enforceQuestionSchema(q));
+
+  // 0.5) Plan conformance — only when the caller (critic) passes a slot ----
+  //    The default caller (post-generation validator) doesn't pass this,
+  //    so the existing behaviour is preserved for v1 pipeline assessments.
+  if (options?.plan) {
+    const { expectedType, expectedDifficulty } = options.plan;
+    if (expectedType && q.type !== expectedType) {
+      issues.push({
+        code: "type_mismatch",
+        message: `expected type ${expectedType} but got ${q.type}`,
+      });
+    }
+    if (expectedDifficulty && q.difficulty && q.difficulty !== expectedDifficulty) {
+      issues.push({
+        code: "difficulty_mismatch",
+        message: `expected difficulty ${expectedDifficulty} but got ${q.difficulty}`,
+      });
+    }
+  }
 
   const prompt = (q.prompt ?? "").trim();
   const promptLen = prompt.length;

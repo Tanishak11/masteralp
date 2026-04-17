@@ -66,6 +66,9 @@ export interface GeneratedAssessmentQuestion {
   rationale: string;
   questionCategory: "FOUNDATIONAL" | "APPLICATION" | "DIAGNOSTIC" | "ANALYTICAL";
   isHighPriority: boolean;
+  /** Set by the v2 per-slot generator so the critic can correlate output
+   *  back to the QuestionPlan slot. Unused by v1 pipeline. */
+  planSlotId?: string;
 }
 
 export interface GeneratedAssessmentResult {
@@ -84,7 +87,7 @@ export interface GeneratedAssessmentResult {
 
 // ── Intelligence Builder ──
 
-function buildIntelligenceContext(intel?: MaterialIntelligence): string {
+export function buildIntelligenceContext(intel?: MaterialIntelligence): string {
   if (!intel || intel.insights.length === 0) return "";
 
   const parts: string[] = ["\n--- AI-EXTRACTED MATERIAL INTELLIGENCE ---\n"];
@@ -510,16 +513,64 @@ function mergeBatchResults(
 export type GenerationProgressEvent =
   | { stage: "retrieval"; chunkCount: number }
   | { stage: "extraction"; unitCount: number }
-  | { stage: "generation:start"; numBatches: number; totalUnits: number }
+  // v1 batched generation stages (kept for compatibility):
+  | { stage: "generation:start"; numBatches?: number; totalUnits?: number; totalSlots?: number }
   | { stage: "generation:batch-complete"; batchIndex: number; numBatches: number; durationMs: number }
+  // v2 per-slot pipeline stages:
+  | { stage: "planning"; slotCount: number; warnings: number }
+  | { stage: "generation:slot-complete"; order: number; total: number; durationMs: number; attempts: number; failed: boolean }
+  | { stage: "critique"; passed: number; revised: number; dropped: number }
   | { stage: "validation"; accepted: number; rejected: number }
   | { stage: "complete" };
 
 export type ProgressCallback = (event: GenerationProgressEvent) => void;
 
 // ── Main Generation Function ──
+//
+// Dispatches to the v2 per-slot pipeline by default. Set
+// ASSESSMENT_PIPELINE=v1 to fall back to the legacy batched path for one
+// release cycle as a rollback lever. v1 will be deleted once v2 is
+// confirmed healthy in production.
 
 export async function generateAssessment(
+  assessmentId: string,
+  courseId: string,
+  assessmentType: string,
+  materialIds: string[],
+  guidance: ProfessorGuidance,
+  policy: PolicyRules,
+  userId: string,
+  onProgress?: ProgressCallback
+): Promise<GeneratedAssessmentResult> {
+  const pipeline = (process.env.ASSESSMENT_PIPELINE ?? "v2").toLowerCase();
+  if (pipeline === "v1") {
+    return generateAssessmentV1(
+      assessmentId,
+      courseId,
+      assessmentType,
+      materialIds,
+      guidance,
+      policy,
+      userId,
+      onProgress
+    );
+  }
+  const { generateAssessmentV2 } = await import(
+    "@/lib/services/assessment-generation-v2"
+  );
+  return generateAssessmentV2({
+    assessmentId,
+    courseId,
+    assessmentType,
+    materialIds,
+    guidance,
+    policy,
+    userId,
+    onProgress,
+  });
+}
+
+async function generateAssessmentV1(
   assessmentId: string,
   courseId: string,
   assessmentType: string,
@@ -1180,7 +1231,7 @@ export async function persistGeneratedQuestions(
 
 // ── Helper: dedupe preserving order ──
 
-function dedupe<T>(values: T[]): T[] {
+export function dedupe<T>(values: T[]): T[] {
   const seen = new Set<T>();
   const out: T[] = [];
   for (const v of values) {
@@ -1206,7 +1257,7 @@ function dedupe<T>(values: T[]): T[] {
 // caller surface a real error to the professor instead of presenting junk
 // as a finished assessment.
 
-function buildStrictUnitFallback(
+export function buildStrictUnitFallback(
   assessmentType: string,
   guidance: ProfessorGuidance,
   units: AssessableUnit[],
