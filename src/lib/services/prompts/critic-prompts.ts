@@ -80,6 +80,51 @@ export interface CriticUserPromptInput {
   unit: AssessableUnit;
 }
 
+/** System prompt for the BATCHED critic call. Same rubric as the per-slot
+ *  prompt above — only the output shape changes (judgments array keyed by
+ *  slotId instead of a single object). */
+export function buildBatchCriticSystemPrompt(): string {
+  return (
+    buildCriticSystemPrompt() +
+    `
+
+BATCH MODE
+You will receive MULTIPLE question/slot/unit triples in one request. Judge each INDEPENDENTLY using the rubric above. Return a JSON object with a "judgments" array, one entry per slotId, in the order the items appear.
+
+{
+  "judgments": [
+    {
+      "slotId": "<from the ITEM slotId field>",
+      "verdict": "pass" | "revise" | "reject",
+      "dimensions": { ...same 6 fields as single-question mode },
+      "revisionNotes": "<string; empty if verdict is pass>",
+      "findings": [ { "code": "<kebab-case>", "severity": "warn"|"fail", "message": "<short>" } ]
+    },
+    ...
+  ]
+}`
+  );
+}
+
+export interface BatchCriticItem {
+  question: CriticUserPromptInput["question"];
+  slot: CriticUserPromptInput["slot"];
+  unit: CriticUserPromptInput["unit"];
+}
+
+/** User prompt for batched critic — concatenates per-item blocks with
+ *  clear separators so the model can pair judgment → slotId. */
+export function buildBatchCriticUserPrompt(items: BatchCriticItem[]): string {
+  if (items.length === 0) return "No items to judge.";
+  const blocks = items.map((it, i) => {
+    const header = `=== ITEM ${i + 1} / ${items.length} (slotId=${it.slot.slotId}) ===`;
+    return `${header}\n${buildCriticUserPrompt(it)}`;
+  });
+  return `Judge each of the following ${items.length} question(s) independently. Return ONE JSON object with a "judgments" array in the same order — one entry per slotId.\n\n${blocks.join(
+    "\n\n"
+  )}`;
+}
+
 export function buildCriticUserPrompt(input: CriticUserPromptInput): string {
   const { question, slot, unit } = input;
 

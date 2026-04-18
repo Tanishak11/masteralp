@@ -127,8 +127,40 @@ describe("buildQuestionUserPrompt", () => {
     });
     expect(p).toContain("UNIT FOR THIS SLOT");
     expect(p).toContain(UNIT.title);
-    expect(p).toContain("CITATION RULES");
+    expect(p).toContain("CITATION");
     expect(p).toContain("Chapter 3");
+  });
+
+  it("excludes intelligenceContext and coverageBrief to save tokens", () => {
+    // Token-reduction: v2 planner already picks the unit, so these are
+    // redundant at per-slot granularity. Assert they're NOT leaking back in.
+    const p = buildQuestionUserPrompt({
+      slot: slot(),
+      unit: UNIT,
+      guidance: GUIDANCE,
+      policy: POLICY,
+      intelligenceContext:
+        "--- AI-EXTRACTED MATERIAL INTELLIGENCE --- SUMMARY: foo bar baz",
+      coverageBrief: "--- GROUNDING BRIEF (topic → best chunks) --- - foo",
+      materialTitles: ["x"],
+    });
+    expect(p).not.toContain("MATERIAL INTELLIGENCE");
+    expect(p).not.toContain("GROUNDING BRIEF");
+  });
+
+  it("slims guidance block: drops rigorLevel/difficultyDistribution/emphasisAreas duplicated in slot spec", () => {
+    const p = buildQuestionUserPrompt({
+      slot: slot(),
+      unit: UNIT,
+      guidance: GUIDANCE,
+      policy: POLICY,
+      intelligenceContext: "",
+      coverageBrief: "",
+      materialTitles: [],
+    });
+    expect(p).not.toMatch(/Rigor level:/);
+    expect(p).not.toMatch(/Difficulty distribution \(assessment-wide\):/);
+    expect(p).not.toMatch(/Emphasis areas:/);
   });
 
   it("appends REVISION NOTES when regenerating", () => {
@@ -168,6 +200,29 @@ describe("clause helpers", () => {
     const s = emphasisClause("DIAGNOSTIC", "MEDIUM");
     expect(s).toContain("commonMisconception");
     expect(s.toLowerCase()).toContain("correct the unit");
+  });
+});
+
+// ── Prompt-cache-friendly structure ──
+
+describe("buildQuestionSystemPrompt — cache-friendly layout", () => {
+  it("puts invariant rules before slot-specific spec", () => {
+    const p = buildQuestionSystemPrompt(slot());
+    const coreIdx = p.indexOf("CORE RULES");
+    const slotIdx = p.indexOf("SLOT SPECIFICATION");
+    expect(coreIdx).toBeGreaterThanOrEqual(0);
+    expect(slotIdx).toBeGreaterThan(coreIdx);
+  });
+
+  it("MC and SA of different slots share the same invariant prefix", () => {
+    const a = buildQuestionSystemPrompt(slot({ slotId: "slot-a", order: 0 }));
+    const b = buildQuestionSystemPrompt(slot({ slotId: "slot-b", order: 1 }));
+    // Find the shared prefix up to the first slot-specific token (the
+    // slotId). Everything before "SLOT SPECIFICATION" must be identical.
+    const prefixA = a.slice(0, a.indexOf("SLOT SPECIFICATION"));
+    const prefixB = b.slice(0, b.indexOf("SLOT SPECIFICATION"));
+    expect(prefixA).toBe(prefixB);
+    expect(prefixA.length).toBeGreaterThan(1500); // char-level — >~350 tokens
   });
 });
 

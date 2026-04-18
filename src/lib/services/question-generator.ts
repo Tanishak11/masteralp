@@ -71,7 +71,25 @@ interface GenerateSlotOptions {
 const DEFAULT_MAX_TYPE_RETRIES = 1;
 const TYPE_RETRY_TEMPERATURE = 0.25;
 const PRIMARY_TEMPERATURE = 0.35;
-const MAX_TOKENS = 1200;
+
+/**
+ * Per-type output budgets. Previously a blanket 1200 for every call, which
+ * over-reserved TPM on MC/TF/SA (real outputs are 150–400 tokens) and
+ * forced us down to concurrency=2 on the 30k gpt-4.1 TPM cap. Each budget
+ * includes a ~100-token safety margin over the realistic output ceiling;
+ * validator catches truncation if a call does go over.
+ */
+const MAX_TOKENS_BY_TYPE: Record<string, number> = {
+  MULTIPLE_CHOICE: 650,
+  MULTIPLE_SELECT: 800,
+  TRUE_FALSE: 350,
+  SHORT_ANSWER: 550,
+  LONG_ANSWER: 1100,
+};
+
+function maxTokensForType(type: string): number {
+  return MAX_TOKENS_BY_TYPE[type] ?? 800;
+}
 
 export async function generateQuestionForSlot(
   slot: QuestionPlan,
@@ -122,7 +140,7 @@ export async function generateQuestionForSlot(
     try {
       raw = await provider.generateText({
         messages,
-        maxTokens: MAX_TOKENS,
+        maxTokens: maxTokensForType(slot.type),
         temperature: isRetry ? TYPE_RETRY_TEMPERATURE : PRIMARY_TEMPERATURE,
         json: true,
       });

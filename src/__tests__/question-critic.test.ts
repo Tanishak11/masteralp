@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { criticProgrammatic, similarity } from "@/lib/services/question-critic";
+import {
+  criticProgrammatic,
+  criticBatchLLM,
+  similarity,
+} from "@/lib/services/question-critic";
+import type { AIProvider, GenerateTextOptions } from "@/lib/ai/provider";
 import type { AssessableUnit } from "@/lib/services/assessable-units";
 import type { QuestionPlan } from "@/lib/services/assessment-planner";
 import type { GeneratedAssessmentQuestion } from "@/lib/services/assessment-generation";
@@ -172,6 +177,113 @@ describe("criticProgrammatic — fails on rule violations", () => {
     };
     const j = criticProgrammatic(q, slot, makeUnit());
     expect(j.findings.some((f) => f.code === "tf_pin_violation")).toBe(true);
+  });
+});
+
+// ── Batched LLM critic ──
+
+function stubProvider(responseJSON: string | null): AIProvider {
+  return {
+    generateText: async (_opts: GenerateTextOptions) => responseJSON,
+    generateExplanation: async () => "",
+    generatePracticeQuestions: async () => [],
+    generateTeacherSummary: async () => "",
+  };
+}
+
+describe("criticBatchLLM", () => {
+  it("maps each slotId to its verdict", async () => {
+    const q1 = { ...makeGoodMCQuestion(), planSlotId: "slot-a" };
+    const q2 = { ...makeGoodMCQuestion(), planSlotId: "slot-b" };
+    const items = [
+      { question: q1, slot: makeSlot({ slotId: "slot-a" }), unit: makeUnit() },
+      { question: q2, slot: makeSlot({ slotId: "slot-b" }), unit: makeUnit() },
+    ];
+    const provider = stubProvider(
+      JSON.stringify({
+        judgments: [
+          {
+            slotId: "slot-a",
+            verdict: "pass",
+            dimensions: {
+              relevance: 0.9, clarity: 0.9, distractor_quality: 0.9,
+              difficulty_alignment: 0.9, answer_correctness: 0.9, concept_specificity: 0.9,
+            },
+            revisionNotes: "",
+            findings: [],
+          },
+          {
+            slotId: "slot-b",
+            verdict: "revise",
+            dimensions: {
+              relevance: 0.9, clarity: 0.9, distractor_quality: 0.4,
+              difficulty_alignment: 0.9, answer_correctness: 0.9, concept_specificity: 0.9,
+            },
+            revisionNotes: "Distractors are too similar.",
+            findings: [{ code: "weak-distractors", severity: "warn", message: "fix" }],
+          },
+        ],
+      })
+    );
+    const map = await criticBatchLLM(items, { provider });
+    expect(map.size).toBe(2);
+    expect(map.get("slot-a")?.verdict).toBe("pass");
+    expect(map.get("slot-b")?.verdict).toBe("revise");
+    expect(map.get("slot-b")?.revisionNotes).toContain("Distractors");
+  });
+
+  it("returns pass-through judgments when LLM response is unparseable", async () => {
+    const items = [
+      {
+        question: makeGoodMCQuestion(),
+        slot: makeSlot({ slotId: "slot-a" }),
+        unit: makeUnit(),
+      },
+    ];
+    const provider = stubProvider("{not valid json");
+    const map = await criticBatchLLM(items, { provider });
+    expect(map.size).toBe(1);
+    const j = map.get("slot-a");
+    expect(j?.verdict).toBe("pass");
+    expect(
+      j?.findings.some((f) => f.code === "critic_batch_parse_failed")
+    ).toBe(true);
+  });
+
+  it("fills missing judgments with pass-through by slotId", async () => {
+    const items = [
+      { question: makeGoodMCQuestion(), slot: makeSlot({ slotId: "slot-a" }), unit: makeUnit() },
+      { question: makeGoodMCQuestion(), slot: makeSlot({ slotId: "slot-b" }), unit: makeUnit() },
+    ];
+    // LLM only returned one judgment of the two.
+    const provider = stubProvider(
+      JSON.stringify({
+        judgments: [
+          {
+            slotId: "slot-a",
+            verdict: "pass",
+            dimensions: {
+              relevance: 1, clarity: 1, distractor_quality: 1,
+              difficulty_alignment: 1, answer_correctness: 1, concept_specificity: 1,
+            },
+            revisionNotes: "",
+            findings: [],
+          },
+        ],
+      })
+    );
+    const map = await criticBatchLLM(items, { provider });
+    expect(map.get("slot-a")?.verdict).toBe("pass");
+    expect(map.get("slot-b")?.verdict).toBe("pass"); // pass-through
+    expect(
+      map.get("slot-b")?.findings.some((f) => f.code === "critic_batch_missing_judgment")
+    ).toBe(true);
+  });
+
+  it("returns empty map for empty items array", async () => {
+    const provider = stubProvider("{}");
+    const map = await criticBatchLLM([], { provider });
+    expect(map.size).toBe(0);
   });
 });
 

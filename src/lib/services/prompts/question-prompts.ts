@@ -38,53 +38,77 @@ export interface PromptBuildInput {
 // ── System prompt ──────────────────────────────────────────────────────────
 
 export function buildQuestionSystemPrompt(slot: QuestionPlan): string {
-  const shared = sharedHeader(slot);
-  switch (slot.type) {
-    case "MULTIPLE_CHOICE":
-      return shared + multipleChoiceBlock(slot) + sharedFooter(slot);
-    case "MULTIPLE_SELECT":
-      return shared + multipleSelectBlock(slot) + sharedFooter(slot);
-    case "TRUE_FALSE":
-      return shared + trueFalseBlock(slot) + sharedFooter(slot);
-    case "SHORT_ANSWER":
-      return shared + shortAnswerBlock(slot) + sharedFooter(slot);
-    case "LONG_ANSWER":
-      return shared + longAnswerBlock(slot) + sharedFooter(slot);
-  }
+  // Structure: invariant prefix first (intro + core rules + type block +
+  // output schema) → slot-specific suffix last (spec fields + bloom/rigor/
+  // emphasis clauses + TF pin). OpenAI prompt caching engages on prefixes
+  // ≥ ~1024 identical tokens, so all calls for the same type share the
+  // cache and pay 50% on the cached prefix. Functionally identical to the
+  // previous interleaved layout.
+  return (
+    invariantPrefix(slot.type) +
+    "\n\n" +
+    slotSpecificSuffix(slot)
+  );
 }
 
-function sharedHeader(slot: QuestionPlan): string {
-  return `You are Atlas, an expert instructional designer. You are writing ONE assessment question — exactly one — against a single assessable unit and a pinned slot specification.
+/** Invariant across every call of the same question type. Safe to cache. */
+function invariantPrefix(type: QuestionPlan["type"]): string {
+  const head = `You are Atlas, an expert instructional designer. You are writing ONE assessment question — exactly one — against a single assessable unit and a pinned slot specification.
 
-SLOT SPECIFICATION (every field is a HARD constraint):
-- type: ${slot.type}
-- difficulty: ${slot.difficulty}
-- cognitiveLevel: ${slot.cognitiveLevel}
-- rigorBoost: ${slot.rigorBoost}${slot.rigorBoost >= 2 ? " (requires ≥2 inferential steps)" : ""}${slot.rigorBoost >= 3 ? " + transfer to scenario beyond the unit text" : ""}
-- emphasisArea: ${slot.emphasisArea ?? "NONE"}
-- points: ${slot.points}
-- slotId: ${slot.slotId}
-${slot.angle !== "primary" ? `- angle: ${slot.angle} (this unit has been used before — approach it from this angle)\n` : ""}
-RULES:
+CORE RULES (apply to every question, every type):
 1. If you CANNOT honor every field of the slot spec from the unit provided, return ONLY this JSON: { "error": "<short reason>" }. Do NOT invent a question that ignores the spec.
 2. The prompt MUST name the specific concept, procedure, term, or entity being tested — typically unit.title.
 3. NEVER write prompts like "Explain the key concepts covered in this section", "Based on 'X': describe …", "In your own words, summarize the material", "Discuss this chunk". These are banned templates.
 4. NEVER refer to "this section", "the material", "the document", "this chunk", "this page" as a stand-in for a concept name.
 5. Base the question ONLY on the \`fact\` body of the unit — do not invent facts that aren't in the unit.
 6. Cite ONLY chunk ids that appear in the unit's sourceChunks list. Do not invent ids.
+`;
+
+  const typeBlock =
+    type === "MULTIPLE_CHOICE" ? multipleChoiceBlock() :
+    type === "MULTIPLE_SELECT" ? multipleSelectBlock() :
+    type === "TRUE_FALSE"      ? trueFalseBlockInvariant() :
+    type === "SHORT_ANSWER"    ? shortAnswerBlock() :
+    /* LONG_ANSWER */            longAnswerBlock();
+
+  return head + "\n" + typeBlock + "\n" + outputSchema(type);
+}
+
+/** Slot-specific — varies per call. Kept at the tail so caching works. */
+function slotSpecificSuffix(slot: QuestionPlan): string {
+  const angleLine = slot.angle !== "primary"
+    ? `\n- angle: ${slot.angle} (this unit has been used before — approach it from this angle)`
+    : "";
+  const pinLine = slot.type === "TRUE_FALSE" ? tfPinClause(slot) : "";
+  return `SLOT SPECIFICATION (every field is a HARD constraint):
+- type: ${slot.type}
+- difficulty: ${slot.difficulty}
+- cognitiveLevel: ${slot.cognitiveLevel}
+- rigorBoost: ${slot.rigorBoost}${slot.rigorBoost >= 2 ? " (requires ≥2 inferential steps)" : ""}${slot.rigorBoost >= 3 ? " + transfer to scenario beyond the unit text" : ""}
+- emphasisArea: ${slot.emphasisArea ?? "NONE"}
+- points: ${slot.points}
+- slotId: ${slot.slotId}${angleLine}
 
 ${bloomAnchoredDifficultyClause(slot.difficulty, slot.cognitiveLevel)}
 
 ${rigorClause(slot.rigorBoost)}
 
-${emphasisClause(slot.emphasisArea, slot.difficulty)}
-
-`;
+${emphasisClause(slot.emphasisArea, slot.difficulty)}${pinLine}`;
 }
 
-// ── Type-specific blocks ───────────────────────────────────────────────────
+function tfPinClause(slot: QuestionPlan): string {
+  if (slot.pinCorrectBool === false) {
+    return `\n\nCORRECT ANSWER IS FALSE for this slot. The statement in your prompt must be a plausible-sounding misconception that unit.fact directly refutes. Do NOT write a tautology or a trivially absurd claim.`;
+  }
+  if (slot.pinCorrectBool === true) {
+    return `\n\nCORRECT ANSWER IS TRUE for this slot. The statement in your prompt must be a non-trivial claim that unit.fact supports — not a definitional restatement of the concept name.`;
+  }
+  return "";
+}
 
-function multipleChoiceBlock(_slot: QuestionPlan): string {
+// ── Type-specific blocks (invariant — no slot fields) ─────────────────────
+
+function multipleChoiceBlock(): string {
   return `TYPE-SPECIFIC RULES (MULTIPLE_CHOICE):
 - Exactly 4 options, each a standalone phrase or sentence (no fragments).
 - Options must be approximately equal length: shortest must be ≥ 70% of longest.
@@ -101,7 +125,7 @@ answerKey format: { "correctIndex": <0|1|2|3> }
 `;
 }
 
-function multipleSelectBlock(_slot: QuestionPlan): string {
+function multipleSelectBlock(): string {
   return `TYPE-SPECIFIC RULES (MULTIPLE_SELECT):
 - 4 to 6 options.
 - Exactly 2 to N-1 correct options (at least 2 correct, at least 1 wrong).
@@ -115,16 +139,11 @@ answerKey format: { "correctIndices": [<int>, <int>, ...] }
 `;
 }
 
-function trueFalseBlock(slot: QuestionPlan): string {
-  const pin = slot.pinCorrectBool === false
-    ? `\n- CORRECT ANSWER IS FALSE. The statement in your prompt must be a plausible-sounding misconception that unit.fact directly refutes. Do NOT write a tautology or a trivially absurd claim.`
-    : slot.pinCorrectBool === true
-    ? `\n- CORRECT ANSWER IS TRUE. The statement in your prompt must be a non-trivial claim that unit.fact supports — not a definitional restatement of the concept name.`
-    : "";
+function trueFalseBlockInvariant(): string {
   return `TYPE-SPECIFIC RULES (TRUE_FALSE):
 - options: ["True", "False"]
 - The prompt is a complete declarative statement (not a question).
-- The statement MUST be ambiguous enough that a student who hasn't read the material could reasonably go either way.${pin}
+- The statement MUST be ambiguous enough that a student who hasn't read the material could reasonably go either way.
 - Never phrase as a tautology, a definition-restatement, or a trivially obvious claim.
 
 answerKey format: { "correct": <true|false> }
@@ -132,7 +151,7 @@ answerKey format: { "correct": <true|false> }
 `;
 }
 
-function shortAnswerBlock(_slot: QuestionPlan): string {
+function shortAnswerBlock(): string {
   return `TYPE-SPECIFIC RULES (SHORT_ANSWER):
 - Expected answer is 1 short phrase to 2 sentences.
 - Provide 2 to 4 acceptedAnswers — real answers a grader would accept. Capture common paraphrases. NEVER write "see above" or placeholder text.
@@ -143,7 +162,7 @@ answerKey format: { "acceptedAnswers": ["<answer 1>", "<answer 2>", ...] }
 `;
 }
 
-function longAnswerBlock(_slot: QuestionPlan): string {
+function longAnswerBlock(): string {
   return `TYPE-SPECIFIC RULES (LONG_ANSWER):
 - Expected response is 1–3 paragraphs.
 - Provide 3 to 6 rubricPoints. Each rubricPoint MUST be a standalone grading criterion (not a restatement of the prompt).
@@ -154,19 +173,24 @@ answerKey format: { "rubricPoints": ["<point 1>", "<point 2>", ...] }
 `;
 }
 
-// ── Shared footer ──────────────────────────────────────────────────────────
+// ── Output schema ──────────────────────────────────────────────────────────
+//
+// The output shape is INVARIANT per question type, so it belongs in the
+// cacheable prefix. Slot-specific echoes (slotId, difficulty, points) are
+// enforced in the slot-specific suffix — the LLM restates them from the
+// slot spec block that follows the schema.
 
-function sharedFooter(slot: QuestionPlan): string {
+function outputSchema(type: QuestionPlan["type"]): string {
   return `OUTPUT: Return ONLY a valid JSON object. No prose, no code fences.
 
 {
-  "type": "${slot.type}",
+  "type": "${type}",
   "prompt": "<stem that names the concept and honors the slot spec>",
   "options": [...],
   "answerKey": { ... as specified above for this type },
   "explanation": "<1–2 sentences grounded in unit.fact; cite chunk id(s) from the unit's sourceChunks>",
-  "difficulty": "${slot.difficulty}",
-  "points": ${slot.points},
+  "difficulty": "<must match slot spec below>",
+  "points": <must match slot spec below>,
   "topic": "<topic the question tests>",
   "concept": "<specific concept tested>",
   "sourceReference": "<material title / section>",
@@ -174,7 +198,7 @@ function sharedFooter(slot: QuestionPlan): string {
   "rationale": "<why this unit is worth assessing here>",
   "questionCategory": "FOUNDATIONAL" | "APPLICATION" | "DIAGNOSTIC" | "ANALYTICAL",
   "isHighPriority": <boolean>,
-  "planSlotId": "${slot.slotId}"
+  "planSlotId": "<echo the slot spec slotId below>"
 }
 
 If you cannot satisfy every slot field, return ONLY: { "error": "<reason>" }`;
@@ -235,26 +259,32 @@ export function emphasisClause(
 // ── User prompt ────────────────────────────────────────────────────────────
 
 export function buildQuestionUserPrompt(input: PromptBuildInput): string {
-  const { slot, unit, guidance, policy, intelligenceContext, coverageBrief, materialTitles, revisionNotes } = input;
+  // Intentionally DOES NOT include intelligenceContext or coverageBrief —
+  // those were useful when v1 gave the LLM every unit at once so it could
+  // pick. In v2 the planner picks the unit and the unit block already
+  // carries its fact + sourceChunkIds + topic + concept + commonMisconception,
+  // so the intel dump and coverage brief would be pure per-slot redundancy
+  // (~600 tokens/call × 15 slots = ~9k tokens saved per assessment).
+  //
+  // The `intelligenceContext` and `coverageBrief` fields on PromptBuildInput
+  // are kept so the orchestrator doesn't have to change its call site,
+  // but they're ignored here.
+  const { slot, unit, guidance, policy, materialTitles, revisionNotes } = input;
   const parts: string[] = [];
 
   parts.push(`Generate ONE ${slot.type} question for slot ${slot.slotId}.`);
 
-  parts.push(buildGuidancePromptBlock(guidance));
-  parts.push(buildPolicyPromptBlock(policy));
+  const guidanceBlock = buildGuidancePromptBlock(guidance);
+  if (guidanceBlock) parts.push(guidanceBlock);
+  const policyBlock = buildPolicyPromptBlock(policy);
+  if (policyBlock) parts.push(policyBlock);
   if (materialTitles.length > 0) {
     parts.push(`Materials in scope: ${materialTitles.join(", ")}`);
   }
-  if (intelligenceContext) parts.push(intelligenceContext);
-  if (coverageBrief) parts.push(coverageBrief);
 
   parts.push(buildUnitBlock(slot, unit));
 
-  parts.push(`CITATION RULES:
-- Include in "sourceChunks" ONLY ids from this unit's sourceChunks list (format: {{CHUNK:<id>}} in the block above; pass the bare id in the JSON).
-- Never emit a question whose prompt says "this section", "the material", "based on X:", or asks to "explain the key concepts covered". These are banned templates.
-- The prompt MUST name the specific concept, procedure, term, or entity being tested.
-- Base the question ONLY on the unit.fact body.`);
+  parts.push(`CITATION: include in "sourceChunks" ONLY ids from this unit's sourceChunks list (pass the bare id, not the {{CHUNK:...}} wrapper).`);
 
   if (revisionNotes && revisionNotes.trim().length > 0) {
     parts.push(`REVISION NOTES (your previous attempt was rejected — fix these issues this time):
@@ -287,30 +317,33 @@ function buildUnitBlock(slot: QuestionPlan, u: AssessableUnit): string {
 }
 
 function buildGuidancePromptBlock(guidance: ProfessorGuidance): string {
-  const lines: string[] = [`--- PROFESSOR GUIDANCE ---`];
+  // Skip fields already encoded in the slot spec: rigorLevel → slot.rigorBoost,
+  // difficultyDistribution → slot.difficulty, questionTypes → slot.type,
+  // emphasisAreas → slot.emphasisArea, questionCount → irrelevant per-slot.
+  // Keep only fields that aren't slot-level.
+  const lines: string[] = [];
   if (guidance.importantTopics) lines.push(`Important topics: ${guidance.importantTopics}`);
-  if (guidance.requiredTopics) lines.push(`Required topics (must be covered across assessment): ${guidance.requiredTopics}`);
-  if (guidance.excludedTopics) lines.push(`Excluded topics: ${guidance.excludedTopics}`);
-  if (guidance.emphasisAreas?.length > 0) lines.push(`Emphasis areas: ${guidance.emphasisAreas.join(", ")}`);
-  if (guidance.commonMistakes) lines.push(`Common student mistakes to probe: ${guidance.commonMistakes}`);
-  if (guidance.additionalNotes) lines.push(`Additional notes: ${guidance.additionalNotes}`);
-  lines.push(`Rigor level: ${guidance.rigorLevel}`);
-  lines.push(`Difficulty distribution (assessment-wide): ${guidance.difficultyDistribution}`);
-  return lines.join("\n");
+  if (guidance.requiredTopics) lines.push(`Required across assessment: ${guidance.requiredTopics}`);
+  if (guidance.excludedTopics) lines.push(`Excluded: ${guidance.excludedTopics}`);
+  if (guidance.commonMistakes) lines.push(`Probe common mistakes: ${guidance.commonMistakes}`);
+  if (guidance.additionalNotes) lines.push(`Notes: ${guidance.additionalNotes}`);
+  if (lines.length === 0) return "";
+  return `PROFESSOR GUIDANCE:\n${lines.join("\n")}`;
 }
 
 function buildPolicyPromptBlock(policy: PolicyRules): string {
-  const lines: string[] = [`--- ASSESSMENT POLICY ---`];
+  // Only emit enabled rules (skip "not included" boilerplate — silence means
+  // "no constraint" to the LLM) and skip free-text fields when empty.
+  const lines: string[] = [];
   if (policy.assessmentStyle) lines.push(`Style: ${policy.assessmentStyle}`);
-  if (policy.noTrickQuestions) lines.push(`- No trick questions — every question must be fair and direct.`);
-  if (policy.avoidUntaughtContent) lines.push(`- Test ONLY content present in the unit; do not include material not in the unit.`);
-  if (policy.alignToSyllabus) lines.push(`- Stay aligned to the course's natural topic progression.`);
-  if (policy.emphasizeApplication) lines.push(`- Prefer application/understanding over rote recall when consistent with difficulty.`);
-  if (policy.includeCumulativeReview) lines.push(`- Cumulative review is welcome when the unit touches multiple concepts.`);
-  else lines.push(`- Keep focus on the single unit; do not cross-reference other topics.`);
-  if (policy.difficultyConstraints) lines.push(`- Difficulty constraint: ${policy.difficultyConstraints}`);
-  if (policy.questionTypeConstraints) lines.push(`- Question type constraint: ${policy.questionTypeConstraints}`);
-  if (policy.gradingPhilosophy) lines.push(`- Grading philosophy: ${policy.gradingPhilosophy}`);
-  if (policy.additionalRules) lines.push(`- Additional rules: ${policy.additionalRules}`);
-  return lines.join("\n");
+  if (policy.noTrickQuestions) lines.push(`- No trick questions; be fair and direct.`);
+  if (policy.avoidUntaughtContent) lines.push(`- Stay strictly inside the unit's fact.`);
+  if (policy.emphasizeApplication) lines.push(`- Prefer application over rote recall when difficulty allows.`);
+  if (policy.includeCumulativeReview) lines.push(`- Cumulative review is welcome when the unit spans multiple concepts.`);
+  if (policy.difficultyConstraints) lines.push(`- Difficulty: ${policy.difficultyConstraints}`);
+  if (policy.questionTypeConstraints) lines.push(`- Type: ${policy.questionTypeConstraints}`);
+  if (policy.gradingPhilosophy) lines.push(`- Grading: ${policy.gradingPhilosophy}`);
+  if (policy.additionalRules) lines.push(`- Additional: ${policy.additionalRules}`);
+  if (lines.length === 0) return "";
+  return `POLICY:\n${lines.join("\n")}`;
 }

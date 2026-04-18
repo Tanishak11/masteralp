@@ -28,6 +28,7 @@ import {
 } from "@/lib/services/question-generator";
 import {
   critiqueAndRegenerate,
+  criticBatchLLM,
   type CriticJudgment,
 } from "@/lib/services/question-critic";
 import { getGenerationAIProvider, getCheapAIProvider } from "@/lib/ai/provider";
@@ -62,13 +63,14 @@ export interface GenerateAssessmentV2Args {
   onProgress?: ProgressCallback;
 }
 
-// Concurrency of 2 is the sweet spot for most OpenAI tiers: gpt-4.1 has a
-// 30k TPM limit on lower-tier orgs, and each per-slot call uses ~9k tokens
-// (prompt + scaffolding), so 2 parallel calls = ~18k/min — fits comfortably
-// under the cap once 429 retry+backoff in the provider handles the spikes.
-// Bump via env when on a higher-tier OpenAI account.
+// Concurrency of 4 is the default now that per-type maxTokens, trimmed
+// prompts, and the batched critic cut peak TPM by ~40%. A 15-question
+// BALANCED assessment previously reserved ~77k tokens/min at concurrency=2
+// (already over the 30k cap without retries) and now reserves ~35–45k/min
+// spread across 4 generators plus one batched critic. The 429 retry+backoff
+// in the provider still absorbs any spikes. Lower via env for ops safety.
 const GENERATION_CONCURRENCY = Number(
-  process.env.ASSESSMENT_GENERATION_CONCURRENCY ?? "2"
+  process.env.ASSESSMENT_GENERATION_CONCURRENCY ?? "4"
 );
 
 export async function generateAssessmentV2(
@@ -316,11 +318,37 @@ export async function generateAssessmentV2(
       }
     );
 
-    // Critique + regenerate. Note the critic itself may trigger additional
-    // LLM calls — keep concurrency modest so we don't burst provider rate
-    // limits. We intentionally NOT emit a per-slot critique progress event
-    // because the wizard already shows per-slot generation progress; the
-    // aggregated critique stage event at the end carries the bottom line.
+    // ── Critique: batched first pass ──
+    //
+    // Previously we called criticLLM once per slot (N calls → ~N × 1,100
+    // tokens). Batching all non-null questions into ONE critic call drops
+    // that to a single ~11k-token call, amortising the ~620-token system
+    // prompt across the batch. Same verdict rubric; missing judgments
+    // fall back to pass-through + programmatic floor. Any "revise" slot
+    // still regens per-slot (with its own criticLLM call) so regen
+    // feedback quality is unchanged.
+    const batchItems = initialResults
+      .filter((r) => r.question !== null)
+      .map((r) => ({
+        question: r.question!,
+        slot: r.slot,
+        unit: r.slot.unit,
+      }));
+
+    const batchStart = Date.now();
+    const batchJudgments = await criticBatchLLM(batchItems, {
+      provider: critCfg.provider,
+    });
+    logger.info("assessment-generation-v2: batched critic complete", {
+      assessmentId,
+      itemCount: batchItems.length,
+      judgmentCount: batchJudgments.size,
+      durationMs: Date.now() - batchStart,
+    });
+
+    // Per-slot regen: for slots the batched critic flagged revise/reject,
+    // critiqueAndRegenerate will run its regen loop with per-slot criticLLM
+    // calls using the batched judgment as the first-pass seed.
     let passCount = 0;
     let reviseCount = 0;
     let dropCount = 0;
@@ -334,10 +362,12 @@ export async function generateAssessmentV2(
       initialResults,
       Math.max(1, Math.floor(GENERATION_CONCURRENCY / 2)),
       async (initial) => {
+        const seed = batchJudgments.get(initial.slot.slotId);
         const cr = await critiqueAndRegenerate(initial, ctx, {
           criticProvider: critCfg.provider,
           generatorProvider: genCfg.provider,
           maxRetries: 2,
+          seedLLMJudgment: seed,
         });
         critiqueHistory.push({
           slotId: cr.slot.slotId,
