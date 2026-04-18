@@ -45,7 +45,9 @@ async function getSentry(): Promise<SentryLike | null> {
           dsn: process.env.SENTRY_DSN,
           environment: process.env.VERCEL_ENV ?? process.env.NODE_ENV ?? "development",
           // Match the git commit for source-mapping stack traces.
-          release: process.env.VERCEL_GIT_COMMIT_SHA ?? undefined,
+          // GIT_COMMIT_SHA is set by Cloud Build; VERCEL_GIT_COMMIT_SHA is the
+          // Vercel equivalent. Whichever is present wins.
+          release: process.env.GIT_COMMIT_SHA ?? process.env.VERCEL_GIT_COMMIT_SHA ?? undefined,
           // Sensible defaults — tweak in Sentry project settings, not here.
           tracesSampleRate: 0.1,
           // Don't send PII (user email) by default — we set it via `setUser`

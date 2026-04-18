@@ -58,23 +58,26 @@ create_or_update_job() {
   fi
 }
 
+# Schedules mirror vercel.json so behavior doesn't change during the Vercel →
+# Cloud Run cutover. Adjust here if you want a different cadence.
+
 create_or_update_job \
   "atlas-assessment-close" \
-  "*/5 * * * *" \
+  "0 0 * * *" \
   "/api/cron/assessment-close" \
-  "Close expired assessments and auto-submit in-progress attempts (every 5 minutes)"
+  "Close expired assessments and auto-submit in-progress attempts (daily at midnight UTC)"
 
 create_or_update_job \
   "atlas-streak-reset" \
-  "0 0 * * *" \
+  "0 6 * * *" \
   "/api/cron/streak-reset" \
-  "Reset broken study streaks (daily at midnight UTC)"
+  "Reset broken study streaks (daily at 6am UTC)"
 
 create_or_update_job \
   "atlas-weekly-digest" \
-  "0 9 * * 1" \
+  "0 14 * * 0" \
   "/api/cron/weekly-digest" \
-  "Send weekly progress digest emails to active students (Monday 9am UTC)"
+  "Send weekly progress digest emails to active students (Sunday 2pm UTC)"
 
 echo ""
 echo "All Cloud Scheduler jobs configured."

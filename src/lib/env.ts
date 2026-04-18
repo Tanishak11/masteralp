@@ -12,13 +12,52 @@ const envSchema = z.object({
   CRON_SECRET: z.string().optional(),
   LOG_LEVEL: z.enum(["debug", "info", "warn", "error"]).default("info"),
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
-  STORAGE_PROVIDER: z.enum(["local", "gcs"]).default("local"),
+  STORAGE_PROVIDER: z.enum(["local", "gcs", "supabase"]).default("local"),
   GCS_BUCKET: z.string().optional(),
   GCS_PROJECT_ID: z.string().optional(),
+  SUPABASE_URL: z.url().optional(),
+  SUPABASE_SERVICE_ROLE_KEY: z.string().min(1).optional(),
+  SUPABASE_STORAGE_BUCKET: z.string().min(1).optional(),
+  REDIS_URL: z.string().optional(),
   EMAIL_PROVIDER: z.enum(["console", "sendgrid", "resend"]).default("console"),
   SENDGRID_API_KEY: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
   EMAIL_FROM: z.string().default("Atlas <noreply@atlas.edu>"),
+
+  /// Syllabus foundation feature flag. When "off" (default), the Syllabus
+  /// tab is hidden, the onboarding step is hidden, and the mastery-coupling
+  /// helper short-circuits so daily-composer keeps its pre-syllabus
+  /// behaviour verbatim. Flip to "on" per environment after smoke-testing.
+  SYLLABUS_FEATURE: z.enum(["on", "off"]).default("off"),
+
+  /// How aggressively the current-week signal biases mission selection.
+  /// "soft" (default) — ×1.3 candidate-level priority multiplier.
+  /// "hard"           — pre-filter each bucket's candidate pool to current-week
+  ///                    concepts + direct prerequisites (pilot only).
+  /// "off"            — disable even when a published syllabus exists.
+  SYLLABUS_COUPLING_MODE: z.enum(["soft", "hard", "off"]).default("soft"),
+}).superRefine((env, ctx) => {
+  // In production, the chosen storage backend must have its required vars set.
+  // Prevents the silent "STORAGE_PROVIDER=supabase with no SUPABASE_URL falls
+  // back to local" failure mode that sent files to ephemeral container disk
+  // in the first Cloud Run revision.
+  if (env.NODE_ENV !== "production") return;
+
+  if (env.STORAGE_PROVIDER === "supabase") {
+    if (!env.SUPABASE_URL) {
+      ctx.addIssue({ code: "custom", path: ["SUPABASE_URL"], message: "SUPABASE_URL is required when STORAGE_PROVIDER=supabase in production" });
+    }
+    if (!env.SUPABASE_SERVICE_ROLE_KEY) {
+      ctx.addIssue({ code: "custom", path: ["SUPABASE_SERVICE_ROLE_KEY"], message: "SUPABASE_SERVICE_ROLE_KEY is required when STORAGE_PROVIDER=supabase in production" });
+    }
+    if (!env.SUPABASE_STORAGE_BUCKET) {
+      ctx.addIssue({ code: "custom", path: ["SUPABASE_STORAGE_BUCKET"], message: "SUPABASE_STORAGE_BUCKET is required when STORAGE_PROVIDER=supabase in production" });
+    }
+  }
+
+  if (env.STORAGE_PROVIDER === "gcs" && !env.GCS_BUCKET) {
+    ctx.addIssue({ code: "custom", path: ["GCS_BUCKET"], message: "GCS_BUCKET is required when STORAGE_PROVIDER=gcs in production" });
+  }
 });
 
 function validateEnv() {

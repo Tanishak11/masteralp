@@ -1,0 +1,118 @@
+# Cloud Build pipeline for Atlas: push to main → build → migrate → deploy.
+#
+# Trigger creation (one-time):
+#   gcloud builds triggers create github \
+#     --repo-name=professor-platform --repo-owner=karanvazirani5 \
+#     --branch-pattern=^main$ --build-config=cloudbuild.yaml \
+#     --region=us-central1
+#
+# Substitutions are set automatically by the trigger; $COMMIT_SHA is the full
+# git SHA of the commit being built.
+
+substitutions:
+  _REGION: us-central1
+  _AR_REPO: atlas
+  _SERVICE: atlas
+
+options:
+  logging: CLOUD_LOGGING_ONLY
+  # Cloud Build needs enough CPU to run `next build` + `prisma migrate deploy`
+  # without thrashing. E2_HIGHCPU_8 gets us there and is what the existing
+  # `gcloud builds submit` uses by default.
+  machineType: E2_HIGHCPU_8
+
+images:
+  - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE}:${COMMIT_SHA}"
+  - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE}:latest"
+
+steps:
+  # 1. Build Docker image tagged with the commit SHA (stable, rollback-friendly)
+  #    and :latest (convenience for manual gcloud run deploy).
+  - id: build
+    name: gcr.io/cloud-builders/docker
+    args:
+      - build
+      - --tag=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE}:${COMMIT_SHA}
+      - --tag=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE}:latest
+      - .
+
+  # 2. Push both tags.
+  - id: push-sha
+    name: gcr.io/cloud-builders/docker
+    waitFor: [build]
+    args: [push, "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE}:${COMMIT_SHA}"]
+
+  - id: push-latest
+    name: gcr.io/cloud-builders/docker
+    waitFor: [build]
+    args: [push, "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE}:latest"]
+
+  # 3. Run Prisma migrations against the Supabase direct URL before deploying
+  #    the new code. If migrations fail, we fail the build and the old Cloud
+  #    Run revision keeps serving traffic. Using a throwaway node container
+  #    keeps the migrate step self-contained.
+  - id: migrate
+    name: node:20-alpine
+    waitFor: [push-sha]
+    entrypoint: sh
+    secretEnv: [DIRECT_URL]
+    args:
+      - -c
+      - |
+        set -e
+        apk add --no-cache libc6-compat openssl
+        npm ci --no-audit --no-fund
+        npx prisma migrate deploy
+
+  # 4. Deploy the new image to Cloud Run with all env vars and secrets wired up.
+  #    Flags mirror scripts/deploy-cloud-run.sh so behavior is identical whether
+  #    you trigger a deploy via Cloud Build or manually.
+  - id: deploy
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    waitFor: [migrate, push-latest]
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - ${_SERVICE}
+      - --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE}:${COMMIT_SHA}
+      - --project=${PROJECT_ID}
+      - --region=${_REGION}
+      - --platform=managed
+      - --allow-unauthenticated
+      - --port=3000
+      - --memory=1Gi
+      - --cpu=1
+      - --min-instances=1
+      - --max-instances=5
+      - --timeout=600
+      - --set-env-vars=NODE_ENV=production,STORAGE_PROVIDER=supabase,LOG_LEVEL=info,GIT_COMMIT_SHA=${COMMIT_SHA}
+      - --set-secrets=DATABASE_URL=atlas-database-url:latest,DIRECT_URL=atlas-direct-url:latest,NEXTAUTH_SECRET=atlas-nextauth-secret:latest,NEXTAUTH_URL=atlas-nextauth-url:latest,CRON_SECRET=atlas-cron-secret:latest,SUPABASE_URL=atlas-supabase-url:latest,SUPABASE_SERVICE_ROLE_KEY=atlas-supabase-service-role-key:latest,SUPABASE_STORAGE_BUCKET=atlas-supabase-storage-bucket:latest,REDIS_URL=atlas-redis-url:latest,OPENAI_API_KEY=atlas-openai-api-key:latest
+
+  # 5. Post-deploy health check. Fail the build loudly if /api/health is not 200
+  #    — the new revision is already serving by this point, so the next thing
+  #    you'd do is `gcloud run services update-traffic` back to the prior one.
+  - id: health-check
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    waitFor: [deploy]
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        set -e
+        URL=$(gcloud run services describe ${_SERVICE} --project=${PROJECT_ID} --region=${_REGION} --format='value(status.url)')
+        echo "Health-checking $${URL}/api/health"
+        # Give the revision a few seconds to finish routing traffic.
+        sleep 5
+        STATUS=$(curl -s -o /tmp/health.json -w "%{http_code}" "$${URL}/api/health" || echo "000")
+        echo "Status: $${STATUS}"
+        cat /tmp/health.json || true
+        echo ""
+        test "$${STATUS}" = "200"
+
+availableSecrets:
+  secretManager:
+    - versionName: projects/${PROJECT_ID}/secrets/atlas-direct-url/versions/latest
+      env: DIRECT_URL
+
+timeout: 1800s
