@@ -15,6 +15,18 @@ const nextConfig: NextConfig = {
   experimental: {
     proxyClientMaxBodySize: "50mb",
   },
+  async redirects() {
+    // 308 permanent redirect www.masteralp.com → masteralp.com so search engines
+    // index only one canonical host. Matches all paths, preserves query string.
+    return [
+      {
+        source: "/:path*",
+        has: [{ type: "host", value: "www.masteralp.com" }],
+        destination: "https://masteralp.com/:path*",
+        permanent: true,
+      },
+    ];
+  },
   async headers() {
     return [
       {
