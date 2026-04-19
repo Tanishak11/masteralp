@@ -25,6 +25,11 @@ import {
   type ConceptForgettingRisk,
 } from "@/lib/services/forgetting-risk";
 import { buildConceptGraph } from "@/lib/services/concept-graph";
+import {
+  getSyllabusCurrentWeekContext,
+  currentWeekBoost,
+  type SyllabusCurrentWeekContext,
+} from "@/lib/services/syllabus-context";
 
 // ─── Types ────────────────────────────────────────────────────────────────
 
@@ -104,7 +109,7 @@ export async function composeDailyMissions(
     buildConceptGraph(studentId, courseId),
     getStreakDays(studentId),
     getRecentAbandonedCount(studentId, courseId),
-    getNextAssessment(courseId),
+    getNextGradedEvent(courseId),
     getExistingPendingMissions(studentId, courseId),
     getWeakTopics(studentId, courseId),
   ]);
@@ -230,29 +235,29 @@ export async function composeDailyMissions(
     }
   }
 
-  // 4. Exam Priority — concepts linked to upcoming assessment
+  // 4. Exam Priority — concepts linked to upcoming graded event. The event
+  // can be a published Assessment OR a graded SyllabusKeyDate on a
+  // published syllabus (MIDTERM/FINAL/EXAM/PROJECT_DUE/ASSIGNMENT_DUE).
+  // Same boost shape either way — the rationale line adapts to say
+  // "project" / "final project" / "midterm" as appropriate.
   const examCandidates: ComposedMission[] = [];
   if (upcomingAssessment) {
-    // Find concepts that are tested by the assessment and have low mastery
-    const assessmentTopics = await getAssessmentTopics(
-      upcomingAssessment.id,
-    );
-    for (const topic of assessmentTopics.slice(0, 10)) {
+    const linkedTopics =
+      upcomingAssessment.source === "assessment"
+        ? await getAssessmentTopics(upcomingAssessment.id)
+        : await getKeyDateTopics(studentId, upcomingAssessment.id);
+    const rationaleNoun =
+      upcomingAssessment.source === "keydate" ? "graded deliverable" : "exam";
+    for (const topic of linkedTopics.slice(0, 10)) {
       const risk = riskMap.get(topic.conceptId ?? "");
       if (topic.score < 80) {
         examCandidates.push({
-          missionId: findMatchingMission(
-            existingMissions,
-            topic.topicName,
-          ),
+          missionId: findMatchingMission(existingMissions, topic.topicName),
           topicName: topic.topicName,
           conceptId: topic.conceptId ?? undefined,
           bucket: "exam_priority",
-          whyToday: `High-weight exam concept — ${upcomingAssessment.title} in ${daysUntilExam} day${daysUntilExam === 1 ? "" : "s"}`,
-          urgency:
-            (daysUntilExam ?? 30) < 3
-              ? "critical"
-              : "important",
+          whyToday: `High-weight ${rationaleNoun} concept — ${upcomingAssessment.title} in ${daysUntilExam} day${daysUntilExam === 1 ? "" : "s"}`,
+          urgency: (daysUntilExam ?? 30) < 3 ? "critical" : "important",
           estimatedMinutes: 10,
           masteryScore: topic.score,
           forgettingRisk: risk?.risk,
@@ -291,6 +296,23 @@ export async function composeDailyMissions(
 
   const missions: ComposedMission[] = [];
   const usedTopics = new Set<string>();
+
+  // ── Syllabus current-week bias ──────────────────────────────────────
+  //
+  // Soft coupling: if the course has a published syllabus and today is
+  // inside an active (non-break) week, re-order each bucket's candidate
+  // pool so concepts/topics attached to that week's lessons rise to the
+  // top within their bucket. Also prepend an "On deck this week — "
+  // badge to whyToday so students see why the item was surfaced. This is
+  // a stable sort — ties stay in their original order, preserving the
+  // mastery engine's "weakness wins" property — and it's a complete
+  // no-op when SYLLABUS_FEATURE is off or the syllabus isn't published.
+  const syllabusCtx = await getSyllabusCurrentWeekContext(courseId);
+  if (syllabusCtx.isActive) {
+    for (const key of Object.keys(allPools) as MissionBucket[]) {
+      allPools[key] = biasByCurrentWeek(allPools[key], syllabusCtx);
+    }
+  }
 
   // Allocate slots per bucket based on weights
   const bucketOrder: MissionBucket[] = [
@@ -384,28 +406,109 @@ async function getRecentAbandonedCount(
   });
 }
 
-async function getNextAssessment(
-  courseId: string,
-): Promise<{
+/** An upcoming graded event used to drive the `exam_priority` bucket.
+ *  Unifies two sources: published Assessment rows (existing behaviour)
+ *  AND graded SyllabusKeyDate rows (MIDTERM/FINAL/EXAM/PROJECT_DUE/
+ *  ASSIGNMENT_DUE) on published syllabi. Whichever comes sooner wins. */
+interface NextGradedEvent {
   id: string;
   title: string;
   scheduledFor: Date;
-} | null> {
-  const assessment = await db.assessment.findFirst({
-    where: {
-      courseId,
-      status: "PUBLISHED",
-      closesAt: { gte: new Date() },
-    },
-    orderBy: { closesAt: "asc" },
-    select: { id: true, title: true, closesAt: true },
-  });
-  if (!assessment?.closesAt) return null;
-  return {
-    id: assessment.id,
-    title: assessment.title,
-    scheduledFor: assessment.closesAt,
-  };
+  source: "assessment" | "keydate";
+}
+
+async function getNextGradedEvent(courseId: string): Promise<NextGradedEvent | null> {
+  const [assessment, keyDate] = await Promise.all([
+    db.assessment.findFirst({
+      where: {
+        courseId,
+        status: "PUBLISHED",
+        closesAt: { gte: new Date() },
+      },
+      orderBy: { closesAt: "asc" },
+      select: { id: true, title: true, closesAt: true },
+    }),
+    // Pull the soonest graded keydate from a published syllabus that isn't
+    // already linked to an Assessment (those are represented by the
+    // assessment branch above).
+    db.syllabusKeyDate.findFirst({
+      where: {
+        date: { gte: new Date() },
+        isGraded: true,
+        assessmentId: null,
+        syllabus: { courseId, isPublished: true },
+      },
+      orderBy: { date: "asc" },
+      select: { id: true, title: true, date: true },
+    }),
+  ]);
+
+  const candidates: NextGradedEvent[] = [];
+  if (assessment?.closesAt) {
+    candidates.push({
+      id: assessment.id,
+      title: assessment.title,
+      scheduledFor: assessment.closesAt,
+      source: "assessment",
+    });
+  }
+  if (keyDate) {
+    candidates.push({
+      id: keyDate.id,
+      title: keyDate.title,
+      scheduledFor: keyDate.date,
+      source: "keydate",
+    });
+  }
+  if (candidates.length === 0) return null;
+  candidates.sort((a, b) => a.scheduledFor.getTime() - b.scheduledFor.getTime());
+  return candidates[0];
+}
+
+/** Resolve linked topics for a graded SyllabusKeyDate. Returns the same
+ *  shape `getAssessmentTopics` returns so the exam-priority loop can
+ *  treat keydate and assessment uniformly. */
+async function getKeyDateTopics(
+  studentId: string,
+  keyDateId: string
+): Promise<Array<{ topicName: string; score: number; conceptId: string | null }>> {
+  const [conceptLinks, topicLinks] = await Promise.all([
+    db.syllabusKeyDateConcept.findMany({
+      where: { keyDateId, conceptId: { not: null } },
+      include: { concept: { select: { id: true, name: true } } },
+    }),
+    db.syllabusKeyDateTopic.findMany({
+      where: { keyDateId, topicId: { not: null } },
+      include: { topic: { select: { id: true, name: true } } },
+    }),
+  ]);
+
+  const conceptIds = conceptLinks.map((l) => l.conceptId!).filter(Boolean);
+  const masteryRows =
+    conceptIds.length > 0
+      ? await db.conceptMastery.findMany({
+          where: { studentId, conceptId: { in: conceptIds } },
+          select: { conceptId: true, score: true },
+        })
+      : [];
+  const masteryByConcept = new Map(masteryRows.map((m) => [m.conceptId, m.score]));
+
+  const out: Array<{ topicName: string; score: number; conceptId: string | null }> = [];
+  for (const link of conceptLinks) {
+    if (!link.concept) continue;
+    out.push({
+      topicName: link.concept.name,
+      score: masteryByConcept.get(link.conceptId!) ?? 0,
+      conceptId: link.conceptId,
+    });
+  }
+  // Topic links have no direct ConceptMastery row; surface them with a
+  // neutral score so the exam_priority loop still includes them.
+  for (const link of topicLinks) {
+    if (!link.topic) continue;
+    out.push({ topicName: link.topic.name, score: 50, conceptId: null });
+  }
+  return out;
 }
 
 async function getExistingPendingMissions(
@@ -546,4 +649,29 @@ function buildSummary(
   parts.push(`~${totalMinutes} min total`);
 
   return parts.join(" · ");
+}
+
+// ─── Syllabus current-week bias (soft coupling) ───────────────────────────
+//
+// Stable-sort the candidates: current-week hits float to the top, everything
+// else keeps its original relative order. Also prepends "On deck this week —"
+// to whyToday so the UX surfaces the reason. Does NOT mutate urgency or
+// mastery scores — weak items from earlier weeks can still reach the top if
+// their bucket allocation pulls them.
+function biasByCurrentWeek(
+  pool: ComposedMission[],
+  ctx: SyllabusCurrentWeekContext
+): ComposedMission[] {
+  if (pool.length === 0 || !ctx.isActive) return pool;
+  const annotated = pool.map((m, originalIndex) => {
+    const boost = currentWeekBoost(ctx, { conceptId: m.conceptId ?? null });
+    const isCurrent = boost > 1.0;
+    const whyToday = isCurrent ? `On deck this week — ${m.whyToday}` : m.whyToday;
+    return { m: { ...m, whyToday }, boost, originalIndex };
+  });
+  annotated.sort((a, b) => {
+    if (a.boost !== b.boost) return b.boost - a.boost; // higher boost first
+    return a.originalIndex - b.originalIndex; // stable otherwise
+  });
+  return annotated.map((a) => a.m);
 }

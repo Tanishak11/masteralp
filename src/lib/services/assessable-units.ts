@@ -1,5 +1,10 @@
 import { logger } from "@/lib/logger";
-import { getAIProvider } from "@/lib/ai/provider";
+import {
+  getAIProvider,
+  getCheapAIProvider,
+  getGenerationAIProvider,
+  type AIProvider,
+} from "@/lib/ai/provider";
 import type { RetrievedChunk } from "@/lib/services/retrieval";
 import type { ScoredChunk } from "@/lib/services/assessment-quality";
 
@@ -99,6 +104,14 @@ export async function extractAssessableUnits(
     topicHints?: string[];
     conceptHints?: string[];
     materialTitles?: string[];
+    /** Override the provider used for extraction. When undefined, the
+     *  provider is chosen via the ASSESSMENT_UNIT_EXTRACTION_MODEL env flag:
+     *    "cheap"      → getCheapAIProvider (gpt-4.1-mini / haiku / flash)
+     *    "generation" → getGenerationAIProvider (gpt-4.1 / sonnet / gemini-pro)
+     *    unset/other  → getAIProvider (current default, gpt-4o-mini etc.)
+     *  Extraction is structured information extraction, not creative
+     *  generation, so "cheap" is the recommended setting once validated. */
+    provider?: AIProvider;
   }
 ): Promise<ExtractionResult> {
   if (scored.length === 0) {
@@ -120,7 +133,7 @@ export async function extractAssessableUnits(
   // budget and truncated the JSON mid-string.
   const askedFor = Math.max(Math.ceil(options.targetCount * 1.4), 6);
 
-  const ai = getAIProvider();
+  const ai = options.provider ?? selectExtractionProvider();
   let llmContent: string | null = null;
   try {
     // ~180 tokens per unit body (title + fact + misconception + metadata)
@@ -184,6 +197,19 @@ export async function extractAssessableUnits(
       ? "llm_returned_no_units"
       : "llm_unavailable_or_failed",
   };
+}
+
+/** Choose the provider for unit extraction based on env flag.
+ *  Unit extraction is structured information extraction (not creative
+ *  generation) — cheap models (gpt-4.1-mini, haiku) handle it well and run
+ *  ~5× cheaper. Default is the existing getAIProvider() for backward
+ *  compatibility; flip ASSESSMENT_UNIT_EXTRACTION_MODEL=cheap after
+ *  validating that the planner accepts the full unit count. */
+function selectExtractionProvider(): AIProvider {
+  const flag = (process.env.ASSESSMENT_UNIT_EXTRACTION_MODEL ?? "").toLowerCase();
+  if (flag === "cheap") return getCheapAIProvider().provider;
+  if (flag === "generation") return getGenerationAIProvider().provider;
+  return getAIProvider();
 }
 
 // ── Prompt ─────────────────────────────────────────────────────────────────

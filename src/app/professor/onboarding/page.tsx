@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { env } from "@/lib/env";
 import { redirect } from "next/navigation";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
@@ -10,6 +11,7 @@ import {
   Users,
   FileText,
   ClipboardList,
+  CalendarDays,
   Check,
   ArrowRight,
   Sparkles,
@@ -51,7 +53,9 @@ export default async function ProfessorOnboardingPage() {
     select: { id: true, title: true, code: true },
   });
 
-  const [enrollmentCount, materialCount, assessmentCount] = firstCourse
+  const syllabusEnabled = env.SYLLABUS_FEATURE === "on";
+
+  const [enrollmentCount, materialCount, assessmentCount, syllabus] = firstCourse
     ? await Promise.all([
         db.enrollment.count({ where: { courseId: firstCourse.id } }),
         db.material.count({
@@ -63,8 +67,37 @@ export default async function ProfessorOnboardingPage() {
           },
         }),
         db.assessment.count({ where: { courseId: firstCourse.id } }),
+        syllabusEnabled
+          ? db.syllabus.findUnique({
+              where: { courseId: firstCourse.id },
+              select: {
+                id: true,
+                isPublished: true,
+                _count: { select: { weeks: true } },
+              },
+            })
+          : Promise.resolve(null),
       ])
-    : [0, 0, 0];
+    : [0, 0, 0, null];
+
+  const syllabusStep: Step | null = syllabusEnabled
+    ? {
+        key: "syllabus",
+        icon: CalendarDays,
+        title: "Upload course syllabus",
+        desc:
+          "Drop in your syllabus PDF — Atlas parses it into a week-by-week outline so daily practice aligns with where the class is. Optional but recommended.",
+        done: !!syllabus?.isPublished,
+        href: firstCourse
+          ? `/professor/courses/${firstCourse.id}/syllabus`
+          : "/professor/onboarding",
+        cta: syllabus?.isPublished
+          ? `${syllabus._count.weeks} weeks · published`
+          : syllabus
+            ? "Review & publish"
+            : "Upload syllabus",
+      }
+    : null;
 
   const steps: Step[] = [
     {
@@ -76,6 +109,7 @@ export default async function ProfessorOnboardingPage() {
       href: "/professor/courses/new",
       cta: firstCourse ? `${firstCourse.code} · ${firstCourse.title}` : "Create course",
     },
+    ...(syllabusStep ? [syllabusStep] : []),
     {
       key: "roster",
       icon: Users,

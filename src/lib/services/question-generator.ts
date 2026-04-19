@@ -12,6 +12,8 @@ import type {
 import {
   buildQuestionSystemPrompt,
   buildQuestionUserPrompt,
+  buildBatchQuestionSystemPrompt,
+  buildBatchQuestionUserPrompt,
 } from "@/lib/services/prompts/question-prompts";
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -223,6 +225,262 @@ export async function generateQuestionForSlot(
     attempts,
     lastError,
     durationMs: Date.now() - start,
+  };
+}
+
+/**
+ * Maximum slots per batched generation call. Cap protects output-token
+ * reliability (MAX_TOKENS_BY_TYPE × N + scaffolding must stay within the
+ * provider's per-call ceiling and not hit JSON truncation) and keeps a
+ * single batch's wall-clock from spiking. Same-type groups larger than
+ * BATCH_MAX are split into multiple batches by the orchestrator.
+ */
+export const BATCH_MAX = 5;
+
+export interface BatchGenerationResult {
+  /** Per-slot outcomes in input order. Slots the batch call couldn't satisfy
+   *  (missing slotId, type mismatch, error entry) carry question=null so the
+   *  orchestrator can decide whether to retry them via the single-slot path. */
+  results: SlotGenerationResult[];
+  /** Whole-batch fallback reason when nothing was salvaged (malformed JSON,
+   *  throw, zero matches). Present only when the whole batch was abandoned. */
+  batchFallbackReason?: string;
+  /** Wall-clock for the batched LLM call. 0 when we bailed before the call. */
+  batchDurationMs: number;
+  /** How many slots the LLM produced a usable (matched, type-correct) answer
+   *  for — the rest need single-slot regeneration if the caller wants them. */
+  matched: number;
+}
+
+/**
+ * Generate N questions of the SAME type in one LLM call.
+ *
+ * The system prompt is the type's invariant prefix (cacheable) plus a BATCH
+ * MODE tail that instructs the model to return `{ "questions": [...] }`.
+ * The user prompt enumerates per-item slot specs + units with `=== ITEM i / N
+ * (slotId=…) ===` delimiters.
+ *
+ * Caller contract:
+ *   - All slots MUST share the same `slot.type`.
+ *   - `slots.length` MUST be ≤ BATCH_MAX. Caller chunks larger groups.
+ *   - Returned `results` are in INPUT ORDER. Slots the LLM didn't satisfy
+ *     have `question === null` + a descriptive `lastError`; caller re-runs
+ *     them through `generateQuestionForSlot` (which has its own retries).
+ *   - On LLM throw / unparseable JSON / zero matches, every slot is returned
+ *     as `question=null` and `batchFallbackReason` is set so the caller can
+ *     fall back wholesale.
+ */
+export async function generateQuestionsForSlotBatch(
+  slots: QuestionPlan[],
+  ctx: GenerationContext,
+  options?: {
+    provider?: AIProvider;
+    signal?: AbortSignal;
+  }
+): Promise<BatchGenerationResult> {
+  const batchStart = Date.now();
+  if (slots.length === 0) {
+    return { results: [], batchDurationMs: 0, matched: 0 };
+  }
+  if (slots.length > BATCH_MAX) {
+    throw new Error(
+      `generateQuestionsForSlotBatch: batch size ${slots.length} exceeds BATCH_MAX=${BATCH_MAX}. Chunk the input before calling.`
+    );
+  }
+  const type = slots[0].type;
+  for (const s of slots) {
+    if (s.type !== type) {
+      throw new Error(
+        `generateQuestionsForSlotBatch: mixed types (${type} vs ${s.type}). Group by type before calling.`
+      );
+    }
+  }
+
+  const provider = options?.provider ?? getGenerationAIProvider().provider;
+  const systemPrompt = buildBatchQuestionSystemPrompt(type);
+  const userPrompt = buildBatchQuestionUserPrompt({
+    slots,
+    guidance: ctx.guidance,
+    policy: ctx.policy,
+    materialTitles: ctx.materialTitles,
+  });
+
+  const perItemBudget = maxTokensForType(type);
+  // Budget: per-item output ceiling × N + ~200 for JSON scaffolding. Capped
+  // at 12k so even a 5-LA batch (~1100 × 5 = 5500) fits comfortably.
+  const maxTokens = Math.min(12_000, perItemBudget * slots.length + 200);
+
+  let raw: string | null = null;
+  try {
+    if (options?.signal?.aborted) {
+      return {
+        results: slots.map((slot) => ({
+          slot,
+          question: null,
+          attempts: 0,
+          lastError: "aborted",
+          durationMs: 0,
+        })),
+        batchFallbackReason: "aborted",
+        batchDurationMs: Date.now() - batchStart,
+        matched: 0,
+      };
+    }
+    raw = await provider.generateText({
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+      maxTokens,
+      temperature: PRIMARY_TEMPERATURE,
+      json: true,
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    logger.warn("question-generator: batch LLM call threw", {
+      assessmentId: ctx.assessmentId,
+      type,
+      batchSize: slots.length,
+      error: msg,
+    });
+    return {
+      results: slots.map((slot) => ({
+        slot,
+        question: null,
+        attempts: 1,
+        lastError: `batch_llm_threw: ${msg}`,
+        durationMs: 0,
+      })),
+      batchFallbackReason: "batch_llm_threw",
+      batchDurationMs: Date.now() - batchStart,
+      matched: 0,
+    };
+  }
+
+  if (!raw) {
+    return {
+      results: slots.map((slot) => ({
+        slot,
+        question: null,
+        attempts: 1,
+        lastError: "batch_llm_returned_null",
+        durationMs: 0,
+      })),
+      batchFallbackReason: "batch_llm_returned_null",
+      batchDurationMs: Date.now() - batchStart,
+      matched: 0,
+    };
+  }
+
+  let parsed: { questions?: unknown };
+  try {
+    parsed = JSON.parse(raw) as { questions?: unknown };
+  } catch (parseErr) {
+    const msg = parseErr instanceof Error ? parseErr.message : "unknown";
+    logger.warn("question-generator: batch LLM unparseable JSON", {
+      assessmentId: ctx.assessmentId,
+      type,
+      error: msg,
+    });
+    return {
+      results: slots.map((slot) => ({
+        slot,
+        question: null,
+        attempts: 1,
+        lastError: `batch_json_parse_failed: ${msg}`,
+        durationMs: 0,
+      })),
+      batchFallbackReason: "batch_json_parse_failed",
+      batchDurationMs: Date.now() - batchStart,
+      matched: 0,
+    };
+  }
+
+  const items: unknown[] = Array.isArray(parsed.questions) ? parsed.questions : [];
+
+  // Match each returned item to a slot by slotId (robust to reordering), not
+  // by array index. Items that don't have a matching slotId are ignored —
+  // the unmatched slot falls through as question=null.
+  const bySlotId = new Map<string, Record<string, unknown>>();
+  for (const item of items) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as Record<string, unknown>;
+    const slotId =
+      typeof rec.slotId === "string"
+        ? rec.slotId
+        : typeof rec.planSlotId === "string"
+          ? rec.planSlotId
+          : undefined;
+    if (!slotId) continue;
+    bySlotId.set(slotId, rec);
+  }
+
+  const batchDurationMs = Date.now() - batchStart;
+  let matched = 0;
+  const results: SlotGenerationResult[] = slots.map((slot) => {
+    const rec = bySlotId.get(slot.slotId);
+    if (!rec) {
+      return {
+        slot,
+        question: null,
+        attempts: 1,
+        lastError: "batch_missing_slotId",
+        durationMs: 0,
+      };
+    }
+
+    // Per-item explicit error entry — treat as "no question for this slot"
+    // so caller falls back to single-slot generation.
+    if ("error" in rec && !("type" in rec)) {
+      return {
+        slot,
+        question: null,
+        attempts: 1,
+        lastError: `batch_item_declined: ${String(rec.error)}`,
+        durationMs: 0,
+      };
+    }
+
+    const question = normalizeGeneratedQuestion(rec, slot);
+    if (!question) {
+      return {
+        slot,
+        question: null,
+        attempts: 1,
+        lastError: "batch_invalid_question_shape",
+        durationMs: 0,
+      };
+    }
+    if (question.type !== slot.type) {
+      return {
+        slot,
+        question: null,
+        attempts: 1,
+        lastError: `batch_type_mismatch: got ${question.type}, expected ${slot.type}`,
+        durationMs: 0,
+      };
+    }
+    question.planSlotId = slot.slotId;
+    matched += 1;
+    return {
+      slot,
+      question,
+      attempts: 1,
+      durationMs: 0,
+    };
+  });
+
+  // If the batch produced < 60% usable slots, flag it so the caller can fall
+  // back to single-slot entirely instead of salvaging a half-formed batch.
+  const salvageRatio = slots.length > 0 ? matched / slots.length : 0;
+  const batchFallbackReason =
+    salvageRatio < 0.6 ? "batch_low_salvage_ratio" : undefined;
+
+  return {
+    results,
+    batchFallbackReason,
+    batchDurationMs,
+    matched,
   };
 }
 

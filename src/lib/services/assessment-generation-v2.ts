@@ -23,12 +23,15 @@ import {
 import { planAssessment, type QuestionPlan } from "@/lib/services/assessment-planner";
 import {
   generateQuestionForSlot,
+  generateQuestionsForSlotBatch,
+  BATCH_MAX,
   type GenerationContext,
   type SlotGenerationResult,
 } from "@/lib/services/question-generator";
 import {
   critiqueAndRegenerate,
   criticBatchLLM,
+  criticProgrammatic,
   type CriticJudgment,
 } from "@/lib/services/question-critic";
 import { getGenerationAIProvider, getCheapAIProvider } from "@/lib/ai/provider";
@@ -72,6 +75,58 @@ export interface GenerateAssessmentV2Args {
 const GENERATION_CONCURRENCY = Number(
   process.env.ASSESSMENT_GENERATION_CONCURRENCY ?? "4"
 );
+
+// Batched generation groups slots by type and issues one LLM call per batch
+// (size ≤ BATCH_MAX). Invariant system prompt is paid once per batch instead
+// of once per slot, and OpenAI prompt caching still amortises it across
+// same-type batches. Defaults to ON; flip to "off" to fall back to the
+// per-slot path unchanged. Any slot a batch can't satisfy (missing slotId,
+// type mismatch, explicit error) transparently retries via generateQuestionForSlot.
+const BATCH_GENERATION_ENABLED =
+  (process.env.ASSESSMENT_GENERATION_BATCH ?? "on").toLowerCase() !== "off";
+
+// Selective LLM critic: the batched cheap-model critic confirms-pass almost
+// unconditionally on EASY + RECALL + rigor=0 slots that already passed the
+// programmatic layer. Skipping those from the batch saves ~300 tokens per
+// skipped slot and keeps the quality floor intact — the programmatic layer
+// still runs in critiqueAndRegenerate, and anything it flags triggers the
+// full per-slot regen path (which calls criticLLM on retries). Any slot
+// flagged by the programmatic layer, any slot with rigor ≥ 1, any non-EASY
+// or non-RECALL slot, or any professor-pinned "important topic" slot still
+// goes through the batch critic as before.
+const SELECTIVE_CRITIC_ENABLED =
+  (process.env.ASSESSMENT_CRITIC_SELECTIVE ?? "on").toLowerCase() !== "off";
+
+/** Slot-level skip predicate. Programmatic-critic verdict is checked at the
+ *  call site (it's the reason for the earlier-than-usual programmatic run). */
+function shouldSkipLLMCritic(slot: QuestionPlan, progVerdict: string): boolean {
+  if (slot.difficulty !== "EASY") return false;
+  if (slot.cognitiveLevel !== "RECALL") return false;
+  if (slot.rigorBoost >= 1) return false;
+  if (slot.isImportantTopic) return false;
+  if (progVerdict !== "pass") return false;
+  return true;
+}
+
+/** A synthesised pass judgment used to seed critiqueAndRegenerate when the
+ *  batched LLM critic was skipped for this slot. The programmatic layer
+ *  still runs downstream — if it dissents, the merged verdict wins and the
+ *  regen loop's per-slot criticLLM call takes over. */
+function synthesisedPassJudgment(): CriticJudgment {
+  return {
+    verdict: "pass",
+    score: 1,
+    findings: [
+      {
+        layer: "llm",
+        code: "llm_critic_skipped_selective",
+        severity: "info",
+        message:
+          "LLM critic skipped: slot matched EASY+RECALL+rigor=0+!important and passed programmatic critic.",
+      },
+    ],
+  };
+}
 
 export async function generateAssessmentV2(
   args: GenerateAssessmentV2Args
@@ -292,20 +347,147 @@ export async function generateAssessmentV2(
       policy,
     };
 
-    // Produce an initial question per slot in parallel (bounded concurrency).
-    // Then critique-and-regenerate each one (also bounded). This keeps the
-    // worst case at 3× LLM calls per slot (initial + 2 retries) while
-    // surfacing progress steadily to the SSE stream.
-    const completedCounter = { n: 0 };
+    // Produce an initial question per slot. When batching is enabled (default)
+    // we group slots by type and issue one LLM call per batch of ≤ BATCH_MAX
+    // same-type slots — the invariant system prompt is paid once per batch
+    // rather than once per slot. Slots the batch can't satisfy (missing
+    // slotId, type mismatch, explicit per-item error, or whole-batch JSON
+    // failure) fall back transparently to per-slot generation, which keeps
+    // the single-slot type-retry and revisionNotes paths intact for regen.
+    //
+    // SSE contract is preserved: we emit one `generation:slot-complete` per
+    // slot in plan order so the wizard progress UI doesn't change.
+    const initialResults: SlotGenerationResult[] = new Array(plan.slots.length);
 
-    const initialResults = await parallelMap(
-      plan.slots,
-      GENERATION_CONCURRENCY,
-      async (slot) => {
+    // Index each slot by slotId for mapping batch results back into the
+    // plan-order results array without shifting indices.
+    const slotOrderById = new Map<string, number>();
+    plan.slots.forEach((s, i) => slotOrderById.set(s.slotId, i));
+
+    if (BATCH_GENERATION_ENABLED) {
+      // Group slots by type, chunk each group into ≤ BATCH_MAX batches.
+      const slotsByType = new Map<string, QuestionPlan[]>();
+      for (const s of plan.slots) {
+        const list = slotsByType.get(s.type) ?? [];
+        list.push(s);
+        slotsByType.set(s.type, list);
+      }
+      const batches: QuestionPlan[][] = [];
+      for (const group of slotsByType.values()) {
+        for (let i = 0; i < group.length; i += BATCH_MAX) {
+          batches.push(group.slice(i, i + BATCH_MAX));
+        }
+      }
+
+      logger.info("assessment-generation-v2: batched generation", {
+        assessmentId,
+        batches: batches.length,
+        totalSlots: plan.slots.length,
+        byType: Object.fromEntries(
+          Array.from(slotsByType.entries()).map(([t, g]) => [t, g.length])
+        ),
+      });
+
+      await parallelMap(batches, GENERATION_CONCURRENCY, async (batch) => {
+        const batchResult = await generateQuestionsForSlotBatch(batch, ctx, {
+          provider: genCfg.provider,
+        });
+
+        // Whole-batch fallback: if the LLM threw, returned unparseable JSON,
+        // or salvaged < 60% of items, retry every slot in this batch via
+        // the single-slot path. This preserves the regen loop's contract
+        // and burns an extra per-slot call only when the batched call
+        // produced nothing usable.
+        if (batchResult.batchFallbackReason) {
+          logger.warn("assessment-generation-v2: batch fallback to per-slot", {
+            assessmentId,
+            type: batch[0].type,
+            batchSize: batch.length,
+            matched: batchResult.matched,
+            reason: batchResult.batchFallbackReason,
+          });
+          await parallelMap(
+            batch,
+            Math.max(1, Math.floor(GENERATION_CONCURRENCY / 2)),
+            async (slot) => {
+              const r = await generateQuestionForSlot(slot, ctx, {
+                provider: genCfg.provider,
+              });
+              const idx = slotOrderById.get(slot.slotId)!;
+              initialResults[idx] = r;
+              onProgress?.({
+                stage: "generation:slot-complete",
+                order: slot.order,
+                total: plan.slots.length,
+                durationMs: r.durationMs,
+                attempts: r.attempts,
+                failed: r.question === null,
+              } satisfies GenerationProgressEvent);
+            }
+          );
+          return;
+        }
+
+        // Partial salvage: keep every matched item from the batch, retry
+        // only the unmatched ones individually. Also attribute the batched
+        // wall-clock cost across matched items so telemetry stays useful.
+        const matchedSlotIds = new Set<string>();
+        const perMatchedDuration =
+          batchResult.matched > 0
+            ? Math.round(batchResult.batchDurationMs / batchResult.matched)
+            : 0;
+        for (const r of batchResult.results) {
+          if (r.question) {
+            matchedSlotIds.add(r.slot.slotId);
+            const annotated: SlotGenerationResult = {
+              ...r,
+              durationMs: perMatchedDuration,
+            };
+            const idx = slotOrderById.get(r.slot.slotId)!;
+            initialResults[idx] = annotated;
+            onProgress?.({
+              stage: "generation:slot-complete",
+              order: r.slot.order,
+              total: plan.slots.length,
+              durationMs: annotated.durationMs,
+              attempts: annotated.attempts,
+              failed: false,
+            } satisfies GenerationProgressEvent);
+          }
+        }
+        const unmatchedSlots = batch.filter(
+          (s) => !matchedSlotIds.has(s.slotId)
+        );
+        if (unmatchedSlots.length > 0) {
+          await parallelMap(
+            unmatchedSlots,
+            Math.max(1, Math.floor(GENERATION_CONCURRENCY / 2)),
+            async (slot) => {
+              const r = await generateQuestionForSlot(slot, ctx, {
+                provider: genCfg.provider,
+              });
+              const idx = slotOrderById.get(slot.slotId)!;
+              initialResults[idx] = r;
+              onProgress?.({
+                stage: "generation:slot-complete",
+                order: slot.order,
+                total: plan.slots.length,
+                durationMs: r.durationMs,
+                attempts: r.attempts,
+                failed: r.question === null,
+              } satisfies GenerationProgressEvent);
+            }
+          );
+        }
+      });
+    } else {
+      // Legacy per-slot path — identical to the pre-batching behaviour.
+      await parallelMap(plan.slots, GENERATION_CONCURRENCY, async (slot) => {
         const r = await generateQuestionForSlot(slot, ctx, {
           provider: genCfg.provider,
         });
-        completedCounter.n += 1;
+        const idx = slotOrderById.get(slot.slotId)!;
+        initialResults[idx] = r;
         onProgress?.({
           stage: "generation:slot-complete",
           order: slot.order,
@@ -314,9 +496,8 @@ export async function generateAssessmentV2(
           attempts: r.attempts,
           failed: r.question === null,
         } satisfies GenerationProgressEvent);
-        return r;
-      }
-    );
+      });
+    }
 
     // ── Critique: batched first pass ──
     //
@@ -327,21 +508,44 @@ export async function generateAssessmentV2(
     // fall back to pass-through + programmatic floor. Any "revise" slot
     // still regens per-slot (with its own criticLLM call) so regen
     // feedback quality is unchanged.
-    const batchItems = initialResults
-      .filter((r) => r.question !== null)
-      .map((r) => ({
-        question: r.question!,
-        slot: r.slot,
-        unit: r.slot.unit,
-      }));
+    const successful = initialResults.filter((r) => r.question !== null);
+
+    // Selective critic: run programmatic critic once up-front on each
+    // successful slot, then only send slots that need LLM judgment to the
+    // batched cheap-model critic. Skipped slots get a synthesised pass
+    // judgment as their seed — the programmatic layer still runs inside
+    // critiqueAndRegenerate and any dissent triggers the regen loop with
+    // its own per-slot criticLLM call.
+    const batchJudgments = new Map<string, CriticJudgment>();
+    const sendToBatch: { question: GeneratedAssessmentQuestion; slot: QuestionPlan; unit: typeof successful[number]["slot"]["unit"] }[] = [];
+    let skippedByFilter = 0;
+
+    for (const r of successful) {
+      const q = r.question!;
+      if (SELECTIVE_CRITIC_ENABLED) {
+        const prog = criticProgrammatic(q, r.slot, r.slot.unit);
+        if (shouldSkipLLMCritic(r.slot, prog.verdict)) {
+          batchJudgments.set(r.slot.slotId, synthesisedPassJudgment());
+          skippedByFilter += 1;
+          continue;
+        }
+      }
+      sendToBatch.push({ question: q, slot: r.slot, unit: r.slot.unit });
+    }
 
     const batchStart = Date.now();
-    const batchJudgments = await criticBatchLLM(batchItems, {
-      provider: critCfg.provider,
-    });
+    if (sendToBatch.length > 0) {
+      const llmJudgments = await criticBatchLLM(sendToBatch, {
+        provider: critCfg.provider,
+      });
+      for (const [slotId, j] of llmJudgments) {
+        batchJudgments.set(slotId, j);
+      }
+    }
     logger.info("assessment-generation-v2: batched critic complete", {
       assessmentId,
-      itemCount: batchItems.length,
+      sentToLLM: sendToBatch.length,
+      skippedByFilter,
       judgmentCount: batchJudgments.size,
       durationMs: Date.now() - batchStart,
     });

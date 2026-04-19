@@ -231,7 +231,154 @@ async function main() {
   console.log(`Course:    ${course.code} - ${course.title}`);
   console.log(`Assessment: ${assessment.title} (${questionData.length} questions)`);
 
+  // Flag-gated: load the CS 47 syllabus fixture. See prisma/seeds/README.md
+  // for the contract and the placeholder warning.
+  if (process.env.SEED_CS47_SYLLABUS === "true") {
+    await seedCs47Syllabus(db);
+  }
+
   await db.$disconnect();
+}
+
+async function seedCs47Syllabus(db: PrismaClient) {
+  const professorEmail = process.env.SEED_CS47_PROFESSOR_EMAIL ?? "prof@demo.edu";
+  const courseCode = "CS 47";
+
+  const professor = await db.user.findUnique({
+    where: { email: professorEmail },
+    select: { id: true },
+  });
+  if (!professor) {
+    console.warn(
+      `[cs47-syllabus] Professor with email "${professorEmail}" not found — create the account or set SEED_CS47_PROFESSOR_EMAIL. Skipping.`
+    );
+    return;
+  }
+
+  const course = await db.course.findFirst({
+    where: { code: courseCode, professorId: professor.id },
+    select: { id: true },
+  });
+  if (!course) {
+    console.warn(
+      `[cs47-syllabus] No course with code="${courseCode}" owned by ${professorEmail}. Create the course, then re-run with SEED_CS47_SYLLABUS=true.`
+    );
+    return;
+  }
+
+  const existing = await db.syllabus.findUnique({ where: { courseId: course.id }, select: { id: true } });
+  if (existing) {
+    console.log("[cs47-syllabus] Syllabus already exists; skipping (delete via API to reseed).");
+    return;
+  }
+
+  const { readFileSync } = await import("node:fs");
+  const { fileURLToPath } = await import("node:url");
+  const { dirname, resolve } = await import("node:path");
+  const here = dirname(fileURLToPath(import.meta.url));
+  const fixturePath = resolve(here, "./seeds/cs47-syllabus.json");
+  const raw = readFileSync(fixturePath, "utf8");
+  const fixture = JSON.parse(raw) as {
+    title?: string;
+    termStartDate: string;
+    termEndDate: string;
+    weeks: Array<{
+      weekNumber: number;
+      startDate: string | null;
+      endDate: string | null;
+      title?: string | null;
+      theme?: string | null;
+      isBreak: boolean;
+      lessons: Array<{
+        lessonNumber: number;
+        globalLessonNumber: number | null;
+        kind: string;
+        title: string;
+        summary?: string | null;
+        scheduledAt: string | null;
+        durationMinutes: number | null;
+        topics: string[];
+        concepts: string[];
+        objectives: string[];
+      }>;
+    }>;
+    keyDates: Array<{
+      type: string;
+      title: string;
+      description: string | null;
+      date: string;
+      endDate: string | null;
+    }>;
+  };
+
+  // Fire-and-forget, synchronous over the weeks list — the fixture is tiny.
+  const syllabus = await db.syllabus.create({
+    data: {
+      courseId: course.id,
+      title: fixture.title ?? `${courseCode} Syllabus`,
+      termStartDate: new Date(fixture.termStartDate),
+      termEndDate: new Date(fixture.termEndDate),
+      sourceType: "MANUAL",
+      sourceRawText: raw,
+      parseStatus: "READY",
+      parseVersion: 1,
+      isPublished: false,
+    },
+  });
+
+  for (const w of fixture.weeks) {
+    const week = await db.syllabusWeek.create({
+      data: {
+        syllabusId: syllabus.id,
+        weekNumber: w.weekNumber,
+        startDate: new Date(w.startDate ?? syllabus.termStartDate),
+        endDate: new Date(w.endDate ?? syllabus.termEndDate),
+        title: w.title ?? null,
+        theme: w.theme ?? null,
+        isBreak: w.isBreak,
+        sortOrder: w.weekNumber,
+      },
+    });
+    for (const l of w.lessons) {
+      await db.syllabusLesson.create({
+        data: {
+          syllabusId: syllabus.id,
+          weekId: week.id,
+          lessonNumber: l.lessonNumber,
+          globalLessonNumber: l.globalLessonNumber,
+          // Lesson kind is a string in the fixture; cast to enum — invalid
+          // values fall back to LECTURE.
+          kind: ["LECTURE","DISCUSSION","LAB","RECITATION","EXAM","HOLIDAY","REVIEW","OTHER"].includes(l.kind)
+            ? (l.kind as "LECTURE")
+            : "LECTURE",
+          title: l.title,
+          summary: l.summary ?? null,
+          scheduledAt: l.scheduledAt ? new Date(l.scheduledAt) : null,
+          durationMinutes: l.durationMinutes,
+          sortOrder: l.lessonNumber,
+        },
+      });
+    }
+  }
+
+  for (const kd of fixture.keyDates) {
+    await db.syllabusKeyDate.create({
+      data: {
+        syllabusId: syllabus.id,
+        type: ["EXAM","MIDTERM","FINAL","ASSIGNMENT_DUE","PROJECT_DUE","HOLIDAY","BREAK","DROP_DEADLINE","OTHER"].includes(kd.type)
+          ? (kd.type as "EXAM")
+          : "OTHER",
+        title: kd.title,
+        description: kd.description,
+        date: new Date(kd.date),
+        endDate: kd.endDate ? new Date(kd.endDate) : null,
+      },
+    });
+  }
+
+  console.log(
+    `[cs47-syllabus] Seeded ${fixture.weeks.length} weeks / ${fixture.keyDates.length} key dates on course ${courseCode}.`
+  );
 }
 
 main().catch((e) => {

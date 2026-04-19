@@ -25,6 +25,7 @@ import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { MobileNav } from "./mobile-nav";
 import { NotificationBell } from "./notification-bell";
 import { ThemeToggle } from "./theme-toggle";
+import { StudentContextChip } from "./student-context-chip";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -125,8 +126,11 @@ export function StudentSidebar() {
         </div>
       </div>
 
+      {/* ── Active-course week context chip (only renders for single-active-course students) ── */}
+      <StudentContextChip />
+
       {/* ── Navigation ── */}
-      <nav className="flex-1 flex flex-col px-3 py-4 gap-0.5 overflow-y-auto">
+      <nav className="flex-1 flex flex-col px-3 pt-1 pb-4 gap-0.5 overflow-y-auto">
         {navGroups.map((group, gi) => (
           <div key={gi} className={cn(gi > 0 && "mt-5")}>
             {group.label && (

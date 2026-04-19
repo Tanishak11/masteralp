@@ -5,7 +5,9 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 
-const tabs = [
+type Tab = { name: string; segment: string };
+
+const BASE_TABS: Tab[] = [
   { name: "Overview", segment: "" },
   { name: "Assessments", segment: "/assessments" },
   { name: "Students", segment: "/students" },
@@ -19,7 +21,28 @@ const tabs = [
   { name: "Settings", segment: "/settings" },
 ];
 
-export function CourseSubNav({ courseId }: { courseId: string }) {
+function buildTabs(syllabusEnabled: boolean): Tab[] {
+  if (!syllabusEnabled) return BASE_TABS;
+  // Insert Syllabus between Taxonomy (outline) and Materials (content) — matches
+  // the "outline → graph → content" mental model flagged in the plan.
+  const out: Tab[] = [];
+  for (const t of BASE_TABS) {
+    if (t.segment === "/materials") {
+      out.push({ name: "Syllabus", segment: "/syllabus" });
+    }
+    out.push(t);
+  }
+  return out;
+}
+
+export function CourseSubNav({
+  courseId,
+  syllabusEnabled = false,
+}: {
+  courseId: string;
+  syllabusEnabled?: boolean;
+}) {
+  const tabs = buildTabs(syllabusEnabled);
   const pathname = usePathname();
   const base = `/professor/courses/${courseId}`;
   const scrollRef = useRef<HTMLDivElement>(null);

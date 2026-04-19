@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { env } from "@/lib/env";
 import { redirect, notFound } from "next/navigation";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
@@ -10,6 +11,8 @@ import { MasteryCard } from "@/components/features/mastery/mastery-card";
 import { StreakBadge } from "@/components/features/study-plan/streak-badge";
 import { StatCard } from "@/components/layout/stat-card";
 import { EmptyState } from "@/components/layout/empty-state";
+import { getWeekOverview } from "@/lib/services/syllabus-week-overview";
+import { WeekFirstClassHome } from "./_week-first-class-home";
 import {
   ArrowRight,
   BookMarked,
@@ -20,6 +23,7 @@ import {
   CheckCircle2,
   AlertCircle,
   Zap,
+  ChevronRight,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PerformanceTrend } from "@/components/features/analytics/performance-trend";
@@ -149,6 +153,226 @@ export default async function StudentCourseDetailPage({
       score: Math.round(a.percentage ?? 0),
     }));
 
+  // ── v2 week-first home ───────────────────────────────────────────────
+  // Branch on SYLLABUS_UI_MODE + published syllabus + active term.
+  // getWeekOverview returns null on any of: no syllabus / not published /
+  // before-term / after-term / gap between weeks. In those cases we fall
+  // through to the existing v1 layout below.
+  const v2Enabled =
+    env.SYLLABUS_UI_MODE === "v2" && env.SYLLABUS_FEATURE === "on";
+  const weekOverview = v2Enabled
+    ? await getWeekOverview(courseId, "current", { studentId: session.user.id })
+    : null;
+
+  if (weekOverview) {
+    return (
+      <div className="space-y-6">
+        <PageHeader
+          title={enrollment.course.title}
+          description={`${enrollment.course.code} · ${enrollment.course.term} · ${enrollment.course.professor.name}`}
+        >
+          <StreakBadge streak={streak?.currentStreak ?? 0} />
+        </PageHeader>
+
+        {/* Week-first hero + agenda + mastery spotlight */}
+        <WeekFirstClassHome courseId={courseId} overview={weekOverview} />
+
+        {/* Pending assessments hero stays prominent in v2 — it's the
+            "take action now" strip regardless of week framing. */}
+        {pendingAssessments.length > 0 && (
+          <Card className="border-2 border-primary/50 bg-gradient-to-br from-primary/5 to-primary/[0.02] shadow-md">
+            <CardContent className="py-5">
+              <div className="flex items-start gap-4">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-primary/10 dark:bg-primary/20">
+                  <Zap className="h-6 w-6 text-primary" />
+                </div>
+                <div className="flex-1 min-w-0">
+                  <h2 className="text-lg font-semibold">
+                    {pendingAssessments.length === 1
+                      ? "1 assessment waiting for you"
+                      : `${pendingAssessments.length} assessments waiting for you`}
+                  </h2>
+                  <div className="mt-4 grid gap-2 sm:grid-cols-2">
+                    {pendingAssessments.slice(0, 4).map((a) => (
+                      <Link
+                        key={a.id}
+                        href={`/student/assessments/${a.id}`}
+                        className={`group flex items-center justify-between gap-3 rounded-lg border-2 bg-background p-3 transition-all hover:border-primary hover:shadow-md ${
+                          a.isOverdue
+                            ? "border-destructive/50"
+                            : a.isDueSoon
+                              ? "border-warning/50"
+                              : "border-border"
+                        }`}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold truncate">{a.title}</p>
+                          <div className="mt-0.5 flex items-center gap-2 text-xs">
+                            <Badge variant="secondary" className="h-5 px-1.5 text-[10px] capitalize">
+                              {a.type.toLowerCase()}
+                            </Badge>
+                            {a.isOverdue && (
+                              <span className="inline-flex items-center gap-0.5 text-destructive font-medium">
+                                <AlertCircle className="h-3 w-3" />
+                                Overdue
+                              </span>
+                            )}
+                            {a.isDueSoon && !a.isOverdue && a.daysUntil !== null && (
+                              <span className="inline-flex items-center gap-0.5 text-warning font-medium">
+                                <AlertCircle className="h-3 w-3" />
+                                Due in {a.daysUntil}
+                                {a.daysUntil === 0 ? " (today)" : "d"}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                        <ArrowRight className="h-4 w-4 text-muted-foreground shrink-0 group-hover:text-primary group-hover:translate-x-0.5 transition-all" />
+                      </Link>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
+        <CourseLeaderboard courseId={courseId} />
+
+        {/* Collapsed all-course progress: the prior v1 two-column grid
+            (concept mastery + completed attempts) + trend chart. Default
+            collapsed so the week is the hero, but one click away for
+            students who want the full picture. */}
+        <details className="group rounded-xl border bg-card">
+          <summary className="cursor-pointer list-none px-5 py-3 text-sm font-semibold flex items-center gap-2 hover:bg-muted/30 transition-colors">
+            <ChevronRight className="h-4 w-4 transition-transform group-open:rotate-90" />
+            All-course progress
+            <span className="ml-auto text-xs font-normal text-muted-foreground">
+              {attempts.length} completed · {masteredCount}/{conceptMastery.length} mastered
+            </span>
+          </summary>
+          <div className="space-y-6 border-t p-5">
+            {trendData.length >= 2 && (
+              <PerformanceTrend data={trendData} title="Your score trend" />
+            )}
+
+            {/* Study plan progress */}
+            {studyPlan && (
+              <Card className="border-primary/20 bg-primary/[0.02]">
+                <CardContent>
+                  <div className="flex items-center justify-between mb-3">
+                    <div className="flex items-center gap-2">
+                      <BookMarked className="h-4 w-4 text-primary" />
+                      <span className="text-sm font-medium">Study Plan</span>
+                      {studyPlan.progressState && (
+                        <Badge variant="secondary" className="text-xs font-normal">
+                          {PROGRESS_LABELS[studyPlan.progressState] ?? studyPlan.progressState}
+                        </Badge>
+                      )}
+                    </div>
+                    <Link
+                      href="/student/study-plan"
+                      className="text-sm font-medium text-primary hover:underline inline-flex items-center gap-1"
+                    >
+                      Open plan
+                      <ArrowRight className="h-4 w-4" />
+                    </Link>
+                  </div>
+                  <Progress value={planProgress} className="h-2 mb-1.5" />
+                  <p className="text-xs text-muted-foreground">
+                    {completedMissions}/{planMissions.length} missions completed
+                  </p>
+                </CardContent>
+              </Card>
+            )}
+
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+              <Card>
+                <CardHeader>
+                  <CardTitle className="font-medium flex items-center gap-2">
+                    <Target className="h-4 w-4" />
+                    Concept mastery
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {conceptMastery.length === 0 ? (
+                    <EmptyState
+                      icon={Target}
+                      title="No mastery data yet"
+                      description="Complete an assessment to see your concept mastery here."
+                      compact
+                      bordered
+                    />
+                  ) : (
+                    <div className="space-y-2">
+                      {conceptMastery.slice(0, 8).map((m) => (
+                        <MasteryCard
+                          key={m.id}
+                          name={m.concept.name}
+                          score={m.score}
+                          level={m.level}
+                          hasMisconceptions={m.hasMisconceptions}
+                          isUnstable={m.isUnstable}
+                        />
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+              <Card>
+                <CardHeader>
+                  <CardTitle className="font-medium flex items-center gap-2">
+                    <CheckCircle2 className="h-4 w-4" />
+                    Completed ({attempts.length})
+                  </CardTitle>
+                </CardHeader>
+                <CardContent>
+                  {attempts.length === 0 ? (
+                    <EmptyState
+                      icon={CheckCircle2}
+                      title="Nothing completed yet"
+                      description="Submit an assessment and your results will appear here."
+                      compact
+                      bordered
+                    />
+                  ) : (
+                    <div className="space-y-2">
+                      {attempts.slice(0, 10).map((a) => (
+                        <Link
+                          key={a.id}
+                          href={`/student/assessments/${a.assessmentId}/results/${a.id}`}
+                          className="flex items-center justify-between rounded-lg border p-3 transition-colors hover:bg-muted/30"
+                        >
+                          <div>
+                            <p className="text-sm font-medium">{a.assessment.title}</p>
+                            <p className="text-xs text-muted-foreground">
+                              {a.submittedAt ? new Date(a.submittedAt).toLocaleDateString() : ""}
+                            </p>
+                          </div>
+                          <span
+                            className={`text-sm font-semibold tabular-nums ${
+                              (a.percentage ?? 0) >= 70
+                                ? "text-success"
+                                : (a.percentage ?? 0) >= 50
+                                  ? "text-warning"
+                                  : "text-destructive"
+                            }`}
+                          >
+                            {a.percentage != null ? `${Math.round(a.percentage)}%` : "\u2014"}
+                          </span>
+                        </Link>
+                      ))}
+                    </div>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          </div>
+        </details>
+      </div>
+    );
+  }
+
+  // ── v1 fallback (existing layout, unchanged) ────────────────────────
   return (
     <div className="space-y-6">
       <PageHeader
@@ -273,6 +497,28 @@ export default async function StudentCourseDetailPage({
 
       {trendData.length >= 2 && (
         <PerformanceTrend data={trendData} title="Your score trend" />
+      )}
+
+      {env.SYLLABUS_FEATURE === "on" && (
+        <Card className="mb-6">
+          <CardContent className="flex items-center gap-4 py-4">
+            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary shrink-0">
+              <BookMarked className="h-5 w-5" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-sm font-semibold">Graded work</p>
+              <p className="text-xs text-muted-foreground mt-0.5">
+                See everything affecting your grade — exams, projects, assignments — and start a focused study session per deliverable.
+              </p>
+            </div>
+            <Button asChild size="sm" variant="outline">
+              <Link href={`/student/courses/${courseId}/deliverables`}>
+                View graded work
+                <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
       )}
 
       <CourseLeaderboard courseId={courseId} />

@@ -417,6 +417,9 @@ model Course {
   interventions  Intervention[]
   reports        Report[]
 
+  /// Syllabus-derived course skeleton (0..1). See syllabus models at end of schema.
+  syllabus Syllabus?
+
   @@unique([code, term, universityId])
   @@index([professorId])
   @@index([universityId])
@@ -445,9 +448,11 @@ model Topic {
   name      String
   sortOrder Int    @default(0)
 
-  course    Course          @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  questions QuestionTopic[]
-  mastery   TopicMastery[]
+  course            Course                 @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  questions         QuestionTopic[]
+  mastery           TopicMastery[]
+  syllabusLessons   SyllabusLessonTopic[]
+  syllabusKeyDates  SyllabusKeyDateTopic[]
 
   @@unique([courseId, name])
   @@map("topics")
@@ -459,9 +464,11 @@ model Concept {
   name      String
   sortOrder Int    @default(0)
 
-  course    Course            @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  questions QuestionConcept[]
-  mastery   ConceptMastery[]
+  course            Course                    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  questions         QuestionConcept[]
+  mastery           ConceptMastery[]
+  syllabusLessons   SyllabusLessonConcept[]
+  syllabusKeyDates  SyllabusKeyDateConcept[]
 
   /// Prerequisite graph — concepts this one depends on, and concepts that
   /// depend on this one. Used to enforce pedagogical sequencing so we don't
@@ -517,8 +524,9 @@ model LearningObjective {
   description String
   sortOrder   Int    @default(0)
 
-  course    Course              @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  questions QuestionObjective[]
+  course          Course                    @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  questions       QuestionObjective[]
+  syllabusLessons SyllabusLessonObjective[]
 
   @@unique([courseId, code])
   @@map("learning_objectives")
@@ -547,6 +555,7 @@ model Assessment {
   retakes          RetakeVersion[]
   generationConfig AssessmentGenerationConfig?
   materialLinks    AssessmentMaterial[]
+  syllabusKeyDates SyllabusKeyDate[]
 
   @@index([courseId])
   @@index([courseId, status])
@@ -985,6 +994,10 @@ model Material {
   moduleOrUnit        String?
   chapterRef          String?
 
+  /// Syllabus lesson this material is attached to (optional). Nullable so
+  /// existing materials without lesson tagging continue to work unchanged.
+  syllabusLessonId String?
+
   user               User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
   folder             MaterialFolder?          @relation(fields: [folderId], references: [id], onDelete: SetNull)
   chunks             MaterialChunk[]
@@ -1001,6 +1014,9 @@ model Material {
   /// Reverse relations for the new junction tables.
   assessmentLinks    AssessmentMaterial[]
   studyPlanLinks     StudyPlanMaterial[]
+  /// Syllabus relations.
+  syllabusLesson     SyllabusLesson?          @relation("MaterialSyllabusLesson", fields: [syllabusLessonId], references: [id], onDelete: SetNull)
+  syllabusSourceFor  Syllabus[]               @relation("SyllabusSourceMaterial")
 
   @@index([userId])
   @@index([userId, processingStatus])
@@ -1009,6 +1025,7 @@ model Material {
   @@index([difficulty])
   @@index([materialType])
   @@index([moduleOrUnit])
+  @@index([syllabusLessonId])
   @@map("materials")
 }
 
@@ -1152,6 +1169,49 @@ enum LinkSource {
   AI_INFERRED // LLM said this maps to that course entity
   MANUAL // a professor confirmed or set the link
   UNLINKED // no candidate found yet
+}
+
+// ─── SYLLABUS ────────────────────────────────────────────────────────────────
+// Syllabus-driven course skeleton. One Syllabus per Course (unique).
+// Weeks contain Lessons; lessons carry junction-table links to existing
+// course Topic/Concept/LearningObjective rows so the mastery engine can
+// boost "current week" concepts without forking the taxonomy.
+
+enum SyllabusSourceType {
+  UPLOADED_FILE
+  PASTED_TEXT
+  MANUAL
+}
+
+enum SyllabusParseStatus {
+  PENDING
+  PARSING
+  READY
+  FAILED
+  NEEDS_REVIEW
+}
+
+enum SyllabusKeyDateType {
+  EXAM
+  MIDTERM
+  FINAL
+  ASSIGNMENT_DUE
+  PROJECT_DUE
+  HOLIDAY
+  BREAK
+  DROP_DEADLINE
+  OTHER
+}
+
+enum SyllabusLessonKind {
+  LECTURE
+  DISCUSSION
+  LAB
+  RECITATION
+  EXAM
+  HOLIDAY
+  REVIEW
+  OTHER
 }
 
 model MaterialTopicEntry {
@@ -1858,4 +1918,262 @@ model SessionQuestion {
   @@index([sessionId, phase])
   @@index([sessionId, sortOrder])
   @@map("session_questions")
+}
+
+// ─── SYLLABUS MODELS ─────────────────────────────────────────────────────────
+
+/// Syllabus-derived course skeleton. One per Course. Parsed from an
+/// uploaded PDF/DOCX or pasted text via the LLM pipeline in
+/// `src/lib/services/syllabus-parser.ts`. `isPublished` gates the
+/// daily-composer current-week boost — unreviewed syllabi don't affect
+/// student-facing mission selection.
+model Syllabus {
+  id                 String              @id @default(cuid())
+  courseId           String              @unique
+  title              String
+  description        String?
+  termStartDate      DateTime
+  termEndDate        DateTime
+  /// 0=Sun..6=Sat; used to align calendar weeks with the institution's schedule.
+  weekStartsOn       Int                 @default(1)
+  /// IANA timezone for day-boundary math. Defaults to Pacific for the
+  /// Stanford pilot; should be set from the University row later.
+  timeZone           String              @default("America/Los_Angeles")
+  sourceType         SyllabusSourceType
+  sourceMaterialId   String?
+  /// Snapshot of the text we fed the LLM. Kept so `/reparse` is deterministic
+  /// against the same source even after the Material is deleted or re-OCRed.
+  sourceRawText      String?             @db.Text
+  parseStatus        SyllabusParseStatus @default(PENDING)
+  parseError         String?
+  parseVersion       Int                 @default(0)
+  parseModel         String?
+  /// Professor flipped the reviewed-and-good switch. Gates mastery coupling.
+  isPublished        Boolean             @default(false)
+  /// Course-level grade composition, e.g. [{category:"Midterms", weight:0.40, notes?}, ...].
+  /// Null when the syllabus doesn't include an explicit weight table.
+  gradeBreakdown     Json?
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+
+  course         Course              @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  sourceMaterial Material?           @relation("SyllabusSourceMaterial", fields: [sourceMaterialId], references: [id], onDelete: SetNull)
+  weeks          SyllabusWeek[]
+  lessons        SyllabusLesson[]
+  keyDates       SyllabusKeyDate[]
+
+  @@index([parseStatus])
+  @@map("syllabi")
+}
+
+model SyllabusWeek {
+  id          String   @id @default(cuid())
+  syllabusId  String
+  /// 1-indexed, stable even if dates shift.
+  weekNumber  Int
+  startDate   DateTime
+  endDate     DateTime
+  title       String?
+  theme       String?
+  isBreak     Boolean  @default(false)
+  sortOrder   Int      @default(0)
+  notesMd     String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  syllabus Syllabus         @relation(fields: [syllabusId], references: [id], onDelete: Cascade)
+  lessons  SyllabusLesson[]
+  keyDates SyllabusKeyDate[]
+
+  @@unique([syllabusId, weekNumber])
+  @@index([syllabusId, startDate])
+  @@map("syllabus_weeks")
+}
+
+model SyllabusLesson {
+  id                  String             @id @default(cuid())
+  syllabusId          String
+  weekId              String
+  /// 1-indexed within week (1, 2, 3…).
+  lessonNumber        Int
+  /// Cumulative lecture number over the whole term, e.g. "Lecture 17". Optional.
+  globalLessonNumber  Int?
+  kind                SyllabusLessonKind @default(LECTURE)
+  title               String
+  summary             String?
+  scheduledAt         DateTime?
+  durationMinutes     Int?
+  sortOrder           Int                @default(0)
+  notesMd             String?            @db.Text
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  syllabus   Syllabus                     @relation(fields: [syllabusId], references: [id], onDelete: Cascade)
+  week       SyllabusWeek                 @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  topics     SyllabusLessonTopic[]
+  concepts   SyllabusLessonConcept[]
+  objectives SyllabusLessonObjective[]
+  materials  Material[]                   @relation("MaterialSyllabusLesson")
+
+  @@unique([weekId, lessonNumber])
+  @@index([syllabusId, scheduledAt])
+  @@map("syllabus_lessons")
+}
+
+/// Junction: Lesson ↔ Topic. Carries linkSource provenance so the
+/// "review unlinked extracted topics" UI can target rows. When topicId is
+/// null, the row still preserves `extractedName` for the professor to link
+/// or rename manually.
+model SyllabusLessonTopic {
+  id             String     @id @default(cuid())
+  lessonId       String
+  topicId        String?
+  extractedName  String
+  linkSource     LinkSource @default(UNLINKED)
+  linkConfidence Float?
+  createdAt      DateTime   @default(now())
+
+  lesson SyllabusLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  topic  Topic?         @relation(fields: [topicId], references: [id], onDelete: SetNull)
+
+  @@unique([lessonId, extractedName])
+  @@index([topicId])
+  @@index([linkSource])
+  @@map("syllabus_lesson_topics")
+}
+
+model SyllabusLessonConcept {
+  id             String     @id @default(cuid())
+  lessonId       String
+  conceptId      String?
+  extractedName  String
+  linkSource     LinkSource @default(UNLINKED)
+  linkConfidence Float?
+  createdAt      DateTime   @default(now())
+
+  lesson  SyllabusLesson @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  concept Concept?       @relation(fields: [conceptId], references: [id], onDelete: SetNull)
+
+  @@unique([lessonId, extractedName])
+  @@index([conceptId])
+  @@index([linkSource])
+  @@map("syllabus_lesson_concepts")
+}
+
+model SyllabusLessonObjective {
+  id             String     @id @default(cuid())
+  lessonId       String
+  objectiveId    String?
+  extractedName  String
+  linkSource     LinkSource @default(UNLINKED)
+  linkConfidence Float?
+  createdAt      DateTime   @default(now())
+
+  lesson    SyllabusLesson     @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  objective LearningObjective? @relation(fields: [objectiveId], references: [id], onDelete: SetNull)
+
+  @@unique([lessonId, extractedName])
+  @@index([objectiveId])
+  @@index([linkSource])
+  @@map("syllabus_lesson_objectives")
+}
+
+/// Exams, midterms, assignment due dates, breaks, drop deadlines — anything
+/// the professor wants on a timeline. Optionally linked to an Assessment
+/// row so the wizard can surface "this midterm's assessment" directly.
+///
+/// Graded-deliverable fields (gradeWeight, specText, rubricCriteria,
+/// skillsRequired, partnerMode, estimatedHours, isGraded) capture enough
+/// to drive student prep flows: the Deliverable study page renders
+/// spec+rubric, and the daily-composer boosts linked concepts when the
+/// deliverable is coming up. Non-graded rows (HOLIDAY/BREAK/DROP_DEADLINE)
+/// leave these fields null.
+model SyllabusKeyDate {
+  id             String              @id @default(cuid())
+  syllabusId     String
+  /// Denormalised for UI grouping. Keep in sync when `date` moves across week boundaries.
+  weekId         String?
+  type           SyllabusKeyDateType
+  title          String
+  description    String?
+  date           DateTime
+  endDate        DateTime?
+  assessmentId   String?
+  sortOrder      Int                 @default(0)
+  /// 0.0..1.0 fraction of the final grade this deliverable contributes.
+  /// Null when the syllabus doesn't state an explicit weight.
+  gradeWeight    Float?
+  /// Professor's exact wording for the weight ("30%", "150 pts", "pass/fail").
+  /// We preserve this even when gradeWeight is set so UIs can render both.
+  weightDisplay  String?
+  /// Full prose deliverable description (what the student must produce).
+  specText       String?             @db.Text
+  /// Array of { criterion, weight?, description?, maxPoints? }. Captured as
+  /// JSON rather than a dedicated table because professor edits happen via
+  /// Reparse in v1 (not a direct editor).
+  rubricCriteria Json?
+  /// Free-text skill list emitted by the parser before linking. After the
+  /// linker runs, the resolved rows live in SyllabusKeyDateTopic /
+  /// SyllabusKeyDateConcept — this field is the pre-link record kept so
+  /// the UI can show skills that failed to link.
+  skillsRequired Json?
+  /// "individual" | "pair" | "group" | "team". Null when not stated.
+  partnerMode    String?
+  /// Professor-stated effort estimate in hours. Null when not stated.
+  estimatedHours Int?
+  /// True for MIDTERM / FINAL / EXAM / PROJECT_DUE / ASSIGNMENT_DUE; used
+  /// to filter student-facing deliverable queries without type-set math.
+  /// Derived at materialize time from the type enum.
+  isGraded       Boolean             @default(false)
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  syllabus   Syllabus      @relation(fields: [syllabusId], references: [id], onDelete: Cascade)
+  week       SyllabusWeek? @relation(fields: [weekId], references: [id], onDelete: SetNull)
+  assessment Assessment?   @relation(fields: [assessmentId], references: [id], onDelete: SetNull)
+  topics     SyllabusKeyDateTopic[]
+  concepts   SyllabusKeyDateConcept[]
+
+  @@index([syllabusId, date])
+  @@index([assessmentId])
+  @@index([syllabusId, isGraded, date])
+  @@map("syllabus_key_dates")
+}
+
+/// Junction: KeyDate ↔ Topic. Mirrors SyllabusLessonTopic shape for
+/// consistency — same LinkSource provenance + extractedName fallback.
+model SyllabusKeyDateTopic {
+  id             String     @id @default(cuid())
+  keyDateId      String
+  topicId        String?
+  extractedName  String
+  linkSource     LinkSource @default(UNLINKED)
+  linkConfidence Float?
+  createdAt      DateTime   @default(now())
+
+  keyDate SyllabusKeyDate @relation(fields: [keyDateId], references: [id], onDelete: Cascade)
+  topic   Topic?          @relation(fields: [topicId], references: [id], onDelete: SetNull)
+
+  @@unique([keyDateId, extractedName])
+  @@index([topicId])
+  @@index([linkSource])
+  @@map("syllabus_key_date_topics")
+}
+
+model SyllabusKeyDateConcept {
+  id             String     @id @default(cuid())
+  keyDateId      String
+  conceptId      String?
+  extractedName  String
+  linkSource     LinkSource @default(UNLINKED)
+  linkConfidence Float?
+  createdAt      DateTime   @default(now())
+
+  keyDate SyllabusKeyDate @relation(fields: [keyDateId], references: [id], onDelete: Cascade)
+  concept Concept?        @relation(fields: [conceptId], references: [id], onDelete: SetNull)
+
+  @@unique([keyDateId, extractedName])
+  @@index([conceptId])
+  @@index([linkSource])
+  @@map("syllabus_key_date_concepts")
 }

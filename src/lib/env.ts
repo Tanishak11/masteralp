@@ -36,6 +36,21 @@ const envSchema = z.object({
   ///                    concepts + direct prerequisites (pilot only).
   /// "off"            — disable even when a published syllabus exists.
   SYLLABUS_COUPLING_MODE: z.enum(["soft", "hard", "off"]).default("soft"),
+
+  /// Syllabus-first UI mode. "v1" (default) keeps the current student class
+  /// dashboard + mastery path + professor course overview exactly as-is.
+  /// "v2" enables the week-first redesign: `WeekFirstClassHome` on
+  /// /student/courses/[id], weekly-bucketed Mastery Path, and syllabus-as-home
+  /// on /professor/courses/[id]. Gated separately from SYLLABUS_FEATURE so
+  /// we can flip UI independently of backend coupling semantics.
+  SYLLABUS_UI_MODE: z.enum(["v1", "v2"]).default("v1"),
+
+  /// Background AI lesson-suggestion on material upload. "off" (default)
+  /// keeps uploads fully manual. "on" fires `material-lesson-suggester`
+  /// after chunking; results appear in the upload UI's LessonLinkPrompt.
+  /// Separate flag so we can disable if the LLM is flaky without touching
+  /// the rest of the syllabus UI.
+  SYLLABUS_AI_SUGGEST: z.enum(["on", "off"]).default("off"),
 }).superRefine((env, ctx) => {
   // In production, the chosen storage backend must have its required vars set.
   // Prevents the silent "STORAGE_PROVIDER=supabase with no SUPABASE_URL falls

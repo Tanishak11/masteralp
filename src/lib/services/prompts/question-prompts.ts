@@ -256,6 +256,140 @@ export function emphasisClause(
   }
 }
 
+// ── Batch system prompt ────────────────────────────────────────────────────
+//
+// Used when the orchestrator sends N slots of the same TYPE in one LLM call.
+// Reuses the invariant prefix (intro + core rules + type block + schema) so
+// OpenAI's automatic prefix caching still kicks in — only the tail differs
+// from the single-slot path. The BATCH MODE block replaces the "exactly one
+// question" + single-object output schema with an array schema; each item's
+// slot-specific constraints (difficulty, cognitiveLevel, rigor, emphasis,
+// TF pin) are carried in the user prompt per-item instead of the system
+// prompt.
+
+export function buildBatchQuestionSystemPrompt(type: QuestionPlan["type"]): string {
+  return (
+    invariantPrefix(type) +
+    "\n\n" +
+    `BATCH MODE
+You will receive MULTIPLE slot specs in one request. Each ITEM block in the user prompt contains its own slot specification (type, difficulty, cognitiveLevel, rigorBoost, emphasisArea, points, slotId, optional TF pin) and its own UNIT. Write ONE question per ITEM, treating each ITEM's slot spec as an independent hard constraint exactly as in single-slot mode. Do not merge items, copy prompts between items, or skip items.
+
+If any single item cannot be honored, emit an error entry for just that item — keep the other items. Missing items will be retried individually.
+
+OUTPUT: Return ONLY a valid JSON object. No prose, no code fences.
+
+{
+  "questions": [
+    {
+      "slotId": "<from the ITEM header>",
+      "type": "${type}",
+      "prompt": "<stem that names the concept and honors this ITEM's slot spec>",
+      "options": [...],
+      "answerKey": { ... as specified above for this type },
+      "explanation": "<1–2 sentences grounded in THIS item's unit.fact; cite chunk id(s) from THIS item's sourceChunks>",
+      "difficulty": "<must match THIS item's slot difficulty>",
+      "points": <must match THIS item's slot points>,
+      "topic": "<topic the question tests>",
+      "concept": "<specific concept tested>",
+      "sourceReference": "<material title / section>",
+      "sourceChunks": ["<chunk id from THIS item's unit.sourceChunks>"],
+      "rationale": "<why this unit is worth assessing here>",
+      "questionCategory": "FOUNDATIONAL" | "APPLICATION" | "DIAGNOSTIC" | "ANALYTICAL",
+      "isHighPriority": <boolean>,
+      "planSlotId": "<echo THIS item's slotId>"
+    },
+    ...
+  ]
+}
+
+If a specific item cannot be satisfied, include for it an entry of the form:
+{ "slotId": "<item slotId>", "error": "<short reason>" }
+in the questions array. Keep all other items as full question objects.`
+  );
+}
+
+// ── Batch user prompt ──────────────────────────────────────────────────────
+//
+// Concatenates per-item blocks with clear delimiters so the model can pair
+// each ITEM to its own slotId. Mirrors the critic's buildBatchCriticUserPrompt
+// layout so the pattern is consistent across the pipeline.
+
+export interface BatchQuestionPromptInput {
+  slots: QuestionPlan[];
+  guidance: ProfessorGuidance;
+  policy: PolicyRules;
+  materialTitles: string[];
+  /** Optional per-slot revision notes on regen retries (keyed by slotId).
+   *  Unused on the initial batched call — present for symmetry with
+   *  buildQuestionUserPrompt. */
+  revisionNotesBySlotId?: Record<string, string>;
+}
+
+export function buildBatchQuestionUserPrompt(
+  input: BatchQuestionPromptInput
+): string {
+  const { slots, guidance, policy, materialTitles, revisionNotesBySlotId } = input;
+  if (slots.length === 0) return "No items to generate.";
+
+  const sharedParts: string[] = [];
+  sharedParts.push(
+    `Generate ONE ${slots[0].type} question per ITEM below (${slots.length} total). Each ITEM has its own slot spec and unit — treat independently.`
+  );
+  const guidanceBlock = buildGuidancePromptBlock(guidance);
+  if (guidanceBlock) sharedParts.push(guidanceBlock);
+  const policyBlock = buildPolicyPromptBlock(policy);
+  if (policyBlock) sharedParts.push(policyBlock);
+  if (materialTitles.length > 0) {
+    sharedParts.push(`Materials in scope: ${materialTitles.join(", ")}`);
+  }
+
+  const itemBlocks = slots.map((slot, i) => {
+    const header = `=== ITEM ${i + 1} / ${slots.length} (slotId=${slot.slotId}) ===`;
+    const specLines = [
+      `SLOT SPECIFICATION (HARD constraint for this ITEM):`,
+      `- type: ${slot.type}`,
+      `- difficulty: ${slot.difficulty}`,
+      `- cognitiveLevel: ${slot.cognitiveLevel}`,
+      `- rigorBoost: ${slot.rigorBoost}${slot.rigorBoost >= 2 ? " (requires ≥2 inferential steps)" : ""}${slot.rigorBoost >= 3 ? " + transfer to scenario beyond the unit text" : ""}`,
+      `- emphasisArea: ${slot.emphasisArea ?? "NONE"}`,
+      `- points: ${slot.points}`,
+      `- slotId: ${slot.slotId}`,
+    ];
+    if (slot.angle !== "primary") {
+      specLines.push(
+        `- angle: ${slot.angle} (this unit has been used before — approach from this angle)`
+      );
+    }
+    const spec = specLines.join("\n");
+
+    const bloom = bloomAnchoredDifficultyClause(slot.difficulty, slot.cognitiveLevel);
+    const rigor = rigorClause(slot.rigorBoost);
+    const emphasis = emphasisClause(slot.emphasisArea, slot.difficulty);
+    const pin = slot.type === "TRUE_FALSE" ? tfPinClause(slot) : "";
+    const unitBlock = buildUnitBlock(slot, slot.unit);
+    const notes = revisionNotesBySlotId?.[slot.slotId]?.trim();
+    const notesBlock =
+      notes && notes.length > 0
+        ? `\nREVISION NOTES for this ITEM (previous attempt was rejected — fix these):\n${notes}`
+        : "";
+
+    return `${header}
+${spec}
+
+${bloom}
+
+${rigor}
+
+${emphasis}${pin}
+
+${unitBlock}
+
+CITATION for this ITEM: include in "sourceChunks" ONLY ids from this ITEM's unit.sourceChunks list.${notesBlock}`;
+  });
+
+  return `${sharedParts.join("\n\n")}\n\n${itemBlocks.join("\n\n")}`;
+}
+
 // ── User prompt ────────────────────────────────────────────────────────────
 
 export function buildQuestionUserPrompt(input: PromptBuildInput): string {

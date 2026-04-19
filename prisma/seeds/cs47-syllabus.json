@@ -1,0 +1,225 @@
+{
+  "_placeholderWarning": "PLACEHOLDER CONTENT — replace with Prof. Paravastu's actual CS 47 syllabus before running the pilot seed. The 15-week outline below is a generic intro-CS skeleton used to exercise the loader and UI; it does not reflect the real course.",
+  "termStartDate": "2026-09-14",
+  "termEndDate": "2026-12-18",
+  "title": "CS 47 — Introduction to Programming Abstractions",
+  "weeks": [
+    {
+      "weekNumber": 1,
+      "startDate": "2026-09-14",
+      "endDate": "2026-09-20",
+      "title": "Welcome & Variables",
+      "theme": "Setup, first program, variables and primitive types",
+      "isBreak": false,
+      "lessons": [
+        {
+          "lessonNumber": 1,
+          "globalLessonNumber": 1,
+          "kind": "LECTURE",
+          "title": "Course intro and setup",
+          "summary": "Syllabus walkthrough, dev environment, first 'Hello World'.",
+          "scheduledAt": null,
+          "durationMinutes": 50,
+          "topics": ["Course logistics"],
+          "concepts": [],
+          "objectives": ["Build and run a first program"]
+        },
+        {
+          "lessonNumber": 2,
+          "globalLessonNumber": 2,
+          "kind": "LECTURE",
+          "title": "Variables and primitive types",
+          "summary": "Declaration, assignment, integer/float/boolean/string basics.",
+          "scheduledAt": null,
+          "durationMinutes": 50,
+          "topics": ["Variables"],
+          "concepts": ["Primitive types", "Variable assignment"],
+          "objectives": ["Declare and use primitive-typed variables"]
+        }
+      ]
+    },
+    {
+      "weekNumber": 2,
+      "startDate": "2026-09-21",
+      "endDate": "2026-09-27",
+      "title": "Conditionals",
+      "theme": "Branching and comparison",
+      "isBreak": false,
+      "lessons": [
+        {
+          "lessonNumber": 1,
+          "globalLessonNumber": 3,
+          "kind": "LECTURE",
+          "title": "If / else and comparisons",
+          "summary": "Boolean expressions, relational operators, branching.",
+          "scheduledAt": null,
+          "durationMinutes": 50,
+          "topics": ["Conditionals"],
+          "concepts": ["Boolean expressions", "Relational operators"],
+          "objectives": ["Write branching logic using if/else"]
+        },
+        {
+          "lessonNumber": 2,
+          "globalLessonNumber": 4,
+          "kind": "LECTURE",
+          "title": "Short-circuit evaluation and common pitfalls",
+          "summary": "&& / || semantics, off-by-one conditions, null checks.",
+          "scheduledAt": null,
+          "durationMinutes": 50,
+          "topics": ["Conditionals"],
+          "concepts": ["Short-circuit evaluation"],
+          "objectives": ["Debug a branching bug"]
+        }
+      ]
+    },
+    {
+      "weekNumber": 3,
+      "startDate": "2026-09-28",
+      "endDate": "2026-10-04",
+      "title": "Loops",
+      "theme": "Iteration patterns",
+      "isBreak": false,
+      "lessons": [
+        { "lessonNumber": 1, "globalLessonNumber": 5, "kind": "LECTURE", "title": "While loops", "summary": "Loop variants, termination, invariants.", "scheduledAt": null, "durationMinutes": 50, "topics": ["Loops"], "concepts": ["Loop invariants"], "objectives": ["Write a while loop with a correct termination condition"] },
+        { "lessonNumber": 2, "globalLessonNumber": 6, "kind": "LECTURE", "title": "For loops and nesting", "summary": "Classic for loops, nested iteration, off-by-one.", "scheduledAt": null, "durationMinutes": 50, "topics": ["Loops"], "concepts": ["Nested iteration"], "objectives": ["Implement nested-loop patterns"] }
+      ]
+    },
+    {
+      "weekNumber": 4,
+      "startDate": "2026-10-05",
+      "endDate": "2026-10-11",
+      "title": "Functions",
+      "theme": "Abstractions, parameters, return values",
+      "isBreak": false,
+      "lessons": [
+        { "lessonNumber": 1, "globalLessonNumber": 7, "kind": "LECTURE", "title": "Function basics", "summary": "Declaration, parameters, return, scope.", "scheduledAt": null, "durationMinutes": 50, "topics": ["Functions"], "concepts": ["Parameters", "Return values", "Scope"], "objectives": ["Factor a program into reusable functions"] },
+        { "lessonNumber": 2, "globalLessonNumber": 8, "kind": "LECTURE", "title": "Pass-by-value vs reference", "summary": "Argument semantics in memory.", "scheduledAt": null, "durationMinutes": 50, "topics": ["Functions"], "concepts": ["Pass-by-value", "Pass-by-reference"], "objectives": ["Predict mutation behaviour of function arguments"] }
+      ]
+    },
+    {
+      "weekNumber": 5,
+      "startDate": "2026-10-12",
+      "endDate": "2026-10-18",
+      "title": "Arrays",
+      "theme": "Fixed-size sequential data",
+      "isBreak": false,
+      "lessons": [
+        { "lessonNumber": 1, "globalLessonNumber": 9, "kind": "LECTURE", "title": "Array declaration and traversal", "summary": "Zero-indexing, bounds checks, traversal patterns.", "scheduledAt": null, "durationMinutes": 50, "topics": ["Arrays"], "concepts": ["Zero-based indexing", "Array bounds"], "objectives": ["Traverse an array correctly"] },
+        { "lessonNumber": 2, "globalLessonNumber": 10, "kind": "LECTURE", "title": "Array algorithms — search and sort basics", "summary": "Linear search, simple sorts.", "scheduledAt": null, "durationMinutes": 50, "topics": ["Arrays"], "concepts": ["Linear search", "Bubble sort"], "objectives": ["Implement linear search"] }
+      ]
+    },
+    {
+      "weekNumber": 6,
+      "startDate": "2026-10-19",
+      "endDate": "2026-10-25",
+      "title": "Strings",
+      "theme": "Text as data",
+      "isBreak": false,
+      "lessons": [
+        { "lessonNumber": 1, "globalLessonNumber": 11, "kind": "LECTURE", "title": "String basics and immutability", "summary": "Character access, length, concatenation cost.", "scheduledAt": null, "durationMinutes": 50, "topics": ["Strings"], "concepts": ["String immutability"], "objectives": ["Explain why repeated concatenation is costly"] },
+        { "lessonNumber": 2, "globalLessonNumber": 12, "kind": "LECTURE", "title": "Midterm review", "summary": "Warm-up problems across weeks 1-6.", "scheduledAt": null, "durationMinutes": 50, "topics": [], "concepts": [], "objectives": [] }
+      ]
+    },
+    {
+      "weekNumber": 7,
+      "startDate": "2026-10-26",
+      "endDate": "2026-11-01",
+      "title": "Midterm week",
+      "theme": "Exam + debrief",
+      "isBreak": false,
+      "lessons": [
+        { "lessonNumber": 1, "globalLessonNumber": 13, "kind": "EXAM", "title": "Midterm exam", "summary": "In-class midterm.", "scheduledAt": null, "durationMinutes": 110, "topics": [], "concepts": [], "objectives": [] },
+        { "lessonNumber": 2, "globalLessonNumber": 14, "kind": "REVIEW", "title": "Post-midterm debrief", "summary": "Common errors, targeted remediation.", "scheduledAt": null, "durationMinutes": 50, "topics": [], "concepts": [], "objectives": [] }
+      ]
+    },
+    {
+      "weekNumber": 8,
+      "startDate": "2026-11-02",
+      "endDate": "2026-11-08",
+      "title": "Recursion",
+      "theme": "Self-referential problem solving",
+      "isBreak": false,
+      "lessons": [
+        { "lessonNumber": 1, "globalLessonNumber": 15, "kind": "LECTURE", "title": "Recursion fundamentals", "summary": "Base case, recursive case, call stack.", "scheduledAt": null, "durationMinutes": 50, "topics": ["Recursion"], "concepts": ["Base case", "Recursive case", "Call stack"], "objectives": ["Identify base and recursive cases"] },
+        { "lessonNumber": 2, "globalLessonNumber": 16, "kind": "LECTURE", "title": "Recursion on lists and trees", "summary": "Divide-and-conquer patterns.", "scheduledAt": null, "durationMinutes": 50, "topics": ["Recursion"], "concepts": ["Divide and conquer"], "objectives": ["Apply recursion to a tree traversal"] }
+      ]
+    },
+    {
+      "weekNumber": 9,
+      "startDate": "2026-11-09",
+      "endDate": "2026-11-15",
+      "title": "Classes",
+      "theme": "Object-oriented programming foundations",
+      "isBreak": false,
+      "lessons": [
+        { "lessonNumber": 1, "globalLessonNumber": 17, "kind": "LECTURE", "title": "Classes and objects", "summary": "Fields, methods, constructors.", "scheduledAt": null, "durationMinutes": 50, "topics": ["Classes"], "concepts": ["Encapsulation", "Constructors"], "objectives": ["Define a class with state and behaviour"] },
+        { "lessonNumber": 2, "globalLessonNumber": 18, "kind": "LECTURE", "title": "Encapsulation and access control", "summary": "Public vs private, invariants.", "scheduledAt": null, "durationMinutes": 50, "topics": ["Classes"], "concepts": ["Encapsulation"], "objectives": ["Protect class invariants with access modifiers"] }
+      ]
+    },
+    {
+      "weekNumber": 10,
+      "startDate": "2026-11-16",
+      "endDate": "2026-11-22",
+      "title": "Inheritance",
+      "theme": "Extending types",
+      "isBreak": false,
+      "lessons": [
+        { "lessonNumber": 1, "globalLessonNumber": 19, "kind": "LECTURE", "title": "Inheritance and polymorphism", "summary": "Subtyping, dynamic dispatch.", "scheduledAt": null, "durationMinutes": 50, "topics": ["Inheritance"], "concepts": ["Polymorphism", "Dynamic dispatch"], "objectives": ["Use inheritance to model is-a relationships"] },
+        { "lessonNumber": 2, "globalLessonNumber": 20, "kind": "LECTURE", "title": "Abstract classes and interfaces", "summary": "When to prefer interfaces.", "scheduledAt": null, "durationMinutes": 50, "topics": ["Inheritance"], "concepts": ["Abstract classes", "Interfaces"], "objectives": ["Choose between inheritance and composition"] }
+      ]
+    },
+    {
+      "weekNumber": 11,
+      "startDate": "2026-11-23",
+      "endDate": "2026-11-29",
+      "title": "Thanksgiving break",
+      "theme": "No class",
+      "isBreak": true,
+      "lessons": []
+    },
+    {
+      "weekNumber": 12,
+      "startDate": "2026-11-30",
+      "endDate": "2026-12-06",
+      "title": "Stacks and Queues",
+      "theme": "Linear ADTs",
+      "isBreak": false,
+      "lessons": [
+        { "lessonNumber": 1, "globalLessonNumber": 21, "kind": "LECTURE", "title": "Stacks", "summary": "LIFO semantics, array-backed implementation.", "scheduledAt": null, "durationMinutes": 50, "topics": ["Stacks and Queues"], "concepts": ["LIFO", "Push/pop"], "objectives": ["Implement a stack"] },
+        { "lessonNumber": 2, "globalLessonNumber": 22, "kind": "LECTURE", "title": "Queues", "summary": "FIFO semantics, linked-list implementation.", "scheduledAt": null, "durationMinutes": 50, "topics": ["Stacks and Queues"], "concepts": ["FIFO", "Enqueue/dequeue"], "objectives": ["Implement a queue"] }
+      ]
+    },
+    {
+      "weekNumber": 13,
+      "startDate": "2026-12-07",
+      "endDate": "2026-12-13",
+      "title": "Trees",
+      "theme": "Hierarchical structures",
+      "isBreak": false,
+      "lessons": [
+        { "lessonNumber": 1, "globalLessonNumber": 23, "kind": "LECTURE", "title": "Binary trees", "summary": "Nodes, parent/child, traversal orders.", "scheduledAt": null, "durationMinutes": 50, "topics": ["Trees"], "concepts": ["Binary tree", "Tree traversal"], "objectives": ["Implement pre/in/post-order traversal"] },
+        { "lessonNumber": 2, "globalLessonNumber": 24, "kind": "LECTURE", "title": "Binary search trees", "summary": "Invariants, search/insert/delete.", "scheduledAt": null, "durationMinutes": 50, "topics": ["Trees"], "concepts": ["BST invariant"], "objectives": ["Insert into a BST preserving the invariant"] }
+      ]
+    },
+    {
+      "weekNumber": 14,
+      "startDate": "2026-12-14",
+      "endDate": "2026-12-18",
+      "title": "Hashing & review",
+      "theme": "Hash tables + final review",
+      "isBreak": false,
+      "lessons": [
+        { "lessonNumber": 1, "globalLessonNumber": 25, "kind": "LECTURE", "title": "Hash tables", "summary": "Hash function, collisions, load factor.", "scheduledAt": null, "durationMinutes": 50, "topics": ["Hashing"], "concepts": ["Hash function", "Collision resolution"], "objectives": ["Predict collision behaviour given a hash function"] },
+        { "lessonNumber": 2, "globalLessonNumber": 26, "kind": "REVIEW", "title": "Final review", "summary": "Full-course review.", "scheduledAt": null, "durationMinutes": 50, "topics": [], "concepts": [], "objectives": [] }
+      ]
+    }
+  ],
+  "keyDates": [
+    { "type": "MIDTERM", "title": "Midterm exam", "description": "Covers weeks 1–6.", "date": "2026-10-28", "endDate": null },
+    { "type": "HOLIDAY", "title": "Thanksgiving break", "description": "No class.", "date": "2026-11-23", "endDate": "2026-11-29" },
+    { "type": "FINAL", "title": "Final exam", "description": "Cumulative.", "date": "2026-12-18", "endDate": null },
+    { "type": "DROP_DEADLINE", "title": "Last day to drop", "description": "Registrar deadline.", "date": "2026-10-16", "endDate": null }
+  ],
+  "confidence": 1.0,
+  "warnings": ["Placeholder content — replace with the real CS 47 syllabus before the pilot runs."]
+}

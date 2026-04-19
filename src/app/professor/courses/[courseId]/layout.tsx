@@ -1,5 +1,6 @@
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { env } from "@/lib/env";
 import { redirect, notFound } from "next/navigation";
 import { CourseSubNav } from "@/components/features/courses/course-sub-nav";
 import { Breadcrumbs } from "@/components/layout/breadcrumbs";
@@ -35,7 +36,7 @@ export default async function CourseLayout({
         <h1 className="text-2xl font-semibold tracking-tight">{course.title}</h1>
         <p className="text-muted-foreground text-sm mt-0.5">{course.term}</p>
       </div>
-      <CourseSubNav courseId={course.id} />
+      <CourseSubNav courseId={course.id} syllabusEnabled={env.SYLLABUS_FEATURE === "on"} />
       <div className="mt-6">{children}</div>
     </div>
   );
