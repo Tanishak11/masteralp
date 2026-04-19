@@ -20,6 +20,14 @@ import type { SyllabusLessonKind, SyllabusKeyDateType } from "@/generated/prisma
 //      `getCurrentWeek` so the computation stays one source of truth).
 // ───────────────────────────────────────────────────────────────────────────
 
+/** Phase A extra: one lesson reading as emitted by the parser. */
+export interface WeekOverviewReading {
+  source: string;
+  chapters: string | null;
+  pages: string | null;
+  priority: "required" | "recommended" | "optional";
+}
+
 export interface WeekOverviewLesson {
   id: string;
   lessonNumber: number;
@@ -34,6 +42,11 @@ export interface WeekOverviewLesson {
   conceptIds: string[];
   /** Topic ids linked to this lesson (UNLINKED junctions excluded). */
   topicIds: string[];
+  /** Phase A: parser-extracted readings, pulled from SyllabusLesson.metadata
+   *  JSON. Empty array when absent. */
+  readings: WeekOverviewReading[];
+  /** Phase A: short learning-outcome phrases ("By end of lesson, student will…"). */
+  learningOutcomes: string[];
 }
 
 export interface WeekOverviewDeliverable {
@@ -47,6 +60,9 @@ export interface WeekOverviewDeliverable {
   gradeWeight: number | null;
   weightDisplay: string | null;
   assessmentId: string | null;
+  /** Phase A: which weeks this deliverable tests. E.g. `[1,2,3,4,5]` for
+   *  "Midterm 1 covers Weeks 1–5". Empty array when not stated. */
+  coverage: number[];
 }
 
 export interface WeekOverviewConceptScore {
@@ -161,6 +177,7 @@ export async function getWeekOverview(
         summary: true,
         scheduledAt: true,
         durationMinutes: true,
+        metadata: true, // Phase A: readings + learningOutcomes + prerequisiteConcepts
         _count: { select: { materials: true } },
         concepts: {
           where: { conceptId: { not: null } },
@@ -189,36 +206,71 @@ export async function getWeekOverview(
         gradeWeight: true,
         weightDisplay: true,
         assessmentId: true,
+        coverage: true, // Phase A: which weeks this deliverable tests
       },
     }),
   ]);
 
-  const lessons: WeekOverviewLesson[] = lessonsRaw.map((l) => ({
-    id: l.id,
-    lessonNumber: l.lessonNumber,
-    globalLessonNumber: l.globalLessonNumber,
-    kind: l.kind,
-    title: l.title,
-    summary: l.summary,
-    scheduledAt: l.scheduledAt,
-    durationMinutes: l.durationMinutes,
-    materialCount: l._count.materials,
-    conceptIds: l.concepts.map((c) => c.conceptId!).filter(Boolean),
-    topicIds: l.topics.map((t) => t.topicId!).filter(Boolean),
-  }));
+  const lessons: WeekOverviewLesson[] = lessonsRaw.map((l) => {
+    // Phase A metadata is a loose JSON blob; extract the parts we expose
+    // to the UI defensively so a malformed row can't crash the render.
+    const meta = (l.metadata && typeof l.metadata === "object" ? l.metadata : {}) as Record<string, unknown>;
+    const readings = Array.isArray(meta.readings)
+      ? (meta.readings as unknown[])
+          .map((r) => {
+            if (!r || typeof r !== "object") return null;
+            const rr = r as Record<string, unknown>;
+            if (typeof rr.source !== "string" || rr.source.length === 0) return null;
+            return {
+              source: rr.source,
+              chapters: typeof rr.chapters === "string" ? rr.chapters : null,
+              pages: typeof rr.pages === "string" ? rr.pages : null,
+              priority: (rr.priority === "recommended" || rr.priority === "optional"
+                ? rr.priority
+                : "required") as WeekOverviewReading["priority"],
+            };
+          })
+          .filter((r): r is WeekOverviewReading => r !== null)
+      : [];
+    const learningOutcomes = Array.isArray(meta.learningOutcomes)
+      ? (meta.learningOutcomes as unknown[]).filter((s): s is string => typeof s === "string")
+      : [];
+    return {
+      id: l.id,
+      lessonNumber: l.lessonNumber,
+      globalLessonNumber: l.globalLessonNumber,
+      kind: l.kind,
+      title: l.title,
+      summary: l.summary,
+      scheduledAt: l.scheduledAt,
+      durationMinutes: l.durationMinutes,
+      materialCount: l._count.materials,
+      conceptIds: l.concepts.map((c) => c.conceptId!).filter(Boolean),
+      topicIds: l.topics.map((t) => t.topicId!).filter(Boolean),
+      readings,
+      learningOutcomes,
+    };
+  });
 
-  const deliverables: WeekOverviewDeliverable[] = deliverablesRaw.map((k) => ({
-    id: k.id,
-    type: k.type,
-    title: k.title,
-    description: k.description,
-    date: k.date,
-    endDate: k.endDate,
-    isGraded: k.isGraded,
-    gradeWeight: k.gradeWeight,
-    weightDisplay: k.weightDisplay,
-    assessmentId: k.assessmentId,
-  }));
+  const deliverables: WeekOverviewDeliverable[] = deliverablesRaw.map((k) => {
+    // coverage is a JSON array of week numbers. Defensively coerce.
+    const coverage = Array.isArray(k.coverage)
+      ? (k.coverage as unknown[]).filter((n): n is number => typeof n === "number" && Number.isInteger(n))
+      : [];
+    return {
+      id: k.id,
+      type: k.type,
+      title: k.title,
+      description: k.description,
+      date: k.date,
+      endDate: k.endDate,
+      isGraded: k.isGraded,
+      gradeWeight: k.gradeWeight,
+      weightDisplay: k.weightDisplay,
+      assessmentId: k.assessmentId,
+      coverage,
+    };
+  });
 
   // 4. Student mastery — only when studentId was passed. Pulls scores for
   //    concept/topic ids the week actually covers (union across all

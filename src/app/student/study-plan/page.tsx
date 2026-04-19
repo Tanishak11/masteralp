@@ -4,6 +4,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
 import { useStudyPlan } from "@/hooks/use-study-plan";
+import { useWeeklyStudyPlan } from "@/hooks/use-weekly-study-plan";
 import { useStartSession } from "@/hooks/use-session";
 
 
@@ -11,6 +12,12 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import type { SmartMission, SmartPlan } from "@/lib/services/study-plan-intelligence";
+import { MasteryPathWeekRibbon } from "@/components/features/study-plan/mastery-path-week-ribbon";
+import {
+  WeeklyMissionBucket,
+  PreviewConceptsList,
+  buildWeekBadges,
+} from "@/components/features/study-plan/weekly-mission-bucket";
 import {
   Flame,
   Target,
@@ -35,6 +42,15 @@ export default function MasteryPathPage() {
 
 
   const urlCourseId = searchParams.get("course");
+
+  // Weekly partition — loads when courseId is known. React-query is disabled
+  // until we have one, so this is safe to call unconditionally every render.
+  const weeklyCourseId =
+    urlCourseId ??
+    smartView?.nextAction?.courseId ??
+    smartView?.plans?.[0]?.course.id ??
+    undefined;
+  const { data: weeklyView } = useWeeklyStudyPlan(weeklyCourseId);
 
   async function startMission(topicName: string, courseId: string, missionId?: string) {
     try {
@@ -78,7 +94,8 @@ export default function MasteryPathPage() {
       const rank: Record<string, number> = { critical: 0, important: 1, recommended: 2 };
       return (rank[a.urgency] ?? 3) - (rank[b.urgency] ?? 3) || b.priority - a.priority;
     });
-  const completed = missions.filter((m) => m.status === "COMPLETED");
+  // (not used downstream, kept for potential future "show recently finished" rail)
+  void missions.filter((m) => m.status === "COMPLETED");
   const topMission = incomplete[0];
 
   // Hero action
@@ -100,7 +117,6 @@ export default function MasteryPathPage() {
             masteryScore: topMission.masteryScore,
           }
         : null;
-
 
   return (
     <div className="space-y-6 pb-16">
@@ -141,39 +157,162 @@ export default function MasteryPathPage() {
           />
         )}
 
-      {/* ── The one thing to do ── */}
-      {hero ? (
-        <HeroMission
-          title={hero.title}
-          reason={hero.reason}
-          urgency={hero.urgency}
-          estimatedMinutes={hero.estimatedMinutes}
-          masteryScore={hero.masteryScore}
-          isStarting={startSession.isPending}
-          onStart={() => {
-            const topic = hero.title.replace(
-              /^(Fix|Learn|Practice|Retake Prep|Correct|Review|Master):\s*/i,
-              "",
-            );
-            startMission(topic, hero.courseId, hero.missionId ?? undefined);
-          }}
-        />
-      ) : (
-        <AllCaughtUp courseCode={plan.course.code} />
-      )}
+      {/* ── Weekly layout (when the syllabus is active) vs classic fallback ── */}
+      {weeklyView?.weeklyActive && weeklyView.currentWeek
+        ? renderWeeklyLayout({
+            weeklyView,
+            missions: incomplete,
+            onStartMission: (m) => {
+              const topic = m.title.replace(
+                /^(Fix|Learn|Practice|Retake Prep|Correct|Review|Master):\s*/i,
+                "",
+              );
+              startMission(topic, plan.course.id, m.id);
+            },
+            isStarting: startSession.isPending,
+            courseCode: plan.course.code,
+          })
+        : hero
+          ? (
+              <>
+                <HeroMission
+                  title={hero.title}
+                  reason={hero.reason}
+                  urgency={hero.urgency}
+                  estimatedMinutes={hero.estimatedMinutes}
+                  masteryScore={hero.masteryScore}
+                  isStarting={startSession.isPending}
+                  onStart={() => {
+                    const topic = hero.title.replace(
+                      /^(Fix|Learn|Practice|Retake Prep|Correct|Review|Master):\s*/i,
+                      "",
+                    );
+                    startMission(topic, hero.courseId, hero.missionId ?? undefined);
+                  }}
+                />
+                {incomplete.length > 1 && (
+                  <MissionQueue
+                    missions={incomplete.slice(1, 3)}
+                    onStart={(m) => {
+                      const topic = m.title.replace(
+                        /^(Fix|Learn|Practice|Retake Prep|Correct|Review|Master):\s*/i,
+                        "",
+                      );
+                      startMission(topic, plan.course.id, m.id);
+                    }}
+                  />
+                )}
+              </>
+            )
+          : <AllCaughtUp courseCode={plan.course.code} />}
+    </div>
+  );
+}
 
-      {/* ── Up next ── */}
-      {incomplete.length > 1 && (
-        <MissionQueue
-          missions={incomplete.slice(1, 3)}
-          onStart={(m) => {
-            const topic = m.title.replace(
-              /^(Fix|Learn|Practice|Retake Prep|Correct|Review|Master):\s*/i,
-              "",
-            );
-            startMission(topic, plan.course.id, m.id);
-          }}
-        />
+// ─── Weekly layout (syllabus-driven) ──────────────────────────────────────
+
+function renderWeeklyLayout(args: {
+  weeklyView: NonNullable<ReturnType<typeof useWeeklyStudyPlan>["data"]>;
+  missions: SmartMission[];
+  onStartMission: (m: SmartMission) => void;
+  isStarting: boolean;
+  courseCode: string;
+}) {
+  const { weeklyView, missions, onStartMission, isStarting, courseCode } = args;
+  const current = weeklyView.currentWeek;
+  if (!current) return null;
+
+  const byId = new Map(missions.map((m) => [m.id, m] as const));
+  const pick = (ids: string[]) =>
+    ids.map((id) => byId.get(id)).filter((m): m is SmartMission => Boolean(m));
+
+  const onDeck = pick(weeklyView.partition.onDeck);
+  const catchingUp = pick(weeklyView.partition.catchingUp);
+  const lookingAhead = pick(weeklyView.partition.lookingAhead);
+
+  const badges = buildWeekBadges(
+    weeklyView.partition,
+    current.number,
+    Object.fromEntries(weeklyView.ribbon.map((r) => [r.weekNumber, r.title])),
+  );
+
+  const weekTitleCopy = current.title
+    ? `Week ${current.number} · ${current.title}`
+    : `Week ${current.number}`;
+
+  // Total anything? If buckets are empty (e.g. student is fresh / all-
+  // mastered) show the existing AllCaughtUp card with a friendly week hint.
+  const totalMissions = onDeck.length + catchingUp.length + lookingAhead.length;
+
+  return (
+    <div className="space-y-6">
+      <MasteryPathWeekRibbon
+        weeks={weeklyView.ribbon}
+        currentWeekNumber={current.number}
+        onWeekClick={(n) => {
+          const target =
+            n === current.number
+              ? "weekly-on-deck"
+              : n > current.number
+                ? "weekly-looking-ahead"
+                : "weekly-catching-up";
+          document.getElementById(target)?.scrollIntoView({ behavior: "smooth", block: "start" });
+        }}
+      />
+
+      {totalMissions === 0 ? (
+        <AllCaughtUp courseCode={courseCode} />
+      ) : (
+        <>
+          <WeeklyMissionBucket
+            id="weekly-on-deck"
+            tone="onDeck"
+            title={`On deck — ${weekTitleCopy}`}
+            subtitle={current.theme ?? "This week's focus"}
+            emptyState="Nothing targeting this week's concepts yet — move on to Catching up below."
+            missions={onDeck}
+            missionBadges={badges}
+            onStartMission={onStartMission}
+            isStarting={isStarting}
+          />
+
+          {catchingUp.length > 0 && (
+            <WeeklyMissionBucket
+              id="weekly-catching-up"
+              tone="catchingUp"
+              title="Catching up"
+              subtitle="Weak spots from earlier weeks that are worth revisiting"
+              missions={catchingUp}
+              missionBadges={badges}
+              onStartMission={onStartMission}
+              isStarting={isStarting}
+            />
+          )}
+
+          {(lookingAhead.length > 0 || (weeklyView.nextWeek?.previewConcepts.length ?? 0) > 0) && (
+            <div>
+              <WeeklyMissionBucket
+                id="weekly-looking-ahead"
+                tone="lookingAhead"
+                title={
+                  weeklyView.nextWeek
+                    ? `Looking ahead — Week ${weeklyView.nextWeek.number}${
+                        weeklyView.nextWeek.title ? ` · ${weeklyView.nextWeek.title}` : ""
+                      }`
+                    : "Looking ahead"
+                }
+                subtitle={weeklyView.nextWeek?.theme ?? "Warm-up for what's coming"}
+                missions={lookingAhead}
+                missionBadges={badges}
+                onStartMission={onStartMission}
+                isStarting={isStarting}
+              />
+              {weeklyView.nextWeek && (
+                <PreviewConceptsList concepts={weeklyView.nextWeek.previewConcepts} />
+              )}
+            </div>
+          )}
+        </>
       )}
     </div>
   );

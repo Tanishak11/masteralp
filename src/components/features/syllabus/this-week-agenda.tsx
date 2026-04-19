@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, BookOpen, FileText, Clock, AlertCircle, CalendarClock } from "lucide-react";
+import { ArrowRight, BookOpen, FileText, Clock, AlertCircle, CalendarClock, BookMarked } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { EmptyState } from "@/components/layout/empty-state";
@@ -67,6 +67,28 @@ function daysUntil(date: Date, now: Date): number {
   return Math.ceil((date.getTime() - now.getTime()) / (24 * 60 * 60 * 1000));
 }
 
+/** Collapse `[1,2,3,5,6,7,10]` → "Weeks 1-3, 5-7, 10". Makes the coverage
+ *  badge read naturally when the parser emits a contiguous-ish range. */
+function formatWeekCoverage(weeks: number[]): string {
+  if (weeks.length === 0) return "";
+  const sorted = [...new Set(weeks)].sort((a, b) => a - b);
+  const runs: Array<[number, number]> = [];
+  let runStart = sorted[0];
+  let prev = sorted[0];
+  for (let i = 1; i < sorted.length; i++) {
+    if (sorted[i] === prev + 1) {
+      prev = sorted[i];
+    } else {
+      runs.push([runStart, prev]);
+      runStart = sorted[i];
+      prev = sorted[i];
+    }
+  }
+  runs.push([runStart, prev]);
+  const parts = runs.map(([a, b]) => (a === b ? `${a}` : `${a}\u2013${b}`));
+  return `Week${sorted.length > 1 ? "s" : ""} ${parts.join(", ")}`;
+}
+
 export function ThisWeekAgenda({
   courseId,
   lessons,
@@ -131,7 +153,22 @@ export function ThisWeekAgenda({
                             {l.materialCount !== 1 ? "s" : ""}
                           </span>
                         )}
+                        {l.readings && l.readings.length > 0 && (
+                          <span className="inline-flex items-center gap-1" title={l.readings.map((r) => r.source + (r.chapters ? ` ${r.chapters}` : "")).join(" · ")}>
+                            <BookMarked className="h-3 w-3" />
+                            {l.readings.length} reading
+                            {l.readings.length !== 1 ? "s" : ""}
+                          </span>
+                        )}
                       </div>
+                      {/* Phase A: surface the first learning outcome inline
+                          so students see why this lesson matters without
+                          having to drill into the detail page. */}
+                      {l.learningOutcomes && l.learningOutcomes.length > 0 && (
+                        <p className="mt-1 text-xs italic text-muted-foreground/80 line-clamp-1">
+                          &ldquo;{l.learningOutcomes[0]}&rdquo;
+                        </p>
+                      )}
                     </div>
                     <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition-all group-hover:text-primary group-hover:translate-x-0.5" />
                   </Link>
@@ -221,6 +258,16 @@ export function ThisWeekAgenda({
                             </span>
                           )}
                         </div>
+                        {/* Phase A: "Covers Weeks 1–5" badge when the parser
+                            extracted explicit coverage. Students see at a
+                            glance what the midterm actually tests — one of
+                            the most-requested features from the pilot. */}
+                        {d.coverage && d.coverage.length > 0 && (
+                          <p className="mt-1 text-[11px] text-muted-foreground">
+                            <span className="font-semibold">Covers:</span>{" "}
+                            {formatWeekCoverage(d.coverage)}
+                          </p>
+                        )}
                       </div>
                       <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition-all group-hover:text-primary group-hover:translate-x-0.5" />
                     </Link>
