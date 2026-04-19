@@ -86,8 +86,8 @@ steps:
       - --min-instances=1
       - --max-instances=5
       - --timeout=600
-      - --set-env-vars=NODE_ENV=production,STORAGE_PROVIDER=supabase,LOG_LEVEL=info,GIT_COMMIT_SHA=${COMMIT_SHA},REQUIRE_EMAIL_VERIFICATION=false,SYLLABUS_FEATURE=on,SYLLABUS_UI_MODE=v2,SYLLABUS_COUPLING_MODE=soft
-      - --set-secrets=DATABASE_URL=atlas-database-url:latest,DIRECT_URL=atlas-direct-url:latest,NEXTAUTH_SECRET=atlas-nextauth-secret:latest,NEXTAUTH_URL=atlas-nextauth-url:latest,CRON_SECRET=atlas-cron-secret:latest,SUPABASE_URL=atlas-supabase-url:latest,SUPABASE_SERVICE_ROLE_KEY=atlas-supabase-service-role-key:latest,SUPABASE_STORAGE_BUCKET=atlas-supabase-storage-bucket:latest,REDIS_URL=atlas-redis-url:latest,OPENAI_API_KEY=atlas-openai-api-key:latest
+      - --set-env-vars=^|^NODE_ENV=production|STORAGE_PROVIDER=supabase|LOG_LEVEL=info|GIT_COMMIT_SHA=${COMMIT_SHA}|REQUIRE_EMAIL_VERIFICATION=false|SYLLABUS_FEATURE=on|SYLLABUS_UI_MODE=v2|SYLLABUS_COUPLING_MODE=soft|EMAIL_PROVIDER=resend|EMAIL_FROM=Atlas <noreply@masteralp.com>
+      - --set-secrets=DATABASE_URL=atlas-database-url:latest,DIRECT_URL=atlas-direct-url:latest,NEXTAUTH_SECRET=atlas-nextauth-secret:latest,NEXTAUTH_URL=atlas-nextauth-url:latest,CRON_SECRET=atlas-cron-secret:latest,SUPABASE_URL=atlas-supabase-url:latest,SUPABASE_SERVICE_ROLE_KEY=atlas-supabase-service-role-key:latest,SUPABASE_STORAGE_BUCKET=atlas-supabase-storage-bucket:latest,REDIS_URL=atlas-redis-url:latest,OPENAI_API_KEY=atlas-openai-api-key:latest,RESEND_API_KEY=atlas-resend-api-key:latest
 
   # 5. Post-deploy health check. Fail the build loudly if /api/health is not 200
   #    — the new revision is already serving by this point, so the next thing

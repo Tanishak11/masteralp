@@ -92,7 +92,7 @@ gcloud run deploy "${SERVICE_NAME}" \
   --min-instances 1 \
   --max-instances 5 \
   --timeout 600 \
-  --set-env-vars "NODE_ENV=production,STORAGE_PROVIDER=supabase,LOG_LEVEL=info,GIT_COMMIT_SHA=${IMAGE_TAG},REQUIRE_EMAIL_VERIFICATION=false,SYLLABUS_FEATURE=on,SYLLABUS_UI_MODE=v2,SYLLABUS_COUPLING_MODE=soft" \
+  --set-env-vars "^|^NODE_ENV=production|STORAGE_PROVIDER=supabase|LOG_LEVEL=info|GIT_COMMIT_SHA=${IMAGE_TAG}|REQUIRE_EMAIL_VERIFICATION=false|SYLLABUS_FEATURE=on|SYLLABUS_UI_MODE=v2|SYLLABUS_COUPLING_MODE=soft|EMAIL_PROVIDER=resend|EMAIL_FROM=Atlas <noreply@masteralp.com>" \
   --set-secrets "${SECRETS_CSV}"
 
 SERVICE_URL=$(gcloud run services describe "${SERVICE_NAME}" --region "${REGION}" --project "${PROJECT_ID}" --format 'value(status.url)')
