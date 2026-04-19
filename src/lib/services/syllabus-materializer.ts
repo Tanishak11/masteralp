@@ -83,8 +83,7 @@ export async function materializeSyllabus(args: MaterializeArgs): Promise<string
     });
 
     for (const w of linked.weeks) {
-      const startDate = w.startDate ? new Date(w.startDate) : termStart;
-      const endDate = w.endDate ? new Date(w.endDate) : new Date(startDate.getTime() + 6 * 86400_000);
+      const { startDate, endDate } = resolveWeekDates(w, termStart);
       const week = await tx.syllabusWeek.create({
         data: {
           syllabusId: syllabus.id,
@@ -171,8 +170,7 @@ export async function replaceSyllabusChildren(args: {
     });
 
     for (const w of linked.weeks) {
-      const startDate = w.startDate ? new Date(w.startDate) : termStart;
-      const endDate = w.endDate ? new Date(w.endDate) : new Date(startDate.getTime() + 6 * 86400_000);
+      const { startDate, endDate } = resolveWeekDates(w, termStart);
       const week = await tx.syllabusWeek.create({
         data: {
           syllabusId,
@@ -341,6 +339,56 @@ function dedupeRefs(refs: LinkedEntityRef[]): LinkedEntityRef[] {
     out.push(r);
   }
   return out;
+}
+
+/** Resolve a week's startDate/endDate.
+ *
+ *  Prior behavior was to default missing startDate → `termStart` for EVERY
+ *  missing-date week, which cloned Week 1's range onto every null-date week
+ *  (the pre-repair SCS47 bug). Fix: when the LLM omits dates, compute them
+ *  from `termStart + (weekNumber-1)*7 days`. This makes a missing-date parse
+ *  produce a reasonable evenly-distributed calendar instead of piling every
+ *  week on top of Week 1.
+ *
+ *  If only one of startDate/endDate is present we respect the provided one
+ *  and fill the other at +/- 6 days.
+ */
+function resolveWeekDates(
+  w: { weekNumber: number; startDate: string | null; endDate: string | null },
+  termStart: Date
+): { startDate: Date; endDate: Date } {
+  const DAY_MS = 86400_000;
+  const explicitStart = w.startDate ? new Date(w.startDate) : null;
+  const explicitEnd = w.endDate ? new Date(w.endDate) : null;
+
+  // Happy path: both dates present and valid.
+  if (
+    explicitStart && Number.isFinite(explicitStart.getTime()) &&
+    explicitEnd && Number.isFinite(explicitEnd.getTime())
+  ) {
+    return { startDate: explicitStart, endDate: explicitEnd };
+  }
+
+  // Compute an evenly-distributed default from termStart + weekNumber so a
+  // series of missing-date weeks doesn't collapse to the same day.
+  const defaultStart = new Date(termStart.getTime() + (w.weekNumber - 1) * 7 * DAY_MS);
+  const defaultEnd = new Date(defaultStart.getTime() + 6 * DAY_MS);
+
+  if (explicitStart && Number.isFinite(explicitStart.getTime())) {
+    return {
+      startDate: explicitStart,
+      endDate: explicitEnd && Number.isFinite(explicitEnd.getTime())
+        ? explicitEnd
+        : new Date(explicitStart.getTime() + 6 * DAY_MS),
+    };
+  }
+  if (explicitEnd && Number.isFinite(explicitEnd.getTime())) {
+    return {
+      startDate: new Date(explicitEnd.getTime() - 6 * DAY_MS),
+      endDate: explicitEnd,
+    };
+  }
+  return { startDate: defaultStart, endDate: defaultEnd };
 }
 
 function deriveTermDates(
