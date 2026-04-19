@@ -76,6 +76,17 @@ const envSchema = z.object({
 });
 
 function validateEnv() {
+  // Skip full validation during `next build`. Cloud Build runs `next build`
+  // inside the Docker image WITHOUT access to Secret Manager — DATABASE_URL,
+  // NEXTAUTH_SECRET, etc. are only injected at container startup. Next.js
+  // sets NEXT_PHASE=phase-production-build during the build step, which is
+  // how we distinguish "type-check + route-collect" from real runtime.
+  // Runtime validation below still fires hard in production; this only
+  // short-circuits the build-time module-load pass.
+  if (process.env.NEXT_PHASE === "phase-production-build") {
+    return process.env as unknown as z.infer<typeof envSchema>;
+  }
+
   const result = envSchema.safeParse(process.env);
   if (!result.success) {
     const formatted = result.error.issues
