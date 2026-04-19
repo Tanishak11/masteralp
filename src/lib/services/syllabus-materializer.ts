@@ -51,13 +51,66 @@ export interface MaterializeArgs {
   /** Optional metadata. If present we set parseStatus=NEEDS_REVIEW so the
    *  UI pushes the professor toward the review flow. */
   needsReview?: boolean;
+  /** Phase A: per-parse quality report. Persisted so the review UI can
+   *  surface which weeks/deliverables were sparse. */
+  parseQuality?: unknown | null;
+  /** Phase A: whether the parser had to run a second-pass enrichment call. */
+  enrichmentUsed?: boolean;
+}
+
+/** Phase A helper. Builds the JSON blob we persist on Syllabus.metadata —
+ *  course-level extras the parser now extracts but that don't warrant
+ *  their own columns yet. */
+function buildSyllabusMetadata(linked: LinkedSyllabus): Prisma.InputJsonValue | undefined {
+  const payload: Record<string, unknown> = {};
+  if (linked.officeHours && linked.officeHours.length > 0) {
+    payload.officeHours = linked.officeHours;
+  }
+  if (linked.gradingPolicy) {
+    payload.gradingPolicy = linked.gradingPolicy;
+  }
+  return Object.keys(payload).length > 0 ? (payload as Prisma.InputJsonValue) : undefined;
+}
+
+/** Phase A helper. Week-level extras. */
+function buildWeekMetadata(week: {
+  textbookChapters: string[];
+  estimatedStudentHours: number | null;
+}): Prisma.InputJsonValue | undefined {
+  const payload: Record<string, unknown> = {};
+  if (week.textbookChapters && week.textbookChapters.length > 0) {
+    payload.textbookChapters = week.textbookChapters;
+  }
+  if (week.estimatedStudentHours != null) {
+    payload.estimatedStudentHours = week.estimatedStudentHours;
+  }
+  return Object.keys(payload).length > 0 ? (payload as Prisma.InputJsonValue) : undefined;
+}
+
+/** Phase A helper. Lesson-level extras. */
+function buildLessonMetadata(lesson: {
+  readings: unknown[];
+  learningOutcomes: string[];
+  prerequisiteConcepts: string[];
+}): Prisma.InputJsonValue | undefined {
+  const payload: Record<string, unknown> = {};
+  if (lesson.readings && lesson.readings.length > 0) {
+    payload.readings = lesson.readings;
+  }
+  if (lesson.learningOutcomes && lesson.learningOutcomes.length > 0) {
+    payload.learningOutcomes = lesson.learningOutcomes;
+  }
+  if (lesson.prerequisiteConcepts && lesson.prerequisiteConcepts.length > 0) {
+    payload.prerequisiteConcepts = lesson.prerequisiteConcepts;
+  }
+  return Object.keys(payload).length > 0 ? (payload as Prisma.InputJsonValue) : undefined;
 }
 
 /** Creates a fresh Syllabus row (and all its children) for a course. Throws
  *  if a syllabus already exists — caller must delete/reparse through the
  *  dedicated route. */
 export async function materializeSyllabus(args: MaterializeArgs): Promise<string> {
-  const { courseId, linked, source, title, modelUsed, needsReview } = args;
+  const { courseId, linked, source, title, modelUsed, needsReview, parseQuality, enrichmentUsed } = args;
 
   // Derive term dates — prefer the LLM output, fall back to the earliest
   // week startDate and latest week endDate, fall back to today + 16 weeks.
@@ -79,6 +132,10 @@ export async function materializeSyllabus(args: MaterializeArgs): Promise<string
         parseModel: modelUsed ?? null,
         isPublished: false,
         gradeBreakdown: (linked.gradeBreakdown as unknown as Prisma.InputJsonValue) ?? undefined,
+        // Phase A: persist course-level extras + quality report + enrichment flag.
+        metadata: buildSyllabusMetadata(linked),
+        parseQuality: (parseQuality as Prisma.InputJsonValue) ?? undefined,
+        enrichmentUsed: enrichmentUsed ?? false,
       },
     });
 
@@ -94,6 +151,8 @@ export async function materializeSyllabus(args: MaterializeArgs): Promise<string
           theme: w.theme ?? null,
           isBreak: w.isBreak,
           sortOrder: w.weekNumber,
+          // Phase A: textbookChapters + estimatedStudentHours.
+          metadata: buildWeekMetadata(w),
         },
       });
 
@@ -110,6 +169,8 @@ export async function materializeSyllabus(args: MaterializeArgs): Promise<string
             scheduledAt: l.scheduledAt ? new Date(l.scheduledAt) : null,
             durationMinutes: l.durationMinutes,
             sortOrder: l.lessonNumber,
+            // Phase A: readings + learningOutcomes + prerequisiteConcepts.
+            metadata: buildLessonMetadata(l),
           },
         });
         await writeLessonJunctions(tx, lesson.id, l);
@@ -137,8 +198,10 @@ export async function replaceSyllabusChildren(args: {
   linked: LinkedSyllabus;
   modelUsed: string | null;
   needsReview?: boolean;
+  parseQuality?: unknown | null;
+  enrichmentUsed?: boolean;
 }): Promise<void> {
-  const { syllabusId, linked, modelUsed, needsReview } = args;
+  const { syllabusId, linked, modelUsed, needsReview, parseQuality, enrichmentUsed } = args;
 
   await db.$transaction(
     async (tx) => {
@@ -166,6 +229,11 @@ export async function replaceSyllabusChildren(args: {
         gradeBreakdown: linked.gradeBreakdown
           ? (linked.gradeBreakdown as unknown as Prisma.InputJsonValue)
           : Prisma.JsonNull,
+        // Phase A: mirror materializeSyllabus — replace metadata wholesale so
+        // a reparse never leaves stale officeHours/gradingPolicy behind.
+        metadata: buildSyllabusMetadata(linked) ?? Prisma.JsonNull,
+        parseQuality: (parseQuality as Prisma.InputJsonValue) ?? Prisma.JsonNull,
+        enrichmentUsed: enrichmentUsed ?? false,
       },
     });
 
@@ -181,6 +249,7 @@ export async function replaceSyllabusChildren(args: {
           theme: w.theme ?? null,
           isBreak: w.isBreak,
           sortOrder: w.weekNumber,
+          metadata: buildWeekMetadata(w),
         },
       });
 
@@ -197,6 +266,7 @@ export async function replaceSyllabusChildren(args: {
             scheduledAt: l.scheduledAt ? new Date(l.scheduledAt) : null,
             durationMinutes: l.durationMinutes,
             sortOrder: l.lessonNumber,
+            metadata: buildLessonMetadata(l),
           },
         });
         await writeLessonJunctions(tx, lesson.id, l);
@@ -289,6 +359,12 @@ function buildKeyDateData(
     partnerMode: kd.partnerMode ?? null,
     estimatedHours: kd.estimatedHours ?? null,
     isGraded: GRADED_TYPES.has(kd.type),
+    // Phase A: week-numbers-this-deliverable-covers. Null when unstated —
+    // we don't infer because "covers weeks 1-5" requires explicit source.
+    coverage:
+      kd.coverage && kd.coverage.length > 0
+        ? (kd.coverage as unknown as Prisma.InputJsonValue)
+        : Prisma.JsonNull,
   };
 }
 

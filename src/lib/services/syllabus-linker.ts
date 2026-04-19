@@ -144,6 +144,10 @@ export function linkKeyDateEntities(
     rubricCriteria: kd.rubricCriteria,
     partnerMode: kd.partnerMode,
     estimatedHours: kd.estimatedHours,
+    // Phase A: passthrough. Parser extracts coverage (week numbers the
+    // deliverable tests); linker doesn't resolve these since they're
+    // scalar integers, not entity names. Materializer persists as-is.
+    coverage: kd.coverage,
     topics,
     concepts,
   };

@@ -7,6 +7,8 @@ import {
 import {
   buildSyllabusSystemPrompt,
   buildSyllabusUserPrompt,
+  buildSparseWeeksEnrichmentPrompt,
+  buildSparseDeliverablesEnrichmentPrompt,
   type SyllabusPromptHints,
 } from "@/lib/services/prompts/syllabus-prompts";
 import type {
@@ -14,6 +16,7 @@ import type {
   ParsedWeek,
   ParsedLesson,
   ParsedKeyDate,
+  ParseQualityReport,
   SyllabusMaterializationWarning,
 } from "@/lib/types/syllabus";
 
@@ -54,7 +57,28 @@ const KEY_DATE_TYPE_VALUES = [
 
 /** zod schema for the LLM output. Coercions keep the parser forgiving of
  *  slightly-off JSON (e.g. numeric strings for weekNumber) without
- *  accepting outright garbage. */
+ *  accepting outright garbage.
+ *
+ *  Phase A changes:
+ *    - week startDate/endDate still technically nullable at the Zod level
+ *      (for backward-compat with older saved parses being re-validated),
+ *      but the SYSTEM PROMPT now demands the LLM never emit null here.
+ *      `validateParseQuality` catches null dates post-Zod and triggers
+ *      enrichment.
+ *    - New lesson fields: readings, learningOutcomes, prerequisiteConcepts
+ *    - New week fields: textbookChapters, estimatedStudentHours
+ *    - New keyDate field: coverage
+ *    - New course fields: officeHours, gradingPolicy
+ */
+const readingSchema = z.object({
+  source: z.string().min(1),
+  chapters: z.string().nullable().catch(null),
+  pages: z.string().nullable().catch(null),
+  priority: z
+    .enum(["required", "recommended", "optional"] as const)
+    .catch("required"),
+});
+
 const lessonSchema = z.object({
   lessonNumber: z.coerce.number().int().min(1),
   globalLessonNumber: z.coerce.number().int().nullable().catch(null),
@@ -66,6 +90,9 @@ const lessonSchema = z.object({
   topics: z.array(z.string()).default([]),
   concepts: z.array(z.string()).default([]),
   objectives: z.array(z.string()).default([]),
+  readings: z.array(readingSchema).default([]),
+  learningOutcomes: z.array(z.string()).default([]),
+  prerequisiteConcepts: z.array(z.string()).default([]),
 });
 
 const weekSchema = z.object({
@@ -76,6 +103,8 @@ const weekSchema = z.object({
   theme: z.string().nullable().catch(null),
   isBreak: z.boolean().catch(false),
   lessons: z.array(lessonSchema).default([]),
+  textbookChapters: z.array(z.string()).default([]),
+  estimatedStudentHours: z.coerce.number().int().nullable().catch(null),
 });
 
 /** Coerce "30%", "30 %", "0.30", 0.3, "0.3" all to 0.30 in 0..1 range.
@@ -140,6 +169,8 @@ const keyDateSchema = z.object({
     .nullable()
     .catch(null),
   estimatedHours: z.coerce.number().int().nullable().catch(null),
+  // Phase A: explicit coverage (which weeks this deliverable tests).
+  coverage: z.array(z.coerce.number().int().min(1)).nullable().catch(null),
 });
 
 const gradeCategorySchema = z.object({
@@ -151,6 +182,20 @@ const gradeCategorySchema = z.object({
   notes: z.string().nullable().catch(null),
 });
 
+const officeHoursSchema = z.object({
+  person: z.string().min(1),
+  time: z.string().min(1),
+  location: z.string().min(1),
+});
+
+const gradingPolicySchema = z.object({
+  latePolicy: z.string().nullable().catch(null),
+  regradePolicy: z.string().nullable().catch(null),
+  curveMode: z
+    .enum(["curved", "absolute", "unknown"] as const)
+    .catch("unknown"),
+});
+
 const parsedSyllabusSchema = z.object({
   termStartDate: z.string().nullable().catch(null),
   termEndDate: z.string().nullable().catch(null),
@@ -158,8 +203,32 @@ const parsedSyllabusSchema = z.object({
   weeks: z.array(weekSchema).default([]),
   keyDates: z.array(keyDateSchema).default([]),
   gradeBreakdown: z.array(gradeCategorySchema).nullable().catch(null),
+  officeHours: z.array(officeHoursSchema).default([]),
+  gradingPolicy: gradingPolicySchema.nullable().catch(null),
   confidence: z.coerce.number().min(0).max(1).catch(0.5),
   warnings: z.array(z.string()).default([]),
+});
+
+/** Shape of the enrichment LLM call output (weeks-only). Shares the full
+ *  weekSchema so the merge logic doesn't drift from the primary shape. */
+const sparseWeeksResponseSchema = z.object({
+  weeks: z.array(weekSchema).default([]),
+});
+
+/** Shape of the enrichment LLM call output (keydates-only). Title is used
+ *  to match back to the original parse. */
+const sparseKeyDatesResponseSchema = z.object({
+  keyDates: z
+    .array(
+      z.object({
+        title: z.string().min(1),
+        specText: z.string().nullable().catch(null),
+        rubricCriteria: z.array(rubricCriterionSchema).nullable().catch(null),
+        coverage: z.array(z.coerce.number().int().min(1)).nullable().catch(null),
+        skills: z.array(z.string()).default([]),
+      })
+    )
+    .default([]),
 });
 
 export interface ParseSyllabusArgs {
@@ -174,6 +243,11 @@ export interface ParseSyllabusResult {
   normalizationWarnings: SyllabusMaterializationWarning[];
   modelUsed: string;
   durationMs: number;
+  /** Phase A: quality report computed after normalization. `enrichmentUsed`
+   *  tells the materializer whether to flag NEEDS_REVIEW regardless of
+   *  coverage (we always want the prof to eyeball an enriched parse). */
+  quality: ParseQualityReport;
+  enrichmentUsed: boolean;
 }
 
 export class SyllabusParseError extends Error {
@@ -282,12 +356,339 @@ export async function parseSyllabusFromText(
   const parsed = validation.data as ParsedSyllabus;
   const normalizationWarnings = normalizeInPlace(parsed);
 
+  // Phase A: compute quality report. If coverage is below the enrichment
+  // threshold, try ONE focused second-pass call per deficient area (weeks
+  // and/or deliverables). This is capped at 2 extra LLM calls total per
+  // parse — cheaper than chunking, much better than sparse accept.
+  let enrichmentUsed = false;
+  let quality = validateParseQuality(parsed);
+
+  if (quality.coverageRatio < ENRICHMENT_THRESHOLD) {
+    const enriched = await enrichSparseAreas({
+      parsed,
+      quality,
+      rawText,
+      hints,
+      cfg,
+      signal,
+    });
+    if (enriched.enrichedWeeks > 0 || enriched.enrichedDeliverables > 0) {
+      enrichmentUsed = true;
+      // Re-normalize after merging enrichment results (may have shifted
+      // date ranges).
+      normalizationWarnings.push(...normalizeInPlace(parsed));
+      quality = validateParseQuality(parsed);
+    }
+  }
+
   return {
     parsed,
     normalizationWarnings,
     modelUsed: cfg.model,
     durationMs: Date.now() - start,
+    quality,
+    enrichmentUsed,
   };
+}
+
+// ── Phase A quality validation + enrichment ───────────────────────────────
+
+/** Coverage ratio below which we attempt one second-pass enrichment call
+ *  per deficient area. Chosen so an ok-but-sparse parse gets a second shot
+ *  without wasting tokens on already-dense parses. */
+const ENRICHMENT_THRESHOLD = 0.6;
+
+/** Coverage ratio threshold the materializer uses to set parseStatus:
+ *  above = READY, below (even after enrichment) = NEEDS_REVIEW. */
+export const PARSE_READY_THRESHOLD = 0.75;
+
+/** Compute a per-parse quality report. Pure function — no IO. Caller
+ *  uses the returned coverageRatio to decide whether to enrich. */
+export function validateParseQuality(parsed: ParsedSyllabus): ParseQualityReport {
+  const totalWeeks = parsed.weeks.length;
+  const weeksWithDates = parsed.weeks.filter((w) => Boolean(w.startDate) && Boolean(w.endDate)).length;
+
+  const allLessons = parsed.weeks.flatMap((w) => w.lessons);
+  const totalLessons = allLessons.length;
+  // A lesson has "signal" if it has ≥1 of: topics, concepts, objectives,
+  // readings, learningOutcomes. Breaks/holidays/review sessions are
+  // exempt — they legitimately have no metadata.
+  const EXEMPT_KINDS = new Set(["HOLIDAY", "BREAK", "REVIEW", "EXAM"]);
+  const lessonsWithSignal = allLessons.filter(
+    (l) =>
+      EXEMPT_KINDS.has(l.kind) ||
+      l.topics.length > 0 ||
+      l.concepts.length > 0 ||
+      l.objectives.length > 0 ||
+      l.readings.length > 0 ||
+      l.learningOutcomes.length > 0
+  ).length;
+
+  const gradedTypes = new Set(["EXAM", "MIDTERM", "FINAL", "PROJECT_DUE", "ASSIGNMENT_DUE"]);
+  const gradedKeyDates = parsed.keyDates.filter((k) => gradedTypes.has(k.type));
+  const totalGradedDeliverables = gradedKeyDates.length;
+  const gradedDeliverablesWithSpec = gradedKeyDates.filter(
+    (k) =>
+      Boolean(k.specText) ||
+      (k.rubricCriteria && k.rubricCriteria.length > 0) ||
+      (k.coverage && k.coverage.length > 0)
+  ).length;
+
+  // Weighted ratio: weeks-with-dates is highest-weight because it's the
+  // most consequential for UI correctness (the Jan 22 clone bug). Lesson
+  // signal and deliverable spec density round it out.
+  const weekScore = totalWeeks > 0 ? weeksWithDates / totalWeeks : 1;
+  const lessonScore = totalLessons > 0 ? lessonsWithSignal / totalLessons : 1;
+  const deliverableScore =
+    totalGradedDeliverables > 0
+      ? gradedDeliverablesWithSpec / totalGradedDeliverables
+      : 1;
+  const coverageRatio = weekScore * 0.4 + lessonScore * 0.4 + deliverableScore * 0.2;
+
+  const sparseWeekNumbers = parsed.weeks
+    .filter((w) => !w.startDate || !w.endDate || (!w.isBreak && w.lessons.length === 0))
+    .map((w) => w.weekNumber);
+
+  const sparseGradedDeliverableTitles = gradedKeyDates
+    .filter(
+      (k) =>
+        !k.specText &&
+        !(k.rubricCriteria && k.rubricCriteria.length > 0) &&
+        !(k.coverage && k.coverage.length > 0)
+    )
+    .map((k) => k.title);
+
+  return {
+    coverageRatio,
+    sparseWeekNumbers,
+    sparseGradedDeliverableTitles,
+    breakdown: {
+      weeksWithDates,
+      totalWeeks,
+      lessonsWithSignal,
+      totalLessons,
+      gradedDeliverablesWithSpec,
+      totalGradedDeliverables,
+    },
+  };
+}
+
+interface EnrichResult {
+  enrichedWeeks: number;
+  enrichedDeliverables: number;
+}
+
+interface EnrichArgs {
+  parsed: ParsedSyllabus;
+  quality: ParseQualityReport;
+  rawText: string;
+  hints?: SyllabusPromptHints;
+  cfg: { provider: AIProvider; model: string };
+  signal?: AbortSignal;
+}
+
+/** Phase A second-pass enrichment. Fires up to 2 focused LLM calls — one
+ *  for sparse weeks, one for sparse graded deliverables — and merges the
+ *  returned data into `parsed` by reference. Callers should re-run
+ *  normalizeInPlace + validateParseQuality after this returns.
+ *
+ *  Important: these calls NEVER add new weeks or new keyDates — they only
+ *  fill in missing fields on existing ones. Prevents the second pass from
+ *  hallucinating extra weeks. */
+async function enrichSparseAreas(args: EnrichArgs): Promise<EnrichResult> {
+  const { parsed, quality, rawText, hints, cfg, signal } = args;
+  let enrichedWeeks = 0;
+  let enrichedDeliverables = 0;
+
+  if (quality.sparseWeekNumbers.length > 0) {
+    try {
+      const prompt = buildSparseWeeksEnrichmentPrompt({
+        rawText,
+        hints,
+        sparseWeekNumbers: quality.sparseWeekNumbers,
+      });
+      if (signal?.aborted) throw new SyllabusParseError("llm_threw", "aborted");
+      const raw = await cfg.provider.generateText({
+        messages: [
+          {
+            role: "system" as const,
+            content:
+              "You are Atlas, filling in sparse areas of a previously-parsed syllabus. Return ONLY valid JSON matching the schema in the user message. Start with '{'.",
+          },
+          { role: "user" as const, content: prompt },
+        ],
+        maxTokens: 8_000,
+        temperature: 0.2,
+        json: true,
+      });
+      if (raw) {
+        const parsedJson = safeJsonParse(raw);
+        if (parsedJson) {
+          const v = sparseWeeksResponseSchema.safeParse(parsedJson);
+          if (v.success) {
+            enrichedWeeks = mergeSparseWeeks(parsed.weeks, v.data.weeks);
+          } else {
+            logger.warn("syllabus-parser: sparse-weeks enrichment failed schema validation", {
+              issues: v.error.issues.slice(0, 3).map((i) => i.message),
+            });
+          }
+        }
+      }
+    } catch (err) {
+      logger.warn("syllabus-parser: sparse-weeks enrichment threw, continuing", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  if (quality.sparseGradedDeliverableTitles.length > 0) {
+    try {
+      const prompt = buildSparseDeliverablesEnrichmentPrompt({
+        rawText,
+        sparseKeyDateTitles: quality.sparseGradedDeliverableTitles,
+      });
+      if (signal?.aborted) throw new SyllabusParseError("llm_threw", "aborted");
+      const raw = await cfg.provider.generateText({
+        messages: [
+          {
+            role: "system" as const,
+            content:
+              "You are Atlas, filling in graded-deliverable details on a previously-parsed syllabus. Return ONLY valid JSON matching the schema in the user message. Start with '{'.",
+          },
+          { role: "user" as const, content: prompt },
+        ],
+        maxTokens: 6_000,
+        temperature: 0.2,
+        json: true,
+      });
+      if (raw) {
+        const parsedJson = safeJsonParse(raw);
+        if (parsedJson) {
+          const v = sparseKeyDatesResponseSchema.safeParse(parsedJson);
+          if (v.success) {
+            enrichedDeliverables = mergeSparseKeyDates(parsed.keyDates, v.data.keyDates);
+          } else {
+            logger.warn("syllabus-parser: sparse-deliverables enrichment failed schema validation", {
+              issues: v.error.issues.slice(0, 3).map((i) => i.message),
+            });
+          }
+        }
+      }
+    } catch (err) {
+      logger.warn("syllabus-parser: sparse-deliverables enrichment threw, continuing", {
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
+  logger.info("syllabus-parser: enrichment complete", {
+    enrichedWeeks,
+    enrichedDeliverables,
+    originalCoverageRatio: quality.coverageRatio,
+  });
+
+  return { enrichedWeeks, enrichedDeliverables };
+}
+
+/** Merge enrichment-pass weeks into the primary parse. Matching by
+ *  weekNumber. Never adds a new week (only updates fields on existing
+ *  weeks). Returns count of weeks that got >=1 field filled. */
+function mergeSparseWeeks(
+  primary: ParsedWeek[],
+  enriched: ParsedWeek[]
+): number {
+  let count = 0;
+  const primaryByNumber = new Map(primary.map((w) => [w.weekNumber, w]));
+  for (const eW of enriched) {
+    const target = primaryByNumber.get(eW.weekNumber);
+    if (!target) continue; // refuse to hallucinate new weeks
+    let touched = false;
+    if (!target.startDate && eW.startDate) {
+      target.startDate = eW.startDate;
+      touched = true;
+    }
+    if (!target.endDate && eW.endDate) {
+      target.endDate = eW.endDate;
+      touched = true;
+    }
+    if (!target.title && eW.title) {
+      target.title = eW.title;
+      touched = true;
+    }
+    if (!target.theme && eW.theme) {
+      target.theme = eW.theme;
+      touched = true;
+    }
+    if (target.textbookChapters.length === 0 && eW.textbookChapters.length > 0) {
+      target.textbookChapters = eW.textbookChapters;
+      touched = true;
+    }
+    if (target.estimatedStudentHours == null && eW.estimatedStudentHours != null) {
+      target.estimatedStudentHours = eW.estimatedStudentHours;
+      touched = true;
+    }
+    // Lessons: only ADD lessons if the week had zero; if it had some, we
+    // trust the original parse rather than risk duplicates.
+    if (target.lessons.length === 0 && eW.lessons.length > 0) {
+      target.lessons = eW.lessons;
+      touched = true;
+    }
+    if (touched) count += 1;
+  }
+  return count;
+}
+
+/** Merge enrichment-pass keyDates into the primary parse. Matches by
+ *  title (case-insensitive). Only fills missing fields. */
+function mergeSparseKeyDates(
+  primary: ParsedKeyDate[],
+  enriched: Array<{
+    title: string;
+    specText: string | null;
+    rubricCriteria: ParsedKeyDate["rubricCriteria"];
+    coverage: number[] | null;
+    skills: string[];
+  }>
+): number {
+  let count = 0;
+  const primaryByTitle = new Map(
+    primary.map((k) => [k.title.trim().toLowerCase(), k])
+  );
+  for (const eK of enriched) {
+    const target = primaryByTitle.get(eK.title.trim().toLowerCase());
+    if (!target) continue;
+    let touched = false;
+    if (!target.specText && eK.specText) {
+      target.specText = eK.specText;
+      touched = true;
+    }
+    if (
+      (!target.rubricCriteria || target.rubricCriteria.length === 0) &&
+      eK.rubricCriteria &&
+      eK.rubricCriteria.length > 0
+    ) {
+      target.rubricCriteria = eK.rubricCriteria;
+      touched = true;
+    }
+    if ((!target.coverage || target.coverage.length === 0) && eK.coverage && eK.coverage.length > 0) {
+      target.coverage = eK.coverage;
+      touched = true;
+    }
+    if (target.skills.length === 0 && eK.skills.length > 0) {
+      target.skills = eK.skills;
+      touched = true;
+    }
+    if (touched) count += 1;
+  }
+  return count;
+}
+
+function safeJsonParse(raw: string): unknown | null {
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
 }
 
 // ── Normalization ──────────────────────────────────────────────────────────

@@ -1953,6 +1953,17 @@ model Syllabus {
   /// Course-level grade composition, e.g. [{category:"Midterms", weight:0.40, notes?}, ...].
   /// Null when the syllabus doesn't include an explicit weight table.
   gradeBreakdown     Json?
+  /// Phase A course-level parser extras: officeHours (array of {person, time, location}),
+  /// gradingPolicy ({latePolicy?, regradePolicy?, curveMode}). Single JSON column
+  /// keeps the migration minimal; Phase B will normalize if the UI demands it.
+  metadata           Json?
+  /// Phase A quality report from the parser (coverage ratio, sparse weeks, etc.).
+  /// Written on every parse/reparse so the professor-review UI can visualise
+  /// where extraction fell short.
+  parseQuality       Json?
+  /// Phase A: true when the parser had to run a second-pass enrichment call.
+  /// Used by the UI to push the professor toward review.
+  enrichmentUsed     Boolean             @default(false)
   createdAt          DateTime            @default(now())
   updatedAt          DateTime            @updatedAt
 
@@ -1978,6 +1989,9 @@ model SyllabusWeek {
   isBreak     Boolean  @default(false)
   sortOrder   Int      @default(0)
   notesMd     String?  @db.Text
+  /// Phase A week-level parser extras: textbookChapters (string[]),
+  /// estimatedStudentHours (int). JSON for now, normalized in Phase B.
+  metadata    Json?
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
@@ -2005,6 +2019,10 @@ model SyllabusLesson {
   durationMinutes     Int?
   sortOrder           Int                @default(0)
   notesMd             String?            @db.Text
+  /// Phase A lesson-level parser extras: readings (array of {source, chapters?,
+  /// pages?, priority}), learningOutcomes (string[]), prerequisiteConcepts (string[]).
+  /// JSON for now; Phase B will normalize readings into a dedicated table.
+  metadata            Json?
   createdAt           DateTime           @default(now())
   updatedAt           DateTime           @updatedAt
 
@@ -2125,6 +2143,10 @@ model SyllabusKeyDate {
   /// to filter student-facing deliverable queries without type-set math.
   /// Derived at materialize time from the type enum.
   isGraded       Boolean             @default(false)
+  /// Phase A: week numbers this deliverable tests. "Midterm 1 covers Weeks 1–5"
+  /// → [1,2,3,4,5]. Null when not stated. Used by Phase C.2 (student assessment
+  /// detail "covers Week N" badge) and by assessment-coverage analytics.
+  coverage       Json?
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
 

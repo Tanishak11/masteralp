@@ -170,10 +170,17 @@ export async function POST(
       taxonomy,
     });
 
+    // Phase A: NEEDS_REVIEW now fires not just on normalization warnings and
+    // low confidence, but also when post-enrichment coverage is still below
+    // the ready threshold (0.75). This pushes professors into the review UI
+    // whenever extraction was sparse — the CS 47 Week 1 clone bug would have
+    // been caught here had the quality report existed.
     const needsReview =
       parseResult.normalizationWarnings.length > 0 ||
       parseResult.parsed.confidence < 0.5 ||
-      parseResult.parsed.weeks.length === 0;
+      parseResult.parsed.weeks.length === 0 ||
+      parseResult.quality.coverageRatio < 0.75 ||
+      parseResult.enrichmentUsed;
 
     // Delete the placeholder immediately before materialize so the unique
     // constraint on courseId lets materialize create the real row. If
@@ -192,6 +199,8 @@ export async function POST(
       title,
       modelUsed: parseResult.modelUsed,
       needsReview,
+      parseQuality: parseResult.quality,
+      enrichmentUsed: parseResult.enrichmentUsed,
     });
 
     return NextResponse.json(

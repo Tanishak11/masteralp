@@ -81,19 +81,26 @@ export async function POST(
       parsed: parseResult.parsed,
       taxonomy,
     });
+    // Phase A: same NEEDS_REVIEW criteria as the initial parse route.
     const needsReview =
       parseResult.normalizationWarnings.length > 0 ||
       parseResult.parsed.confidence < 0.5 ||
-      parseResult.parsed.weeks.length === 0;
+      parseResult.parsed.weeks.length === 0 ||
+      parseResult.quality.coverageRatio < 0.75 ||
+      parseResult.enrichmentUsed;
     await replaceSyllabusChildren({
       syllabusId: syllabus.id,
       linked,
       modelUsed: parseResult.modelUsed,
       needsReview,
+      parseQuality: parseResult.quality,
+      enrichmentUsed: parseResult.enrichmentUsed,
     });
     return NextResponse.json({
       parseStatus: needsReview ? "NEEDS_REVIEW" : "READY",
       warnings: parseResult.normalizationWarnings,
+      quality: parseResult.quality,
+      enrichmentUsed: parseResult.enrichmentUsed,
     });
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown reparse error";
