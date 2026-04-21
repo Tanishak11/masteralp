@@ -41,6 +41,7 @@ export async function gradeHandwrittenResponses(attemptId: string): Promise<void
     },
   });
 
+  let didGradeAny = false;
   for (const resp of responses) {
     if (!hasPhoto(resp.answer)) continue;
     if (resp.question.type !== "LONG_ANSWER" && resp.question.type !== "SHORT_ANSWER") {
@@ -48,7 +49,8 @@ export async function gradeHandwrittenResponses(attemptId: string): Promise<void
     }
 
     try {
-      await gradeOneResponse(resp);
+      const scored = await gradeOneResponse(resp);
+      if (scored) didGradeAny = true;
     } catch (err) {
       logger.error("Vision grading failed for response", {
         attemptId,
@@ -59,6 +61,31 @@ export async function gradeHandwrittenResponses(attemptId: string): Promise<void
       // and falls through to manual grading.
     }
   }
+
+  // If any photo was scored, recompute the attempt's totalScore /
+  // maxPossible / percentage so the student and professor gradebook
+  // reflect the vision-grading output. Skip if we didn't change anything
+  // (saves a DB round-trip on attempts with no photos).
+  if (didGradeAny) {
+    await recomputeAttemptTotals(attemptId);
+  }
+}
+
+async function recomputeAttemptTotals(attemptId: string): Promise<void> {
+  const rows = await db.attemptResponse.findMany({
+    where: { attemptId },
+    select: {
+      awardedPoints: true,
+      question: { select: { points: true } },
+    },
+  });
+  const totalScore = rows.reduce((s, r) => s + (r.awardedPoints ?? 0), 0);
+  const maxPossible = rows.reduce((s, r) => s + (r.question.points ?? 0), 0);
+  const percentage = maxPossible > 0 ? (totalScore / maxPossible) * 100 : 0;
+  await db.assessmentAttempt.update({
+    where: { id: attemptId },
+    data: { totalScore, maxPossible, percentage },
+  });
 }
 
 type ResponseWithQuestion = Awaited<ReturnType<typeof db.attemptResponse.findMany>>[number] & {
@@ -72,8 +99,8 @@ type ResponseWithQuestion = Awaited<ReturnType<typeof db.attemptResponse.findMan
   };
 };
 
-async function gradeOneResponse(resp: ResponseWithQuestion): Promise<void> {
-  if (!hasPhoto(resp.answer)) return;
+async function gradeOneResponse(resp: ResponseWithQuestion): Promise<boolean> {
+  if (!hasPhoto(resp.answer)) return false;
 
   const { photoStoragePath, photoMimeType = "image/jpeg", text } = resp.answer as {
     photoStoragePath: string;
@@ -114,7 +141,7 @@ async function gradeOneResponse(resp: ResponseWithQuestion): Promise<void> {
     logger.warn("Vision grader returned empty response", {
       responseId: resp.id,
     });
-    return;
+    return false;
   }
 
   // 5. Parse structured JSON result.
@@ -124,7 +151,7 @@ async function gradeOneResponse(resp: ResponseWithQuestion): Promise<void> {
       responseId: resp.id,
       rawPreview: raw.slice(0, 200),
     });
-    return;
+    return false;
   }
 
   // 6. Clamp score to valid range and persist.
@@ -137,6 +164,11 @@ async function gradeOneResponse(resp: ResponseWithQuestion): Promise<void> {
     photoTranscript: parsed.transcript,
   });
 
+  // Apply aiScore AND awardedPoints in the same write — unless the
+  // professor already manually overrode this response (in which case
+  // we respect the override and only refresh aiScore + transcript).
+  const applyAsAward = !resp.manualOverride && clamped != null;
+
   await db.attemptResponse.update({
     where: { id: resp.id },
     data: {
@@ -148,6 +180,12 @@ async function gradeOneResponse(resp: ResponseWithQuestion): Promise<void> {
         rubricChecklist: parsed.rubricChecklist,
         illegible: parsed.illegible,
       }),
+      ...(applyAsAward
+        ? {
+            awardedPoints: clamped,
+            isCorrect: clamped >= resp.question.points * 0.7,
+          }
+        : {}),
     },
   });
 
@@ -157,5 +195,8 @@ async function gradeOneResponse(resp: ResponseWithQuestion): Promise<void> {
     maxPoints: resp.question.points,
     confidence: parsed.confidence,
     illegible: parsed.illegible,
+    appliedAsAward: applyAsAward,
   });
+
+  return applyAsAward;
 }

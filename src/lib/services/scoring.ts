@@ -73,7 +73,10 @@ export async function gradeAttempt(attemptId: string): Promise<GradeResult> {
     aiExplanation?: string;
   };
   const results: GradedResult[] = [];
-  const saToGrade: {
+  // Text responses that need AI-graded partial credit — covers both
+  // SHORT_ANSWER (when no exact match) and LONG_ANSWER (always, when
+  // there's typed text and no pre-existing aiScore from vision grading).
+  const textToGrade: {
     responseId: string;
     questionPrompt: string;
     questionPoints: number;
@@ -144,7 +147,7 @@ export async function gradeAttempt(attemptId: string): Promise<GradeResult> {
           awardedPoints = 0;
         } else {
           // Defer to Pass 2 — push and skip the immediate result push below.
-          saToGrade.push({
+          textToGrade.push({
             responseId: response.id,
             questionPrompt: question.prompt,
             questionPoints: question.points,
@@ -156,21 +159,37 @@ export async function gradeAttempt(attemptId: string): Promise<GradeResult> {
         break;
       }
       case "LONG_ANSWER": {
-        if (answer) {
-          const studentText =
-            typeof answer === "object" && answer !== null
-              ? (answer as { text?: string }).text || ""
-              : String(answer);
-          if (studentText.trim().length > 0) {
-            if (response.aiScore != null) {
-              awardedPoints = response.aiScore;
-              isCorrect = response.aiScore >= question.points * 0.7;
-            } else {
-              awardedPoints = 0;
-              isCorrect = false;
-            }
-          }
+        const studentText =
+          typeof answer === "object" && answer !== null
+            ? (answer as { text?: string }).text || ""
+            : answer != null
+              ? String(answer)
+              : "";
+
+        // If vision-grading already landed an aiScore (e.g. handwritten
+        // photo processed on a retry), trust it.
+        if (response.aiScore != null) {
+          awardedPoints = Math.round(response.aiScore);
+          isCorrect = response.aiScore >= question.points * 0.7;
+        } else if (studentText.trim().length > 0) {
+          // Typed long-answer → AI partial-credit grading in Pass 2.
+          // Use the rubric or baselineAnswer as the "correct answer"
+          // reference (better than nothing; falls back to prompt alone).
+          const correctAnswer =
+            (question.rubric?.trim() && question.rubric.trim()) ||
+            (question.baselineAnswer?.trim() && question.baselineAnswer.trim()) ||
+            "";
+          textToGrade.push({
+            responseId: response.id,
+            questionPrompt: question.prompt,
+            questionPoints: question.points,
+            correctAnswer,
+            studentText,
+          });
+          continue;
         }
+        // No typed text, no photo yet → 0 (vision grader may fill it in
+        // later via after() and recompute the attempt totals).
         break;
       }
     }
@@ -185,10 +204,11 @@ export async function gradeAttempt(attemptId: string): Promise<GradeResult> {
     results.push({ responseId: response.id, isCorrect, awardedPoints });
   }
 
-  // ── Pass 2: AI-grade SA responses in parallel (~500ms each, all together) ──
-  if (saToGrade.length > 0) {
+  // ── Pass 2: AI-grade SHORT_ANSWER + LONG_ANSWER text responses in parallel ──
+  // ~500ms each, all together; partial credit for both question types.
+  if (textToGrade.length > 0) {
     const graded = await Promise.all(
-      saToGrade.map(async (item) => {
+      textToGrade.map(async (item) => {
         try {
           const { score, feedback } = await gradeTextAnswer(
             item.questionPrompt,
@@ -200,11 +220,15 @@ export async function gradeAttempt(attemptId: string): Promise<GradeResult> {
             responseId: item.responseId,
             isCorrect: score >= 0.6,
             awardedPoints,
-            aiScore: score * 10,
+            // Store the AI's absolute-points score on aiScore so the
+            // professor grading UI can show "Approve AI" against the same
+            // scale as manually-entered overrides (no confusing 0-10 vs
+            // point-value double-axis).
+            aiScore: awardedPoints,
             aiExplanation: feedback,
           } satisfies GradedResult;
         } catch (err) {
-          logger.warn("SA AI grading failed; defaulting to 0", {
+          logger.warn("Text AI grading failed; defaulting to 0", {
             responseId: item.responseId,
             error: err instanceof Error ? err.message : String(err),
           });
