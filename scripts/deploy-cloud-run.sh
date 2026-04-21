@@ -48,6 +48,11 @@ REQUIRED_SECRETS=(
   "SUPABASE_SERVICE_ROLE_KEY=atlas-supabase-service-role-key:latest"
   "SUPABASE_STORAGE_BUCKET=atlas-supabase-storage-bucket:latest"
   "REDIS_URL=atlas-redis-url:latest"
+  "STRIPE_SECRET_KEY=atlas-stripe-secret-key:latest"
+  "STRIPE_PUBLISHABLE_KEY=atlas-stripe-publishable-key:latest"
+  "STRIPE_WEBHOOK_SECRET=atlas-stripe-webhook-secret:latest"
+  "STRIPE_STUDENT_PRICE_ID=atlas-stripe-student-price-id:latest"
+  "STRIPE_PROFESSOR_PRICE_ID=atlas-stripe-professor-price-id:latest"
 )
 
 OPTIONAL_SECRETS=(
