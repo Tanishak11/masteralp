@@ -384,6 +384,8 @@ model User {
   questProgress       QuestProgress[]
   studySessions       StudySession[]
   bugReports          BugReport[]
+  flashcardReviews    FlashcardReview[]
+  workedExamples      WorkedExample[]
 
   @@index([universityId])
   @@index([role])
@@ -423,6 +425,7 @@ model Course {
   streaks        StudentStreak[]
   interventions  Intervention[]
   reports        Report[]
+  flashcards     Flashcard[]
 
   /// Syllabus-derived course skeleton (0..1). See syllabus models at end of schema.
   syllabus Syllabus?
@@ -476,6 +479,8 @@ model Concept {
   mastery           ConceptMastery[]
   syllabusLessons   SyllabusLessonConcept[]
   syllabusKeyDates  SyllabusKeyDateConcept[]
+  flashcards        Flashcard[]
+  workedExamples    WorkedExample[]
 
   /// Prerequisite graph — concepts this one depends on, and concepts that
   /// depend on this one. Used to enforce pedagogical sequencing so we don't
@@ -485,6 +490,74 @@ model Concept {
 
   @@unique([courseId, name])
   @@map("concepts")
+}
+
+/// Flashcard for spaced-repetition study. Usually AI-generated per concept
+/// from material chunks; can optionally be authored by a professor.
+/// Scheduling lives in FlashcardReview (per-student per-card).
+model Flashcard {
+  id        String          @id @default(cuid())
+  courseId  String
+  conceptId String?
+  front     String
+  back      String
+  source    FlashcardSource @default(AI_GENERATED)
+  createdAt DateTime        @default(now())
+
+  course  Course            @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  concept Concept?          @relation(fields: [conceptId], references: [id], onDelete: SetNull)
+  reviews FlashcardReview[]
+
+  @@index([courseId])
+  @@index([conceptId])
+  @@map("flashcards")
+}
+
+enum FlashcardSource {
+  AI_GENERATED
+  PROFESSOR
+  SYSTEM
+}
+
+/// Per-student per-flashcard schedule, SM-2 style. One row is created the
+/// first time a student grades a card; subsequent grades update it in place.
+model FlashcardReview {
+  id             String    @id @default(cuid())
+  flashcardId    String
+  studentId      String
+  easeFactor     Float     @default(2.5) // 1.3..3.0, SM-2 easiness
+  intervalDays   Int       @default(0)   // days until next review
+  repetitions    Int       @default(0)   // successful-streak count
+  dueAt          DateTime
+  lastReviewedAt DateTime?
+  lastGrade      Int? // 0=Again 1=Hard 2=Good 3=Easy
+
+  flashcard Flashcard @relation(fields: [flashcardId], references: [id], onDelete: Cascade)
+  student   User      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([flashcardId, studentId])
+  @@index([studentId, dueAt])
+  @@map("flashcard_reviews")
+}
+
+/// AI-generated step-by-step example problem for a concept. One per concept
+/// per student; regenerable via POST. Steps stored as JSON so we can show
+/// hint + reveal independently without a second table.
+model WorkedExample {
+  id        String   @id @default(cuid())
+  conceptId String
+  studentId String
+  problem   String
+  steps     Json // [{ hint, reveal }]
+  finalAnswer  String?
+  whyItWorks   String?
+  createdAt DateTime @default(now())
+
+  concept Concept @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+  student User    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([conceptId, studentId])
+  @@map("worked_examples")
 }
 
 /// Edge in the per-course concept dependency graph. `dependent` requires

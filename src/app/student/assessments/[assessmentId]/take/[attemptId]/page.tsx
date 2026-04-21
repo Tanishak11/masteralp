@@ -51,6 +51,16 @@ const CONFIDENCE_NUM_TO_ENUM: Record<number, string> = {
   5: "VERY_HIGH",
 };
 
+// Reverse map so we can restore the 1..5 button-highlight state after
+// an answer has been serialized as the enum string in `response.confidence`.
+const CONFIDENCE_ENUM_TO_NUM: Record<string, number> = {
+  VERY_LOW: 1,
+  LOW: 2,
+  MEDIUM: 3,
+  HIGH: 4,
+  VERY_HIGH: 5,
+};
+
 export default function TakeAssessmentPage() {
   const { assessmentId, attemptId } = useParams<{
     assessmentId: string;
@@ -420,7 +430,16 @@ export default function TakeAssessmentPage() {
 
           <div className="mt-6 pt-4 border-t">
             <ConfidenceInput
-              value={typeof response.confidence === "number" ? response.confidence : null}
+              value={
+                // Accept either a raw number (legacy) or the enum string the
+                // update writes back — both need to drive the active-button
+                // highlight after click.
+                typeof response.confidence === "number"
+                  ? response.confidence
+                  : typeof response.confidence === "string"
+                    ? CONFIDENCE_ENUM_TO_NUM[response.confidence] ?? null
+                    : null
+              }
               onChange={(val: number) =>
                 updateResponse(question.id, { confidence: CONFIDENCE_NUM_TO_ENUM[val] ?? "MEDIUM" })
               }

@@ -142,8 +142,8 @@ export default function ForStudentsPage() {
               Everything MasterAlp gives you
             </h2>
             <p className="text-muted-foreground max-w-xl mx-auto">
-              Free for students. No credit card, no upsells, no premium tier
-              hiding the good stuff.
+              $20/month, cancel anytime. No hidden tiers, no locked features —
+              every subscriber gets the whole platform.
             </p>
           </div>
           <div className="grid md:grid-cols-2 gap-x-8 gap-y-3">

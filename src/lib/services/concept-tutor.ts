@@ -1,0 +1,212 @@
+import { db } from "@/lib/db";
+import { logger } from "@/lib/logger";
+import { getAIProvider } from "@/lib/ai/provider";
+import { retrieveChunks, buildSourceContext } from "@/lib/services/retrieval";
+
+// ── Concept-aware AI tutor ──────────────────────────────────────────────
+//
+// Retrieval-augmented chat grounded in the course's uploaded materials.
+// Two scopes:
+//   • Course-wide: `conceptId` is null; retrieval runs across all
+//     materials using the student's question as the query.
+//   • Concept-scoped: `conceptId` is set; retrieval boosts chunks that
+//     overlap the concept name, and the system prompt frames the concept.
+//
+// History is a short client-side trail (in-memory, ephemeral per session).
+// We never persist chat state in v1 — keep the schema lean. If users
+// later say "I want my chat history saved," add a TutorMessage table.
+
+export interface TutorTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface TutorAskOptions {
+  studentId: string;
+  courseId: string;
+  conceptId?: string | null;
+  question: string;
+  history?: TutorTurn[]; // excludes the current question
+}
+
+export interface TutorCitation {
+  materialId: string;
+  materialTitle: string;
+  chunkIndex: number;
+  snippet: string;
+}
+
+export interface TutorAnswer {
+  answer: string;
+  citations: TutorCitation[];
+  suggestedTopic: string | null; // inferred topic for "Try a practice question"
+}
+
+export async function askTutor(opts: TutorAskOptions): Promise<TutorAnswer> {
+  // Verify student is enrolled in the course — otherwise we shouldn't
+  // retrieve private material chunks for them.
+  const enrollment = await db.enrollment.findFirst({
+    where: { studentId: opts.studentId, courseId: opts.courseId },
+    select: { id: true },
+  });
+  if (!enrollment) {
+    return {
+      answer:
+        "You're not enrolled in this course — ask your professor for the join code, then come back.",
+      citations: [],
+      suggestedTopic: null,
+    };
+  }
+
+  // Short-circuit greetings / acknowledgements: retrieval + LLM would
+  // pull irrelevant course chunks and dump them at the student. Friendly
+  // greet back and nudge toward a real question. No AI call, no sources.
+  const trivial = classifyTrivial(opts.question);
+  if (trivial) {
+    return { answer: trivial, citations: [], suggestedTopic: null };
+  }
+
+  // If a concept is scoped, include its name in the retrieval query so
+  // we bias the chunks toward that topic.
+  let conceptName: string | null = null;
+  if (opts.conceptId) {
+    const c = await db.concept.findUnique({
+      where: { id: opts.conceptId },
+      select: { name: true, courseId: true },
+    });
+    // Respect the scope contract: if the concept isn't in this course we
+    // silently drop the scope (bad input, but don't error out on students).
+    if (c && c.courseId === opts.courseId) {
+      conceptName = c.name;
+    }
+  }
+
+  const materials = await db.material.findMany({
+    where: { courseId: opts.courseId, processingStatus: "READY" },
+    select: { id: true, userId: true },
+    take: 30,
+  });
+
+  const query = conceptName ? `${conceptName}: ${opts.question}` : opts.question;
+
+  let sourceContext = "";
+  const citations: TutorCitation[] = [];
+  if (materials.length > 0) {
+    const chunks = await retrieveChunks({
+      materialIds: materials.map((m) => m.id),
+      query,
+      conceptHints: conceptName ? [conceptName] : [],
+      topK: 6,
+      userId: opts.studentId,
+      allowedUserIds: materials.map((m) => m.userId),
+    });
+    sourceContext = buildSourceContext(chunks, 3500);
+    for (const c of chunks.slice(0, 4)) {
+      citations.push({
+        materialId: c.materialId,
+        materialTitle: c.materialTitle,
+        chunkIndex: c.chunkIndex,
+        snippet: c.text.slice(0, 240),
+      });
+    }
+  }
+
+  const system = `You are MasterAlp's tutor — a patient, precise teacher helping a university student understand course material.
+
+GROUND RULES:
+1. If the student is greeting, chatting, or asking what you can do, respond naturally in ≤ 2 sentences and invite them to ask a real question. Do NOT dump course content at them.
+2. If they ask a real question AND source materials are provided below, your answer MUST come from those materials. Cite concepts that appear there by name.
+3. If the materials don't cover the question, say so briefly ("The course materials don't cover this directly — here's a careful general answer:") and still try to help.
+4. Never fabricate formulas, definitions, or citations. Never invent course content just because retrieval returned a chunk — if the chunk doesn't actually answer the question, ignore it.
+5. Be direct and structured. Start with the core answer in one sentence, then expand.
+6. ≤ 180 words unless the student asks for more.
+7. Prefer concrete examples. Math and code should be clearly formatted.${
+    conceptName
+      ? `\n\nThe student's current focus concept is: "${conceptName}". Frame explanations around it.`
+      : ""
+  }`;
+
+  const messages = [
+    { role: "system" as const, content: system },
+    ...(opts.history ?? []).slice(-6).map((t) => ({
+      role: t.role,
+      content: t.content,
+    })),
+    {
+      role: "user" as const,
+      content: sourceContext
+        ? `SOURCE MATERIALS:\n${sourceContext}\n\nSTUDENT QUESTION:\n${opts.question}`
+        : opts.question,
+    },
+  ];
+
+  let answer: string;
+  try {
+    const raw = await getAIProvider().generateText({
+      messages,
+      maxTokens: 600,
+      temperature: 0.3,
+    });
+    answer = raw?.trim() || fallbackAnswer(opts.question, conceptName, sourceContext);
+  } catch (err) {
+    logger.error("Tutor generation failed", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    answer = fallbackAnswer(opts.question, conceptName, sourceContext);
+  }
+
+  return {
+    answer,
+    citations,
+    suggestedTopic: conceptName,
+  };
+}
+
+function fallbackAnswer(
+  question: string,
+  conceptName: string | null,
+  sourceContext: string,
+): string {
+  if (!sourceContext && !conceptName) {
+    return `I don't have course materials to ground an answer in yet. Ask your professor to upload lecture notes or slides, and I'll pull from those when I explain "${question.slice(0, 80)}".`;
+  }
+  return `I couldn't compose a complete answer just now. Try rephrasing, or pick a specific concept on the graph to narrow the context.`;
+}
+
+// ── Trivial-message detection ──────────────────────────────────────────
+//
+// Greetings / acknowledgements / capability probes shouldn't trigger RAG
+// and an LLM call. If we let them through, retrieval returns the top-scored
+// chunks for "hello" (which is whatever is indexed — often unrelated) and
+// the model dutifully "answers" from them. That's how a student says "hi"
+// and gets a wall of text about MIPS loaders.
+//
+// This heuristic is intentionally conservative: it ONLY matches obvious
+// small talk. Any borderline message ("what?", "can you help me") falls
+// through to the real tutor pipeline.
+
+const GREETING_PATTERNS = [
+  /^(hi|hey|hello|hola|yo|sup|howdy|heya)[\s!.?,]*$/i,
+  /^(good\s+(morning|afternoon|evening|day))[\s!.?,]*$/i,
+  /^(thanks|thank you|thx|ty|cool|nice|great|ok|okay|got it|gotcha)[\s!.?,]*$/i,
+  /^(what('s| is) up|wassup)[\s!.?,]*$/i,
+];
+
+const CAPABILITY_PATTERNS = [
+  /^(what can you do|who are you|help)[\s!.?,]*$/i,
+  /^(how (do|does) (this|you) work)[\s!.?,]*$/i,
+];
+
+function classifyTrivial(question: string): string | null {
+  const q = question.trim();
+  if (q.length === 0) {
+    return "What can I help you with? Ask about a concept, a formula, or a question from your course.";
+  }
+  if (GREETING_PATTERNS.some((r) => r.test(q))) {
+    return "Hey! What can I help you with? Ask me to explain a concept, work through a problem, or quiz you — or click a concept on the map and I'll scope my answers to it.";
+  }
+  if (CAPABILITY_PATTERNS.some((r) => r.test(q))) {
+    return "I can explain concepts from your course, walk through worked examples, or quiz you. I ground my answers in your professor's materials when I can. Try asking about a specific topic or click a concept on the map to focus the conversation.";
+  }
+  return null;
+}

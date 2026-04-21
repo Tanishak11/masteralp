@@ -109,7 +109,7 @@ export default function ForProfessorsPage() {
               href="/register"
               className={cn(buttonVariants({ size: "lg" }), "h-12 px-8")}
             >
-              Start free <ArrowRight className="ml-2 h-4 w-4" />
+              Get started <ArrowRight className="ml-2 h-4 w-4" />
             </Link>
             <Link
               href="/contact"
@@ -275,15 +275,15 @@ export default function ForProfessorsPage() {
             Try MasterAlp with your next assessment
           </h2>
           <p className="text-muted-foreground mb-8 max-w-lg mx-auto">
-            Set up a course in minutes. No credit card. No commitment. Just
-            see what your students&rsquo; confidence patterns reveal.
+            Set up a course in minutes. $20/month, cancel anytime. See what
+            your students&rsquo; confidence patterns reveal.
           </p>
           <div className="flex flex-col sm:flex-row justify-center gap-4">
             <Link
               href="/register"
               className={cn(buttonVariants({ size: "lg" }), "h-12 px-8")}
             >
-              Start free <ArrowRight className="ml-2 h-4 w-4" />
+              Get started <ArrowRight className="ml-2 h-4 w-4" />
             </Link>
             <Link
               href="/contact"

@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { StatCard } from "@/components/layout/stat-card";
-import { BookOpen, ClipboardList, Users, TrendingUp, AlertTriangle, Sparkles, GraduationCap, BarChart3, FileText, ArrowRight, Plus } from "lucide-react";
+import { BookOpen, ClipboardList, Users, TrendingUp, AlertTriangle, Sparkles, GraduationCap, BarChart3, FileText, ArrowRight, Plus, Lightbulb } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { MisconceptionAlertList } from "@/components/features/analytics/misconception-alert";
@@ -200,26 +200,6 @@ export default async function ProfessorOverviewPage() {
         ))}
       </div>
 
-      {misconceptionAlerts.length > 0 && (
-        <Card>
-          <div className="h-1 bg-gradient-to-r from-destructive/80 via-destructive/30 to-transparent" />
-          <CardHeader>
-            <CardTitle className="font-semibold flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-destructive/10">
-                <AlertTriangle className="h-4 w-4 text-destructive" />
-              </div>
-              Attention needed
-            </CardTitle>
-            <p className="text-xs text-muted-foreground">
-              Students showing high-confidence incorrect answers &mdash; possible misconceptions
-            </p>
-          </CardHeader>
-          <CardContent>
-            <MisconceptionAlertList alerts={misconceptionAlerts} />
-          </CardContent>
-        </Card>
-      )}
-
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
@@ -302,6 +282,25 @@ export default async function ProfessorOverviewPage() {
           </CardContent>
         </Card>
       </div>
+
+      {misconceptionAlerts.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="font-semibold flex items-center gap-2">
+              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
+                <Lightbulb className="h-4 w-4 text-primary" />
+              </div>
+              Coaching opportunities
+            </CardTitle>
+            <p className="text-xs text-muted-foreground">
+              Concepts where students are confidently wrong &mdash; a quick explanation here can shift the whole class.
+            </p>
+          </CardHeader>
+          <CardContent>
+            <MisconceptionAlertList alerts={misconceptionAlerts} />
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }

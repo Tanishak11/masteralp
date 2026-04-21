@@ -1,314 +1,258 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { motion, AnimatePresence } from "framer-motion";
+import { BookOpen, Sparkles, Brain } from "lucide-react";
 import { useStudyPlan } from "@/hooks/use-study-plan";
 import { useStartSession } from "@/hooks/use-session";
-import { ConceptPath } from "@/components/features/study-plan/concept-path";
+import { useConceptGraph } from "@/hooks/use-concept-graph";
+import { ConceptGraph } from "@/components/features/study-plan/concept-graph";
+import { ConceptDetailDrawer } from "@/components/features/study-plan/concept-detail-drawer";
+import { TutorChat } from "@/components/features/study-plan/tutor-chat";
+import { FlashcardReview } from "@/components/features/study-plan/flashcard-review";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import { cn } from "@/lib/utils";
-import {
-  BookOpen,
-  ArrowRight,
-  Search,
-  Loader2,
-  ChevronRight,
-  Sparkles,
-  RotateCcw,
-  CheckCircle2,
-} from "lucide-react";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import type { ConceptNode } from "@/lib/services/concept-graph";
+
+// ── Mastery Path → Study tab (revamped) ────────────────────────────────
+//
+// Three surfaces on one page:
+//   1. 2D concept graph (ReactFlow) — click a node → slide-in drawer
+//      with Learn / Flashcards / Worked Example tabs
+//   2. Flashcard review — SM-2 spaced repetition; always visible so the
+//      student sees how many cards are due
+//   3. AI tutor chat — always visible, auto-scopes to the clicked concept
+//
+// The old flat topic list (with mastery rings) was removed. The new
+// concept graph + chat combo replaces it.
+
+type Mode = "browse" | "flashcards-fullscreen";
 
 export default function StudyPage() {
   const router = useRouter();
   const { data: smartView, isLoading } = useStudyPlan();
   const startSession = useStartSession();
-  const [search, setSearch] = useState("");
-  const [flashcardMode, setFlashcardMode] = useState(false);
-  const [flashcardIndex, setFlashcardIndex] = useState(0);
-  const [flipped, setFlipped] = useState(false);
+
+  const [selectedConceptId, setSelectedConceptId] = useState<string | null>(null);
+  const [mode, setMode] = useState<Mode>("browse");
+
+  const plan = smartView?.plans[0];
+  const courseId = plan?.course.id ?? null;
+
+  // Pull the graph to resolve selectedConceptId → full ConceptNode for the
+  // drawer and tutor scope. Hook is safe to call with null courseId (it no-ops).
+  const { data: graph } = useConceptGraph(courseId ?? "");
+
+  const selectedConcept: ConceptNode | null = useMemo(() => {
+    if (!graph || !selectedConceptId) return null;
+    return graph.nodes.find((n) => n.id === selectedConceptId) ?? null;
+  }, [graph, selectedConceptId]);
+
+  async function startTopicSession(topicName: string) {
+    if (!courseId) return;
+    try {
+      const state = await startSession.mutateAsync({ topicName, courseId });
+      router.push(`/student/study-plan/session/${state.id}`);
+    } catch {
+      /* handled by hook */
+    }
+  }
 
   if (isLoading || !smartView) {
     return (
       <div className="space-y-6">
-        <Skeleton className="h-10 rounded-lg" />
-        <Skeleton className="h-48 rounded-lg" />
-        <div className="space-y-2">
-          <Skeleton className="h-14 rounded-lg" />
-          <Skeleton className="h-14 rounded-lg" />
-          <Skeleton className="h-14 rounded-lg" />
+        <Skeleton className="h-8 w-48 rounded" />
+        <Skeleton className="h-[420px] rounded-xl" />
+        <div className="grid md:grid-cols-2 gap-4">
+          <Skeleton className="h-80 rounded-xl" />
+          <Skeleton className="h-80 rounded-xl" />
         </div>
       </div>
     );
   }
 
-  const plan = smartView.plans[0];
-  if (!plan) {
+  if (!plan || !courseId) {
     return (
       <div className="py-20 text-center space-y-3">
         <BookOpen className="h-8 w-8 text-muted-foreground mx-auto" />
-        <p className="text-sm text-muted-foreground">Upload course materials to unlock study topics.</p>
-        <Button variant="outline" size="sm" onClick={() => router.push("/student/materials")}>
+        <p className="text-sm text-muted-foreground">
+          Upload course materials to unlock the study tab.
+        </p>
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={() => router.push("/student/materials")}
+        >
           Upload materials
         </Button>
       </div>
     );
   }
 
-  // Build topic list from mastery data
-  const topics = smartView.topicMastery
-    .filter((t) => t.courseId === plan.course.id)
-    .sort((a, b) => a.topicName.localeCompare(b.topicName));
-
-  const filteredTopics = search.trim()
-    ? topics.filter((t) =>
-        t.topicName.toLowerCase().includes(search.toLowerCase()),
-      )
-    : topics;
-
-  // Flashcard data from missions with explanations
-  const flashcards = plan.missions
-    .filter((m) => m.explanation)
-    .map((m) => ({
-      front: m.title.replace(/^(Fix|Learn|Practice|Review|Master):\s*/i, ""),
-      back: m.explanation!,
-    }));
-
-  const currentFlashcard = flashcards[flashcardIndex];
-
-  async function startTopicSession(topicName: string) {
-    try {
-      const state = await startSession.mutateAsync({
-        topicName,
-        courseId: plan.course.id,
-      });
-      router.push(`/student/study-plan/session/${state.id}`);
-    } catch {
-      /* failed */
-    }
+  // Full-screen flashcard mode — takes over the page.
+  if (mode === "flashcards-fullscreen") {
+    return (
+      <div className="max-w-2xl mx-auto space-y-4">
+        <FlashcardReview
+          courseId={courseId}
+          onClose={() => setMode("browse")}
+        />
+      </div>
+    );
   }
 
   return (
-    <div className="space-y-8">
-      {/* Header */}
-      <div>
-        <h1 className="text-xl font-semibold tracking-tight">Study</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Browse any topic, start a session, or review with flashcards.
-        </p>
-      </div>
-
-      {/* Concept map */}
-      {plan.course.id && (
-        <div className="space-y-2">
-          <p className="text-xs font-medium text-muted-foreground px-1">
-            Concept map
-          </p>
-          <ConceptPath courseId={plan.course.id} maxNodes={16} />
-        </div>
-      )}
-
-      {/* Flashcard review */}
-      {flashcards.length >= 3 && (
-        <div className="space-y-3">
-          <div className="flex items-center justify-between px-1">
-            <p className="text-xs font-medium text-muted-foreground">
-              Flashcard review
+    <>
+      <div className="space-y-6">
+        {/* Header */}
+        <div className="flex items-start justify-between flex-wrap gap-3">
+          <div>
+            <h1 className="text-xl font-semibold tracking-tight">Study</h1>
+            <p className="text-sm text-muted-foreground mt-1">
+              Explore {plan.course.code ?? plan.course.title} concepts, review with flashcards,
+              and ask the AI anything.
             </p>
-            {flashcardMode && (
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {flashcardIndex + 1} / {flashcards.length}
+          </div>
+        </div>
+
+        {/* Concept graph */}
+        <section className="space-y-2">
+          <div className="flex items-center gap-2 px-1">
+            <Brain className="h-4 w-4 text-muted-foreground" />
+            <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Concept map
+            </p>
+            {graph && (
+              <span className="text-xs text-muted-foreground">
+                · {graph.masteredCount} of {graph.totalCount} mastered
               </span>
             )}
           </div>
-
-          {flashcardMode && currentFlashcard ? (
-            <div className="space-y-3">
-              <button
-                onClick={() => setFlipped((f) => !f)}
-                className="w-full rounded-xl border border-border/40 bg-card p-8 text-center transition-all hover:shadow-sm min-h-[140px] flex items-center justify-center"
-              >
-                <AnimatePresence mode="wait">
-                  <motion.p
-                    key={flipped ? "back" : "front"}
-                    initial={{ opacity: 0, rotateX: 90 }}
-                    animate={{ opacity: 1, rotateX: 0 }}
-                    exit={{ opacity: 0, rotateX: -90 }}
-                    transition={{ duration: 0.2 }}
-                    className={cn(
-                      "leading-relaxed max-w-md",
-                      flipped
-                        ? "text-sm text-muted-foreground"
-                        : "text-base font-semibold",
-                    )}
-                  >
-                    {flipped ? currentFlashcard.back : currentFlashcard.front}
-                  </motion.p>
-                </AnimatePresence>
-              </button>
-
-              <div className="flex gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="flex-1"
-                  onClick={() => {
-                    setFlipped(false);
-                    setFlashcardIndex((i) =>
-                      i > 0 ? i - 1 : flashcards.length - 1,
-                    );
-                  }}
-                >
-                  <RotateCcw className="h-3.5 w-3.5 mr-1.5" />
-                  Prev
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="flex-1"
-                  onClick={() => setFlipped((f) => !f)}
-                >
-                  {flipped ? "Show term" : "Show answer"}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="flex-1"
-                  onClick={() => {
-                    setFlipped(false);
-                    setFlashcardIndex((i) =>
-                      i < flashcards.length - 1 ? i + 1 : 0,
-                    );
-                  }}
-                >
-                  Next
-                  <ArrowRight className="h-3.5 w-3.5 ml-1.5" />
-                </Button>
-              </div>
-
-              <Button
-                variant="ghost"
-                size="sm"
-                className="w-full text-xs"
-                onClick={() => {
-                  setFlashcardMode(false);
-                  setFlashcardIndex(0);
-                  setFlipped(false);
-                }}
-              >
-                Exit flashcards
-              </Button>
-            </div>
-          ) : (
-            <button
-              onClick={() => setFlashcardMode(true)}
-              className="flex items-center gap-3 w-full rounded-lg border border-border/40 bg-card px-4 py-3 text-left hover:bg-muted/30 transition-colors"
-            >
-              <Sparkles className="h-4 w-4 text-primary shrink-0" />
-              <div className="flex-1">
-                <p className="text-sm font-medium">
-                  Review {flashcards.length} flashcards
-                </p>
-                <p className="text-xs text-muted-foreground">
-                  Key concepts from your course materials
-                </p>
-              </div>
-              <ChevronRight className="h-4 w-4 text-muted-foreground" />
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Search + topic list */}
-      <div className="space-y-3">
-        <div className="relative">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search topics..."
-            className="w-full rounded-lg border border-border/40 bg-card pl-9 pr-4 py-2.5 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20"
+          <ConceptGraph
+            courseId={courseId}
+            selectedConceptId={selectedConceptId}
+            onSelect={setSelectedConceptId}
           />
-        </div>
-
-        {filteredTopics.length === 0 ? (
-          <p className="text-sm text-muted-foreground text-center py-8">
-            {search ? "No topics match your search." : "No topics found for this course."}
+          <p className="text-xs text-muted-foreground px-1">
+            Click a concept to see flashcards, a worked example, and ask the AI about it.
           </p>
-        ) : (
-          <div className="rounded-lg border border-border/40 bg-card divide-y divide-border/40">
-            {filteredTopics.map((topic) => {
-              const masteryPct = Math.round(topic.readinessScore);
-              return (
-                <button
-                  key={topic.topicName}
-                  onClick={() => startTopicSession(topic.topicName)}
-                  disabled={startSession.isPending}
-                  className="flex items-center gap-3 w-full px-4 py-3 text-left hover:bg-muted/30 transition-colors"
-                >
-                  {/* Mastery indicator */}
-                  <div className="relative h-8 w-8 shrink-0">
-                    <svg className="h-8 w-8 -rotate-90" viewBox="0 0 36 36">
-                      <circle
-                        cx="18"
-                        cy="18"
-                        r="15"
-                        fill="none"
-                        stroke="currentColor"
-                        className="text-muted/30"
-                        strokeWidth="3"
-                      />
-                      <circle
-                        cx="18"
-                        cy="18"
-                        r="15"
-                        fill="none"
-                        stroke="currentColor"
-                        className={cn(
-                          masteryPct >= 80
-                            ? "text-emerald-500"
-                            : masteryPct >= 40
-                              ? "text-primary"
-                              : "text-muted-foreground",
-                        )}
-                        strokeWidth="3"
-                        strokeDasharray={`${(masteryPct / 100) * 94.2} 94.2`}
-                        strokeLinecap="round"
-                      />
-                    </svg>
-                    <span className="absolute inset-0 flex items-center justify-center text-[9px] font-bold tabular-nums">
-                      {masteryPct}
-                    </span>
-                  </div>
+        </section>
 
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium truncate">
-                      {topic.topicName}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {topic.practiceCount > 0
-                        ? `${topic.practiceCount} practice${topic.practiceCount !== 1 ? "s" : ""}`
-                        : "Not practiced yet"}
-                    </p>
-                  </div>
+        {/* Two-column: flashcards + always-visible AI chat */}
+        <section className="grid md:grid-cols-5 gap-4">
+          {/* Flashcards panel (2/5) */}
+          <Card className="md:col-span-2">
+            <CardHeader>
+              <CardTitle className="font-semibold flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-primary" />
+                Flashcard review
+              </CardTitle>
+              <p className="text-xs text-muted-foreground">
+                Spaced repetition on the concepts you&rsquo;ve seen — due cards surface first.
+              </p>
+            </CardHeader>
+            <CardContent>
+              <FlashcardSummary
+                courseId={courseId}
+                onOpen={() => setMode("flashcards-fullscreen")}
+              />
+            </CardContent>
+          </Card>
 
-                  {masteryPct >= 80 && (
-                    <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
-                  )}
-
-                  <ChevronRight className="h-4 w-4 text-muted-foreground/40 shrink-0" />
-                </button>
-              );
-            })}
+          {/* AI tutor chat (3/5) */}
+          <div className="md:col-span-3">
+            <TutorChat
+              courseId={courseId}
+              scopedConcept={
+                selectedConcept
+                  ? { id: selectedConcept.id, name: selectedConcept.name }
+                  : null
+              }
+              onClearScope={() => setSelectedConceptId(null)}
+              onStartSession={startTopicSession}
+              className="h-full"
+            />
           </div>
-        )}
-
-        <p className="text-xs text-muted-foreground text-center px-4">
-          Tap any topic to start an AI-generated study session — no assessment required.
-        </p>
+        </section>
       </div>
+
+      {/* Concept detail drawer — opens over the page */}
+      <ConceptDetailDrawer
+        courseId={courseId}
+        concept={selectedConcept}
+        onClose={() => setSelectedConceptId(null)}
+        onStartSession={startTopicSession}
+      />
+    </>
+  );
+}
+
+// ── Inline flashcard summary (fetches /due stats + CTA) ────────────────
+
+function FlashcardSummary({
+  courseId,
+  onOpen,
+}: {
+  courseId: string;
+  onOpen: () => void;
+}) {
+  const [stats, setStats] = useState<{ dueNow: number; totalCards: number } | null>(
+    null,
+  );
+  const [loading, setLoading] = useState(true);
+
+  // Lightweight one-shot fetch so this card shows live counts without a
+  // dedicated hook. Runs on mount and whenever the course changes;
+  // useEffect (not useMemo!) is correct here — memo runs during render.
+  useEffect(() => {
+    let cancelled = false;
+    async function load() {
+      setLoading(true);
+      try {
+        const res = await fetch(
+          `/api/student/flashcards/${courseId}/due?limit=1`,
+        );
+        if (!res.ok) throw new Error();
+        const data = (await res.json()) as {
+          stats: { dueNow: number; totalCards: number };
+        };
+        if (!cancelled) setStats(data.stats);
+      } catch {
+        if (!cancelled) setStats({ dueNow: 0, totalCards: 0 });
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [courseId]);
+
+  if (loading) {
+    return <Skeleton className="h-24 rounded-lg" />;
+  }
+
+  const empty = !stats || stats.totalCards === 0;
+  const due = stats?.dueNow ?? 0;
+
+  return (
+    <div className="space-y-3">
+      <div className="flex items-baseline gap-2">
+        <span className="text-3xl font-bold tabular-nums">
+          {empty ? "0" : due}
+        </span>
+        <span className="text-sm text-muted-foreground">
+          {empty
+            ? "cards yet"
+            : `${due === 1 ? "card" : "cards"} due now of ${stats?.totalCards ?? 0}`}
+        </span>
+      </div>
+      <Button onClick={onOpen} className="w-full">
+        <Sparkles className="h-4 w-4 mr-2" />
+        {empty ? "Generate my first deck" : due > 0 ? "Start review" : "Review anyway"}
+      </Button>
     </div>
   );
 }

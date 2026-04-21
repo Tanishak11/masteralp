@@ -89,13 +89,13 @@ export default function ContactPage() {
         </h1>
         <p className="text-muted-foreground mb-8 leading-relaxed">
           Thanks for reaching out. A member of our team will respond within
-          one business day. In the meantime, feel free to explore MasterAlp with
-          a free account.
+          one business day. In the meantime, feel free to explore MasterAlp —
+          it&rsquo;s $20/month, cancel anytime.
         </p>
         <div className="flex flex-col sm:flex-row justify-center gap-3">
           <Button asChild>
             <Link href="/register">
-              Start free <ArrowRight className="ml-2 h-4 w-4" />
+              Get started <ArrowRight className="ml-2 h-4 w-4" />
             </Link>
           </Button>
           <Button asChild variant="outline">

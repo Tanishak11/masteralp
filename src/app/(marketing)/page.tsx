@@ -40,7 +40,7 @@ export default function HomePage() {
               href="/register"
               className={cn(buttonVariants({ size: "lg" }), "brand-gradient h-12 px-8 shadow-lg shadow-teal-500/20 hover:shadow-teal-500/30 border-0")}
             >
-              Start free <ArrowRight className="ml-2 h-4 w-4" />
+              Get started <ArrowRight className="ml-2 h-4 w-4" />
             </Link>
             <Link
               href="/contact"
@@ -236,14 +236,14 @@ export default function HomePage() {
             Ready to transform assessment outcomes?
           </h2>
           <p className="text-muted-foreground mb-8 max-w-lg mx-auto">
-            Set up your first course in minutes. No credit card required.
+            Set up your first course in minutes. $20/month — cancel anytime.
           </p>
           <div className="flex flex-col sm:flex-row justify-center gap-4">
             <Link
               href="/register"
               className={cn(buttonVariants({ size: "lg" }), "h-12 px-8")}
             >
-              Get started free <ArrowRight className="ml-2 h-4 w-4" />
+              Get started <ArrowRight className="ml-2 h-4 w-4" />
             </Link>
             <Link
               href="/contact"

@@ -300,15 +300,15 @@ export default function FeaturesPage() {
             See it for yourself
           </h2>
           <p className="text-muted-foreground mb-8 max-w-lg mx-auto">
-            Start free, bring your course content, and watch the engine learn
-            with you.
+            Bring your course content and watch the engine learn with you.
+            $20/month, cancel anytime.
           </p>
           <div className="flex flex-col sm:flex-row justify-center gap-4">
             <Link
               href="/register"
               className={cn(buttonVariants({ size: "lg" }), "h-12 px-8")}
             >
-              Start free <ArrowRight className="ml-2 h-4 w-4" />
+              Get started <ArrowRight className="ml-2 h-4 w-4" />
             </Link>
             <Link
               href="/pricing"

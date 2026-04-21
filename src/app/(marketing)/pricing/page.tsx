@@ -7,92 +7,76 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Pricing — MasterAlp",
   description:
-    "Simple, transparent pricing for individual professors and institutions. Start free, scale when you're ready.",
+    "Simple monthly pricing for students and professors. Custom deployments for institutions.",
 };
 
 const PLANS = [
   {
-    name: "Free",
-    tagline: "For solo professors trying MasterAlp with one course",
-    price: "$0",
-    priceSuffix: "forever",
-    cta: { label: "Start free", href: "/register" },
+    name: "Student",
+    tagline: "For students who want to actually understand their course",
+    price: "$20",
+    priceSuffix: "per student / month",
+    cta: { label: "Start learning", href: "/register" },
     ctaVariant: "outline" as const,
     highlight: false,
     features: [
-      "1 course",
-      "Up to 50 enrolled students",
       "Confidence-based assessments",
-      "AI explanations & study plans",
-      "Materials upload (5 GB)",
-      "Mastery + calibration analytics",
-      "Email support",
+      "AI-generated study plans & explanations",
+      "Handwritten answer uploads + AI vision grading",
+      "Course materials knowledge graph",
+      "Personalized practice on your weak areas",
+      "Calibration coaching after every response",
+      "Mastery path that adapts after every assessment",
     ],
-    notIncluded: ["LMS integrations", "Custom branding", "SSO / SAML", "Audit logs"],
   },
   {
-    name: "Pro",
-    tagline: "For active teachers running multiple courses",
-    price: "$29",
-    priceSuffix: "/ professor / month",
-    cta: { label: "Start 14-day trial", href: "/register?plan=pro" },
+    name: "Professor",
+    tagline: "For teachers who want every student to learn, not just the top half",
+    price: "$20",
+    priceSuffix: "per professor / month",
+    cta: { label: "Subscribe", href: "/register" },
     ctaVariant: "default" as const,
     highlight: true,
     features: [
-      "Unlimited courses",
-      "Up to 500 students per course",
-      "Everything in Free, plus:",
-      "Adaptive plan regeneration",
-      "Misconception taxonomy + targeting",
-      "Materials knowledge graph",
-      "Question-level traceability",
-      "Materials upload (50 GB)",
-      "Priority email support",
-      "Quarterly product roadmap input",
+      "Everything in Student, plus:",
+      "Misconception detection across your class",
+      "Class mastery + calibration analytics",
+      "Manual grading UI with AI-assisted scoring for handwritten work",
+      "Canvas LMS integration (roster sync + grade passback)",
+      "AI-generated class performance summaries",
+      "Export grades and reports as CSV",
     ],
-    notIncluded: ["SSO / SAML", "Custom data residency"],
   },
   {
     name: "Institution",
-    tagline: "For departments, schools, and universities",
+    tagline: "For departments, schools, and districts",
     price: "Custom",
-    priceSuffix: "contact for quote",
+    priceSuffix: "volume pricing & onboarding",
     cta: { label: "Talk to sales", href: "/contact" },
     ctaVariant: "outline" as const,
     highlight: false,
     features: [
-      "Unlimited everything",
-      "Multi-tenant deployment",
-      "SSO / SAML / OIDC",
-      "Canvas + LMS integrations",
-      "Custom data residency",
-      "Audit log export",
-      "FERPA + GDPR compliance pack",
+      "Bulk seat pricing",
+      "Guided onboarding and training",
+      "Custom pilot program",
       "Dedicated success manager",
-      "Onboarding workshops",
-      "SLA-backed uptime",
-      "Custom AI provider configuration",
+      "Procurement & invoicing support",
     ],
-    notIncluded: [],
   },
 ];
 
 const FAQS = [
   {
-    q: "Is there a free trial of Pro?",
-    a: "Yes — every new account gets a 14-day Pro trial automatically when you sign up. No credit card required to start.",
+    q: "Do students and professors pay the same rate?",
+    a: "Yes. Both are $20/month — students subscribe on their own, professors either self-subscribe or get covered by an institution plan.",
   },
   {
-    q: "How is a 'professor' counted for billing?",
-    a: "A professor is any account with the PROFESSOR or TEACHING_ASSISTANT role that has at least one active course in the billing month. Inactive accounts aren't counted.",
+    q: "What about teaching assistants and admins?",
+    a: "Free. TA and university-admin accounts aren't charged and are exempt from the paywall.",
   },
   {
-    q: "Do students need their own license?",
-    a: "No. Student accounts are free and unlimited on every plan. You only pay for professors who actively use MasterAlp to teach.",
-  },
-  {
-    q: "Can I bring my own AI provider?",
-    a: "Yes. MasterAlp works with OpenAI, Anthropic Claude, and Google Gemini out of the box. Institution plans can configure on-premise or private endpoints (e.g. Azure OpenAI). Pro plans use our shared OpenAI integration.",
+    q: "Can I cancel anytime?",
+    a: "Yes — cancel from the Stripe customer portal and your subscription ends at the close of the current billing cycle. You keep access until then.",
   },
   {
     q: "Is my course data used to train AI models?",
@@ -101,10 +85,6 @@ const FAQS = [
   {
     q: "What happens to my data if I cancel?",
     a: "Your courses, materials, and student data are exportable as JSON or CSV at any time. After cancellation, your data is retained for 30 days and then permanently deleted unless you request earlier deletion.",
-  },
-  {
-    q: "Do you offer educational discounts?",
-    a: "Yes. K-12 institutions and accredited public universities receive 30% off Institution pricing. Reach out via the contact page for a quote.",
   },
 ];
 
@@ -118,13 +98,13 @@ export default function PricingPage() {
           Simple, transparent pricing
         </div>
         <h1 className="text-5xl font-bold tracking-tight leading-[1.1] mb-6">
-          Start free.
+          Pricing that respects
           <br />
-          <span className="text-muted-foreground/60">Scale when you&rsquo;re ready.</span>
+          <span className="text-muted-foreground/60">teachers and students.</span>
         </h1>
         <p className="text-lg text-muted-foreground max-w-2xl mx-auto leading-relaxed">
-          Free for individual professors. Affordable for active teachers.
-          Custom for institutions. Students are always free.
+          Students and professors: $20/month. Institutions: let&rsquo;s talk.
+          No hidden fees, no surprise upgrades.
         </p>
       </section>
 
@@ -183,21 +163,6 @@ export default function PricingPage() {
               </ul>
             </div>
           ))}
-        </div>
-      </section>
-
-      {/* Comparison strip */}
-      <section className="border-t border-border/60 bg-muted/30">
-        <div className="max-w-4xl mx-auto px-6 py-16 text-center">
-          <h2 className="text-2xl font-bold tracking-tight mb-4">
-            Students never pay
-          </h2>
-          <p className="text-muted-foreground leading-relaxed">
-            MasterAlp is built around the idea that the people who benefit most from
-            adaptive learning should never face a paywall. Every plan includes
-            unlimited free student accounts. You only pay for the professors
-            actively using the platform to teach.
-          </p>
         </div>
       </section>
 
