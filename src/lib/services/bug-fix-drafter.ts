@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { parsePatch } from "diff";
-import type { ParsedDiff, Hunk } from "diff";
+import type { StructuredPatch, StructuredPatchHunk } from "diff";
 import { logger } from "@/lib/logger";
 import { getAIProvider } from "@/lib/ai/provider";
 import type { AIProvider } from "@/lib/ai/provider";
@@ -194,7 +194,7 @@ export function sanitizeDiff(diff: string): string {
 
 /** Parse & measure a unified diff. Does not apply. */
 export function analyzeDiff(diff: string): {
-  parsed: ParsedDiff[];
+  parsed: StructuredPatch[];
   added: number;
   removed: number;
   hunks: number;
@@ -429,7 +429,7 @@ export function validateProposal(
  * This is intentionally stricter than `diff.applyPatch`: if context matches
  * in zero or multiple places, we throw rather than silently pick one.
  */
-function applyByContext(source: string, parsed: ParsedDiff[]): string {
+function applyByContext(source: string, parsed: StructuredPatch[]): string {
   let current = source;
   for (const p of parsed) {
     for (const hunk of p.hunks) {
@@ -460,7 +460,7 @@ function applyByContext(source: string, parsed: ParsedDiff[]): string {
   return current;
 }
 
-function extractHunkBlocks(hunk: Hunk): { oldBlock: string[]; newBlock: string[] } {
+function extractHunkBlocks(hunk: StructuredPatchHunk): { oldBlock: string[]; newBlock: string[] } {
   const oldBlock: string[] = [];
   const newBlock: string[] = [];
   for (const line of hunk.lines) {
