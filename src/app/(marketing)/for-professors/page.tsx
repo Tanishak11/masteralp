@@ -16,9 +16,9 @@ import {
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "For professors — Atlas",
+  title: "For professors — MasterAlp",
   description:
-    "Atlas gives professors the analytics to find struggling students early, the tools to intervene effectively, and the evidence to prove their teaching works.",
+    "MasterAlp gives professors the analytics to find struggling students early, the tools to intervene effectively, and the evidence to prove their teaching works.",
 };
 
 const STEPS = [
@@ -31,7 +31,7 @@ const STEPS = [
   {
     n: "02",
     icon: Brain,
-    title: "Atlas diagnoses what students actually know",
+    title: "MasterAlp diagnoses what students actually know",
     body: "Confidence-aware grading separates careless slips from real misconceptions. Auto-classification labels every wrong answer (conceptual, procedural, computational, careless, prerequisite gap).",
   },
   {
@@ -51,7 +51,7 @@ const STEPS = [
 const TIME_SAVERS = [
   {
     title: "Generate assessments from your own materials",
-    body: "Upload a chapter, slide deck, or lecture notes. Atlas extracts topics and concepts, then generates a quiz grounded in your actual content — not generic AI output.",
+    body: "Upload a chapter, slide deck, or lecture notes. MasterAlp extracts topics and concepts, then generates a quiz grounded in your actual content — not generic AI output.",
     icon: Sparkles,
   },
   {
@@ -61,12 +61,12 @@ const TIME_SAVERS = [
   },
   {
     title: "Replace boilerplate study advice",
-    body: "Atlas writes personalized study plans for each student based on their confidence patterns and error types. You get the credit. They get the help.",
+    body: "MasterAlp writes personalized study plans for each student based on their confidence patterns and error types. You get the credit. They get the help.",
     icon: GraduationCap,
   },
   {
     title: "Find at-risk students automatically",
-    body: "No more weekly gradebook scans. Atlas surfaces students whose mastery is slipping, whose calibration is drifting, or whose confidence-incorrect rate is climbing.",
+    body: "No more weekly gradebook scans. MasterAlp surfaces students whose mastery is slipping, whose calibration is drifting, or whose confidence-incorrect rate is climbing.",
     icon: Clock,
   },
 ];
@@ -100,7 +100,7 @@ export default function ForProfessorsPage() {
             </span>
           </h1>
           <p className="text-xl text-muted-foreground mb-8 max-w-2xl leading-relaxed">
-            Atlas gives you the analytics to identify struggling students early,
+            MasterAlp gives you the analytics to identify struggling students early,
             the tools to intervene effectively, and the evidence to prove your
             teaching works.
           </p>
@@ -129,7 +129,7 @@ export default function ForProfessorsPage() {
         <div className="max-w-6xl mx-auto px-6 py-20">
           <div className="text-center mb-12">
             <h2 className="text-2xl font-bold tracking-tight mb-3">
-              How Atlas fits into your teaching
+              How MasterAlp fits into your teaching
             </h2>
             <p className="text-muted-foreground max-w-xl mx-auto">
               Four steps from a single uploaded file to a class that actually
@@ -173,7 +173,7 @@ export default function ForProfessorsPage() {
               Win back hours every week
             </h2>
             <p className="text-muted-foreground max-w-xl mx-auto">
-              Atlas automates the parts of teaching that are repetitive,
+              MasterAlp automates the parts of teaching that are repetitive,
               data-intensive, or impossible to do at scale by hand.
             </p>
           </div>
@@ -213,7 +213,7 @@ export default function ForProfessorsPage() {
                 Your course materials become your most powerful asset
               </h2>
               <p className="text-muted-foreground mb-4 leading-relaxed">
-                Upload PDFs, slides, lecture notes, or markdown. Atlas extracts
+                Upload PDFs, slides, lecture notes, or markdown. MasterAlp extracts
                 topics, concepts, formulas, and learning objectives — and links
                 them directly to your course curriculum.
               </p>
@@ -226,7 +226,7 @@ export default function ForProfessorsPage() {
             </div>
             <div className="rounded-2xl border border-border/60 bg-background p-6">
               <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-4">
-                What Atlas extracts from one upload
+                What MasterAlp extracts from one upload
               </p>
               <ul className="space-y-3">
                 {[
@@ -255,7 +255,7 @@ export default function ForProfessorsPage() {
       <section className="border-t border-border/60">
         <div className="max-w-4xl mx-auto px-6 py-20">
           <h2 className="text-2xl font-bold tracking-tight mb-8 text-center">
-            What you get with every Atlas course
+            What you get with every MasterAlp course
           </h2>
           <div className="grid md:grid-cols-2 gap-x-8 gap-y-3">
             {QUOTE_BENEFITS.map((b) => (
@@ -272,7 +272,7 @@ export default function ForProfessorsPage() {
       <section className="border-t border-border/60 bg-muted/30">
         <div className="max-w-6xl mx-auto px-6 py-20 text-center">
           <h2 className="text-3xl font-bold tracking-tight mb-4">
-            Try Atlas with your next assessment
+            Try MasterAlp with your next assessment
           </h2>
           <p className="text-muted-foreground mb-8 max-w-lg mx-auto">
             Set up a course in minutes. No credit card. No commitment. Just

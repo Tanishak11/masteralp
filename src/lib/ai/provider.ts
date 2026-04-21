@@ -32,6 +32,18 @@ export interface GenerateTextOptions {
   maxTokens?: number;
   temperature?: number;
   json?: boolean;
+  /** Optional images attached to the *last* user message. Providers that
+   *  don't support vision on their selected model will reject by returning
+   *  null (callers must handle that — see ai-grading-vision.ts). */
+  images?: ImagePayload[];
+}
+
+/** Multimodal image payload. `base64Data` must be the raw base64 WITHOUT
+ *  the `data:image/jpeg;base64,` prefix. `mimeType` is the actual mime of
+ *  the bytes (e.g. "image/jpeg" — HEIC must be converted before sending). */
+export interface ImagePayload {
+  mimeType: string;
+  base64Data: string;
 }
 
 export interface AIProvider {
@@ -241,7 +253,7 @@ export function getAIProvider(): AIProvider {
   const provider = createProvider(providerKey, model);
 
   // Cache + record the active config so the insight panel can display
-  // "analyzed with gpt-4o-mini" instead of "analyzed with atlas-analyzer".
+  // "analyzed with gpt-4o-mini" instead of "analyzed with masteralp-analyzer".
   activeProvider = provider;
   activeConfig = { provider: providerKey, model: model ?? "default" };
 

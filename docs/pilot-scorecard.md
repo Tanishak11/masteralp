@@ -1,4 +1,4 @@
-# Atlas Pilot Scorecard
+# MasterAlp Pilot Scorecard
 
 The metrics that define success for the **Fall 2026 CS 47 pilot** with Prof. Paravastu.
 
@@ -22,7 +22,7 @@ Three goals from the plan: **outcomes**, **engagement**, and **multi-course expa
 | 4 | Median mastery gain | Outcomes |
 | 5 | Misconception resolution | Outcomes |
 | 6 | Average graded score | Outcomes |
-| 7 | Confidence calibration | Outcomes (Atlas-specific differentiator) |
+| 7 | Confidence calibration | Outcomes (MasterAlp-specific differentiator) |
 | 8 | Student NPS | Outcomes + Expansion (testimonial fuel) |
 
 We deliberately **don't track** vanity numbers (page views, signups, total questions answered) — they go up just by the pilot existing and prove nothing.
@@ -35,11 +35,11 @@ These are the bars we agreed on at planning time. Editable in [pilot-scorecard.t
 
 | Metric | Target | Why |
 |---|---|---|
-| Weekly active | **70%** of enrolled | Below this, Atlas isn't a habit |
+| Weekly active | **70%** of enrolled | Below this, MasterAlp isn't a habit |
 | Study plan adoption | **60%** of enrolled | Adoption signal — students opt into the loop |
 | Session completion | **75%** of started sessions | Sub-75% means the loop is too long or boring |
 | Median mastery gain | **+15 pts** (0–100 scale) | Meaningful learning, not noise |
-| Misconception resolution | **50%** of detected | Atlas's whole pitch — fix half of them or it doesn't work |
+| Misconception resolution | **50%** of detected | MasterAlp's whole pitch — fix half of them or it doesn't work |
 | Average graded score | **75%** | Lift from CS 47 baseline (TBD) by ~5–8 pts |
 | Confidence calibration | **65%** well-calibrated responses | Calibration is *the* metric — confidence-aware grading is our wedge |
 | Student NPS | **40** | Solid for an academic tool; below ~30 is a problem |
@@ -50,7 +50,7 @@ These are the bars we agreed on at planning time. Editable in [pilot-scorecard.t
 
 ## Baselines
 
-We need historical CS 47 numbers from Prof. Paravastu before we can claim "Atlas lifted the average by X pts." Baselines live in [pilot-scorecard.ts § BASELINES](../src/lib/services/pilot-scorecard.ts) — hand-edited as data arrives.
+We need historical CS 47 numbers from Prof. Paravastu before we can claim "MasterAlp lifted the average by X pts." Baselines live in [pilot-scorecard.ts § BASELINES](../src/lib/services/pilot-scorecard.ts) — hand-edited as data arrives.
 
 **Asks for Prof. Paravastu (collect by July 2026):**
 
@@ -84,7 +84,7 @@ If we get even 1 and 4 we're in good shape.
 
 End-of-semester (Dec 8–15, 2026) survey to all CS 47 enrolled students:
 
-> "On a scale of 0–10, how likely are you to recommend Atlas to a friend taking this course?"
+> "On a scale of 0–10, how likely are you to recommend MasterAlp to a friend taking this course?"
 
 NPS = (% Promoters: 9–10) − (% Detractors: 0–6), scaled to 0–100 for the scorecard.
 

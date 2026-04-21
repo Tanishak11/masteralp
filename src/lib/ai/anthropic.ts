@@ -106,14 +106,43 @@ export class AnthropicProvider implements AIProvider {
     try {
       const systemMsg = options.messages.find((m) => m.role === "system");
       const nonSystem = options.messages.filter((m) => m.role !== "system");
+      const hasImages = (options.images?.length ?? 0) > 0;
+
+      // Build message list. If images are present, attach them to the LAST
+      // user message as image content blocks preceding the text block.
+      const mapped = nonSystem.map((m, i) => {
+        const isLast = i === nonSystem.length - 1;
+        if (hasImages && isLast && m.role === "user") {
+          return {
+            role: "user" as const,
+            content: [
+              ...options.images!.map((img) => ({
+                type: "image" as const,
+                source: {
+                  type: "base64" as const,
+                  media_type: img.mimeType as
+                    | "image/jpeg"
+                    | "image/png"
+                    | "image/gif"
+                    | "image/webp",
+                  data: img.base64Data,
+                },
+              })),
+              { type: "text" as const, text: m.content },
+            ],
+          };
+        }
+        return {
+          role: m.role as "user" | "assistant",
+          content: m.content,
+        };
+      });
+
       const message = await this.client.messages.create({
         model: this.model,
         max_tokens: options.maxTokens ?? 4000,
         ...(systemMsg ? { system: systemMsg.content } : {}),
-        messages: nonSystem.map((m) => ({
-          role: m.role as "user" | "assistant",
-          content: m.content,
-        })),
+        messages: mapped,
       });
       const block = message.content[0];
       if (block.type === "text") return block.text;

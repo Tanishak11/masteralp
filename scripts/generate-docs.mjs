@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Atlas Documentation Generator
+ * MasterAlp Documentation Generator
  *
  * Scans the codebase and regenerates /docs/ files with up-to-date
  * information about the project structure, routes, models, and flows.
@@ -147,11 +147,11 @@ function generateProjectOverview(data) {
   const { apiRoutes, pages, models, enums, services, components } = data;
   const ts = timestamp();
 
-  return `# Atlas — Project Overview
+  return `# MasterAlp — Project Overview
 
 > **Last generated:** ${ts}
 
-Atlas is an adaptive learning platform that connects professors, students, and university administrators. It goes beyond traditional LMS tools by using **confidence-aware grading**, **misconception detection**, and **AI-generated study plans** to help students learn more effectively and help professors identify who needs help.
+MasterAlp is an adaptive learning platform that connects professors, students, and university administrators. It goes beyond traditional LMS tools by using **confidence-aware grading**, **misconception detection**, and **AI-generated study plans** to help students learn more effectively and help professors identify who needs help.
 
 ---
 
@@ -170,7 +170,7 @@ Atlas is an adaptive learning platform that connects professors, students, and u
 
 ## What the Project Does
 
-Atlas lets professors create courses and assessments, then tracks how well students understand each concept — not just whether they got the right answer, but whether they were *confident* in that answer. This lets the system detect misconceptions (confident but wrong) versus knowledge gaps (unsure and wrong), and adapt study plans accordingly.
+MasterAlp lets professors create courses and assessments, then tracks how well students understand each concept — not just whether they got the right answer, but whether they were *confident* in that answer. This lets the system detect misconceptions (confident but wrong) versus knowledge gaps (unsure and wrong), and adapt study plans accordingly.
 
 Students get personalized study missions, practice questions, and AI explanations. Professors get analytics dashboards showing mastery heatmaps, risk scores, and confidence signals across their class. Admins manage users, audit logs, and institutional compliance.
 
@@ -254,7 +254,7 @@ ${models.map((m) => `\`${m}\``).join(", ")}
 
 ## Authentication and User Roles
 
-Atlas uses **NextAuth v5** with a credentials provider (email + password, bcrypt hashing) and JWT sessions. There are four roles:
+MasterAlp uses **NextAuth v5** with a credentials provider (email + password, bcrypt hashing) and JWT sessions. There are four roles:
 
 | Role | Access | Description |
 |------|--------|-------------|
@@ -303,7 +303,7 @@ function generateCodeMap(data) {
   const { apiRoutes, pages, services, components } = data;
   const ts = timestamp();
 
-  return `# Atlas — Code Map
+  return `# MasterAlp — Code Map
 
 > **Last generated:** ${ts}
 

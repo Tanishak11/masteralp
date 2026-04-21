@@ -36,10 +36,10 @@ interface Props {
 const TYPE_META: Record<NextStepType, { icon: LucideIcon; label: string; gradient: string }> = {
   misconception: { icon: AlertTriangle, label: "Fix misconception", gradient: "from-red-500 to-rose-600" },
   gap: { icon: Target, label: "Fill knowledge gap", gradient: "from-amber-500 to-orange-600" },
-  practice: { icon: BookOpen, label: "Practice drill", gradient: "from-blue-500 to-indigo-600" },
+  practice: { icon: BookOpen, label: "Practice drill", gradient: "from-teal-500 to-blue-700" },
   retake_prep: { icon: TrendingUp, label: "Retake prep", gradient: "from-violet-500 to-purple-600" },
   micro_lesson: { icon: Sparkles, label: "Quick lesson", gradient: "from-emerald-500 to-teal-600" },
-  review: { icon: Brain, label: "Review", gradient: "from-sky-500 to-blue-600" },
+  review: { icon: Brain, label: "Review", gradient: "from-teal-400 to-blue-700" },
 };
 
 export function NextStepHero({ type, title, reason, estimatedMinutes, courseName, urgency, masteryScore, onStart, onSkip, isStarting }: Props) {

@@ -11,11 +11,11 @@ const jsonBody = (props: Record<string, unknown>, required?: string[]) => ({
 const API_DOCS = {
   openapi: "3.0.3",
   info: {
-    title: "Atlas API",
+    title: "MasterAlp API",
     version: "1.0.0",
     description:
       "Adaptive Learning Platform — confidence-based assessments, mastery tracking, AI study plans, and LMS integration.",
-    contact: { name: "Atlas Team" },
+    contact: { name: "MasterAlp Team" },
   },
   servers: [{ url: "/", description: "Current instance" }],
   tags: [

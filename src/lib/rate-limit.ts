@@ -61,7 +61,7 @@ if (isProduction && !process.env.REDIS_URL) {
   // Loud at module load so it shows up in Cloud Run startup logs and Sentry.
   // We still crash on first call below — this is just the early warning.
   logger.error(
-    "FATAL CONFIG: REDIS_URL is not set in production. Atlas runs on Cloud Run with up to 3 instances; in-memory rate limiting cannot enforce limits across instances. Set REDIS_URL or shrink to --max-instances=1."
+    "FATAL CONFIG: REDIS_URL is not set in production. MasterAlp runs on Cloud Run with up to 3 instances; in-memory rate limiting cannot enforce limits across instances. Set REDIS_URL or shrink to --max-instances=1."
   );
 }
 

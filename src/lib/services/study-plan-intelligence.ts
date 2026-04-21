@@ -1042,7 +1042,7 @@ function computeConfidenceInsights(
     recommendation = "Trust your preparation more. When you've studied a topic, allow yourself to feel confident.";
   } else {
     message = "Your confidence matches your knowledge well. This self-awareness is a major advantage.";
-    recommendation = "Keep using confidence ratings honestly — it helps Atlas personalize your study plan.";
+    recommendation = "Keep using confidence ratings honestly — it helps MasterAlp personalize your study plan.";
   }
 
   return {

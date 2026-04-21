@@ -15,7 +15,6 @@ import {
   AlertTriangle,
   Settings,
   LogOut,
-  GraduationCap,
   ChevronDown,
   FileText,
 } from "lucide-react";
@@ -95,15 +94,12 @@ export function ProfessorSidebar() {
   return (
     <MobileNav>
     <aside aria-label="Professor navigation" className="h-full w-64 border-r border-border bg-sidebar flex flex-col">
-      <div className="flex items-center gap-3 px-5 h-14 border-b border-border shrink-0">
-        <div className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center shrink-0">
-          <GraduationCap className="h-4 w-4 text-primary-foreground" />
-        </div>
-        <span className="text-base font-semibold tracking-tight">Atlas</span>
-        <div className="ml-auto flex items-center gap-0.5">
+      <div className="px-4 py-3 border-b border-border shrink-0">
+        <div className="flex items-center justify-end gap-0.5 mb-1">
           <ThemeToggle />
           <NotificationBell role="professor" />
         </div>
+        <img src="/logo-horizontal.png" alt="MasterAlp" className="h-20 w-auto" />
       </div>
 
       <nav className="flex-1 flex flex-col px-3 py-3 gap-0.5 overflow-y-auto">

@@ -702,7 +702,7 @@ function InsightPanel({
         </Card>
       )}
 
-      {/* Best-use panel — lets the professor see at a glance what Atlas
+      {/* Best-use panel — lets the professor see at a glance what MasterAlp
           thinks this material is best suited for (pre-exam review, deep
           dive, remediation, etc.) and why. */}
       <BestUsePanel insight={insight} />
@@ -1001,7 +1001,7 @@ function BestUsePanel({ insight }: { insight: MaterialInsight }) {
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
           <Sparkles className="h-4 w-4 text-primary" />
-          How Atlas recommends using this material
+          How MasterAlp recommends using this material
         </CardTitle>
         <p className="text-xs text-muted-foreground">
           Based on the extracted content, depth, and structure

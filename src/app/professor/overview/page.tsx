@@ -119,7 +119,7 @@ export default async function ProfessorOverviewPage() {
           <GraduationCap className="h-8 w-8 text-primary" />
         </div>
         <h1 className="text-2xl font-semibold mb-2">
-          Welcome to Atlas, {session.user.name?.split(" ")[0]}
+          Welcome to MasterAlp, {session.user.name?.split(" ")[0]}
         </h1>
         <p className="text-muted-foreground max-w-md mb-8 text-sm">
           Create your first course to start building assessments, tracking mastery,

@@ -15,6 +15,7 @@ const BASE_TABS: Tab[] = [
   { name: "Confidence", segment: "/confidence" },
   { name: "Taxonomy", segment: "/taxonomy" },
   { name: "Materials", segment: "/materials" },
+  { name: "Teaching", segment: "/teaching" },
   { name: "Engagement", segment: "/engagement" },
   { name: "Analytics", segment: "/analytics" },
   { name: "Compare", segment: "/compare" },

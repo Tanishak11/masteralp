@@ -64,7 +64,7 @@ export function analyzeResponse(
       return {
         verdict: "well_calibrated",
         message: "You weren't sure, and you were right to hesitate. Good calibration.",
-        tip: "Keep flagging uncertainty — it helps Atlas target practice that fills gaps.",
+        tip: "Keep flagging uncertainty — it helps MasterAlp target practice that fills gaps.",
       };
     }
     return {

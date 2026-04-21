@@ -260,7 +260,7 @@ export function SyllabusTab({ courseId, courseCode, courseTitle }: Props) {
             <Loader2 className="h-5 w-5 animate-spin" /> Parsing syllabus…
           </CardTitle>
           <CardDescription>
-            Atlas is breaking this syllabus into weeks and lessons. Should take under a minute.
+            MasterAlp is breaking this syllabus into weeks and lessons. Should take under a minute.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -330,7 +330,7 @@ function SyllabusEmptyState({ onOpen }: { onOpen: () => void }) {
           <CalendarDays className="h-5 w-5" /> Upload course syllabus
         </CardTitle>
         <CardDescription>
-          Drop in your syllabus PDF (or paste the text). Atlas parses it into a week-by-week
+          Drop in your syllabus PDF (or paste the text). MasterAlp parses it into a week-by-week
           outline so daily practice aligns with where the class is. Optional but recommended —
           it powers the current-week boost in student study plans.
         </CardDescription>

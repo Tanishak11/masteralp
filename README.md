@@ -1,9 +1,9 @@
-# Atlas — Adaptive Learning Platform
+# MasterAlp — Adaptive Learning Platform
 
-An adaptive learning engine for higher education. Atlas turns assessments and uploaded course materials into a living knowledge graph that powers every recommendation, every practice question, and every study plan.
+An adaptive learning engine for higher education. MasterAlp turns assessments and uploaded course materials into a living knowledge graph that powers every recommendation, every practice question, and every study plan.
 
-**What makes Atlas different:**
-- **Confidence-aware grading** — every answer carries a confidence rating; Atlas separates "overconfident and wrong" (a misconception) from "underconfident and right" (knowledge that needs trust)
+**What makes MasterAlp different:**
+- **Confidence-aware grading** — every answer carries a confidence rating; MasterAlp separates "overconfident and wrong" (a misconception) from "underconfident and right" (knowledge that needs trust)
 - **Misconception taxonomy** — wrong answers are auto-classified as conceptual / procedural / computational / careless / prerequisite gaps; the next practice question targets the actual mistake type
 - **Materials become a knowledge graph** — uploaded PDFs, slides, and notes are parsed into structured topics, concepts, and learning objectives, then wired into the course curriculum with link provenance and confidence scoring
 - **Adaptive plans** — study plans regenerate after every assessment, mission, and mastery shift; recency decay down-weights stale recommendations; calibration drift triggers personalized recalibration drills
@@ -223,11 +223,11 @@ npm run db:seed
 ### Docker Production
 
 ```bash
-docker build -t atlas .
+docker build -t masteralp .
 docker run -p 3000:3000 \
   -e DATABASE_URL="..." \
   -e NEXTAUTH_SECRET="..." \
-  atlas
+  masteralp
 ```
 
 ## API Endpoints
@@ -247,7 +247,7 @@ Key API routes:
 
 ## Documentation
 
-Atlas includes auto-generated project documentation in the `/docs/` folder:
+MasterAlp includes auto-generated project documentation in the `/docs/` folder:
 
 | File | Contents |
 |------|----------|

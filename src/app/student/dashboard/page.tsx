@@ -217,7 +217,7 @@ export default async function StudentDashboard() {
 
       {/* Today's Plan */}
       {hasActivePlan && todaysMissions.length > 0 && (
-        <div className="atlas-card overflow-hidden animate-in-up stagger-1">
+        <div className="masteralp-card overflow-hidden animate-in-up stagger-1">
           <div className="h-1 bg-gradient-to-r from-primary via-primary/50 to-transparent" />
           <div className="p-6">
             <div className="flex items-center gap-3 mb-5">
@@ -270,7 +270,7 @@ export default async function StudentDashboard() {
 
       {/* Teacher messages */}
       {activeInterventions.length > 0 && (
-        <div className="atlas-card overflow-hidden animate-in-up stagger-2">
+        <div className="masteralp-card overflow-hidden animate-in-up stagger-2">
           <div className="p-6">
             <div className="flex items-center gap-3 mb-4">
               <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-info/8 shrink-0">
@@ -299,7 +299,7 @@ export default async function StudentDashboard() {
 
       {/* Misconception alerts */}
       {misconceptions.length > 0 && (
-        <div className="atlas-card overflow-hidden animate-in-up stagger-3">
+        <div className="masteralp-card overflow-hidden animate-in-up stagger-3">
           <div className="h-0.5 bg-gradient-to-r from-destructive/60 to-transparent" />
           <div className="p-6">
             <div className="flex items-center gap-3 mb-4">
@@ -397,7 +397,7 @@ export default async function StudentDashboard() {
 
       {/* Recent results & upcoming */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
-        <div className="atlas-card overflow-hidden">
+        <div className="masteralp-card overflow-hidden">
           <div className="p-6">
             <h2 className="text-base font-bold mb-4">Recent Results</h2>
             {recentAttempts.length === 0 ? (
@@ -451,7 +451,7 @@ export default async function StudentDashboard() {
           </div>
         </div>
 
-        <div className="atlas-card overflow-hidden">
+        <div className="masteralp-card overflow-hidden">
           <div className="p-6">
             <h2 className="text-base font-bold mb-4">Upcoming Assessments</h2>
             {upcomingAssessments.length === 0 ? (

@@ -356,7 +356,7 @@ export default function GenerateFromMaterialsPage() {
             <Loader2 className="h-8 w-8 animate-spin text-primary mb-4" />
             <h3 className="text-lg font-medium">Generating from your materials...</h3>
             <p className="text-sm text-muted-foreground mt-1 max-w-md text-center">
-              Atlas is analyzing {selectedMaterialIds.length} material{selectedMaterialIds.length !== 1 ? "s" : ""},{" "}
+              MasterAlp is analyzing {selectedMaterialIds.length} material{selectedMaterialIds.length !== 1 ? "s" : ""},{" "}
               extracting key concepts, and building your{" "}
               {generationType === "study_plan" ? "study plan" : "assessment"}.
             </p>

@@ -1,4 +1,4 @@
-# Atlas — Architecture
+# MasterAlp — Architecture
 
 > **Last generated:** 2026-04-10 05:06:25 UTC
 
@@ -106,7 +106,7 @@ Session Available
 
 ## AI Architecture
 
-Atlas supports three AI providers through an abstraction layer:
+MasterAlp supports three AI providers through an abstraction layer:
 
 ```
 src/lib/ai/provider.ts  ─── Factory ─┬── openai.ts    → OpenAI API

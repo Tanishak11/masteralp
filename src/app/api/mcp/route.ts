@@ -5,7 +5,7 @@ import { logger } from "@/lib/logger";
 
 /**
  * Model Context Protocol (MCP) Server endpoint.
- * Exposes Atlas data as structured tools for external AI agents.
+ * Exposes MasterAlp data as structured tools for external AI agents.
  *
  * Auth: session-based (browser) OR Bearer API key (external tools).
  *
@@ -27,7 +27,7 @@ async function authenticateMCP(
 ): Promise<{ userId: string } | NextResponse> {
   const authHeader = req.headers.get("authorization");
 
-  if (authHeader?.startsWith("Bearer atlas_")) {
+  if (authHeader?.startsWith("Bearer masteralp_")) {
     const apiKey = authHeader.slice(7);
     const integration = await db.integration.findFirst({
       where: {
@@ -322,9 +322,9 @@ async function handleToolCall(
 
 export async function GET() {
   return NextResponse.json({
-    name: "atlas-mcp",
+    name: "masteralp-mcp",
     version: "1.0.0",
-    description: "Atlas Adaptive Learning Platform MCP Server",
+    description: "MasterAlp Adaptive Learning Platform MCP Server",
     tools: TOOLS,
   });
 }

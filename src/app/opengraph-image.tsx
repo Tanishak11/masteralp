@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 
 export const runtime = "edge";
-export const alt = "Atlas — Adaptive Learning Platform";
+export const alt = "MasterAlp — Adaptive Learning Platform";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -43,9 +43,9 @@ export default async function OGImage() {
               fontWeight: 700,
             }}
           >
-            A
+            M
           </div>
-          <div style={{ fontSize: "48px", fontWeight: 700 }}>Atlas</div>
+          <div style={{ fontSize: "48px", fontWeight: 700 }}>MasterAlp</div>
         </div>
         <div
           style={{

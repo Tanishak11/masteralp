@@ -119,11 +119,38 @@ export class OpenAIProvider implements AIProvider {
     // transient 5xx and network hiccups.
     const MAX_ATTEMPTS = 3;
     let lastErr: unknown = null;
+
+    // If images are present, attach them as image_url parts on the last
+    // user message. GPT-4o supports vision natively.
+    const hasImages = (options.images?.length ?? 0) > 0;
+    const messages = hasImages
+      ? options.messages.map((m, i) => {
+          const isLast = i === options.messages.length - 1;
+          if (isLast && m.role === "user") {
+            return {
+              role: "user" as const,
+              content: [
+                { type: "text" as const, text: m.content },
+                ...options.images!.map((img) => ({
+                  type: "image_url" as const,
+                  image_url: {
+                    url: `data:${img.mimeType};base64,${img.base64Data}`,
+                  },
+                })),
+              ],
+            };
+          }
+          return m;
+        })
+      : options.messages;
+
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       try {
         const response = await this.client.chat.completions.create({
-          model: this.model,
-          messages: options.messages,
+          // Vision requires a vision-capable model; upgrade if the default
+          // is a non-vision SKU (e.g. gpt-4o-mini is fine, gpt-3.5 is not).
+          model: hasImages && this.model.startsWith("gpt-3") ? "gpt-4o" : this.model,
+          messages,
           max_tokens: options.maxTokens ?? 4000,
           temperature: options.temperature ?? 0.5,
           ...(options.json ? { response_format: { type: "json_object" as const } } : {}),

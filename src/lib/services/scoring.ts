@@ -5,6 +5,7 @@ import { generateRemediationPlan } from "@/lib/services/remediation";
 import { generateStudyPlan } from "@/lib/services/study-plan";
 import { materializeAttemptIntoStudyPlan } from "@/lib/services/materialize-attempt";
 import { logEvent } from "@/lib/services/events";
+import { gradeTextAnswer } from "@/lib/services/text-grading";
 import {
   markStudyPlansStaleForStudent,
   clearStaleMarker,
@@ -15,11 +16,14 @@ import {
 //
 //  TWO-STAGE SCORING (the fix for the 2.6-minute submit hang)
 //
-//  Stage A — `gradeAttempt(attemptId)` — purely deterministic, fast.
+//  Stage A — `gradeAttempt(attemptId)` — fast, mostly deterministic.
 //    - Walks the responses, marks each one isCorrect / awardedPoints
+//    - SHORT_ANSWER responses that don't match an accepted answer
+//      exactly are graded by an AI pass (parallelised across all SAs)
+//      so a 10-question attempt with a couple SAs still finishes in
+//      ~1.5–2.5s. Falls back to keyword overlap if the AI is down.
 //    - Updates attempt totals and sets status = GRADED
 //    - Logs the ASSESSMENT_SUBMITTED event
-//    - Returns in < 1 second
 //
 //  Stage B — `enrichAttemptAfterGrading(attemptId)` — slow AI work,
 //    runs in the background after the response has been sent to the
@@ -60,6 +64,24 @@ export async function gradeAttempt(attemptId: string): Promise<GradeResult> {
     0
   );
 
+  // Per-response grading result, populated by Pass 1 (sync) and Pass 2 (AI).
+  type GradedResult = {
+    responseId: string;
+    isCorrect: boolean;
+    awardedPoints: number;
+    aiScore?: number;
+    aiExplanation?: string;
+  };
+  const results: GradedResult[] = [];
+  const saToGrade: {
+    responseId: string;
+    questionPrompt: string;
+    questionPoints: number;
+    correctAnswer: string;
+    studentText: string;
+  }[] = [];
+
+  // ── Pass 1: synchronous grading for MC/MS/TF/LA, exact-match for SA ──
   for (const response of attempt.responses) {
     const question = response.question;
     let isCorrect = false;
@@ -103,16 +125,33 @@ export async function gradeAttempt(attemptId: string): Promise<GradeResult> {
         break;
       }
       case "SHORT_ANSWER": {
-        if (answerKey && answer != null) {
-          const studentText =
-            typeof answer === "object" && answer !== null
+        const studentText =
+          answer == null
+            ? ""
+            : typeof answer === "object"
               ? (answer as { text?: string }).text || ""
               : String(answer);
-          const accepted =
-            (answerKey.acceptedAnswers as string[]) || [];
-          isCorrect = accepted.some(
-            (a) => a.toLowerCase().trim() === studentText.toLowerCase().trim()
-          );
+        const accepted = (answerKey?.acceptedAnswers as string[]) || [];
+        const exactHit = accepted.some(
+          (a) => a.toLowerCase().trim() === studentText.toLowerCase().trim()
+        );
+        if (exactHit) {
+          isCorrect = true;
+          awardedPoints = question.points;
+        } else if (accepted.length === 0 || studentText.trim().length === 0) {
+          // No ground truth or no student answer — nothing to AI-grade.
+          isCorrect = false;
+          awardedPoints = 0;
+        } else {
+          // Defer to Pass 2 — push and skip the immediate result push below.
+          saToGrade.push({
+            responseId: response.id,
+            questionPrompt: question.prompt,
+            questionPoints: question.points,
+            correctAnswer: accepted.join(" / "),
+            studentText,
+          });
+          continue;
         }
         break;
       }
@@ -136,17 +175,60 @@ export async function gradeAttempt(attemptId: string): Promise<GradeResult> {
       }
     }
 
-    if (question.type !== "LONG_ANSWER") {
+    if (
+      question.type !== "LONG_ANSWER" &&
+      question.type !== "SHORT_ANSWER"
+    ) {
       awardedPoints = isCorrect ? question.points : 0;
     }
 
-    totalAwarded += awardedPoints;
+    results.push({ responseId: response.id, isCorrect, awardedPoints });
+  }
 
+  // ── Pass 2: AI-grade SA responses in parallel (~500ms each, all together) ──
+  if (saToGrade.length > 0) {
+    const graded = await Promise.all(
+      saToGrade.map(async (item) => {
+        try {
+          const { score, feedback } = await gradeTextAnswer(
+            item.questionPrompt,
+            item.correctAnswer,
+            item.studentText,
+          );
+          const awardedPoints = Math.round(score * item.questionPoints);
+          return {
+            responseId: item.responseId,
+            isCorrect: score >= 0.6,
+            awardedPoints,
+            aiScore: score * 10,
+            aiExplanation: feedback,
+          } satisfies GradedResult;
+        } catch (err) {
+          logger.warn("SA AI grading failed; defaulting to 0", {
+            responseId: item.responseId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+          return {
+            responseId: item.responseId,
+            isCorrect: false,
+            awardedPoints: 0,
+          } satisfies GradedResult;
+        }
+      })
+    );
+    results.push(...graded);
+  }
+
+  // ── Persist all results + accumulate totals ──
+  for (const r of results) {
+    totalAwarded += r.awardedPoints;
     await db.attemptResponse.update({
-      where: { id: response.id },
+      where: { id: r.responseId },
       data: {
-        isCorrect,
-        awardedPoints,
+        isCorrect: r.isCorrect,
+        awardedPoints: r.awardedPoints,
+        ...(r.aiScore != null ? { aiScore: r.aiScore } : {}),
+        ...(r.aiExplanation != null ? { aiExplanation: r.aiExplanation } : {}),
       },
     });
   }

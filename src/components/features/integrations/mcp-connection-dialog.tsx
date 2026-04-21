@@ -153,7 +153,7 @@ export function MCPConnectionDialog({ open, onOpenChange }: Props) {
     ? JSON.stringify(
         {
           mcpServers: {
-            atlas: {
+            masteralp: {
               url: config.endpointUrl,
               headers: {
                 Authorization: `Bearer ${config.apiKey ?? "YOUR_API_KEY"}`,
@@ -170,7 +170,7 @@ export function MCPConnectionDialog({ open, onOpenChange }: Props) {
     ? JSON.stringify(
         {
           mcpServers: {
-            atlas: {
+            masteralp: {
               command: "npx",
               args: [
                 "-y",
@@ -196,7 +196,7 @@ export function MCPConnectionDialog({ open, onOpenChange }: Props) {
             MCP Server Connection
           </DialogTitle>
           <DialogDescription>
-            Connect AI assistants to your Atlas data via the Model Context Protocol.
+            Connect AI assistants to your MasterAlp data via the Model Context Protocol.
           </DialogDescription>
         </DialogHeader>
 

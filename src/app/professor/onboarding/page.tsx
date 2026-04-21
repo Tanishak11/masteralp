@@ -86,7 +86,7 @@ export default async function ProfessorOnboardingPage() {
         icon: CalendarDays,
         title: "Upload course syllabus",
         desc:
-          "Drop in your syllabus PDF — Atlas parses it into a week-by-week outline so daily practice aligns with where the class is. Optional but recommended.",
+          "Drop in your syllabus PDF — MasterAlp parses it into a week-by-week outline so daily practice aligns with where the class is. Optional but recommended.",
         done: !!syllabus?.isPublished,
         href: firstCourse
           ? `/professor/courses/${firstCourse.id}/syllabus`
@@ -125,7 +125,7 @@ export default async function ProfessorOnboardingPage() {
       key: "materials",
       icon: FileText,
       title: "Upload course materials",
-      desc: "Slides, PDFs, notes — Atlas parses them into a knowledge graph that powers AI explanations and grounded practice questions.",
+      desc: "Slides, PDFs, notes — MasterAlp parses them into a knowledge graph that powers AI explanations and grounded practice questions.",
       done: materialCount > 0,
       href: firstCourse
         ? `/professor/materials?courseId=${firstCourse.id}`
@@ -157,7 +157,7 @@ export default async function ProfessorOnboardingPage() {
         title="Get your course running"
         description={
           allDone
-            ? "All set — you're ready to share Atlas with your students."
+            ? "All set — you're ready to share MasterAlp with your students."
             : `Four short steps. ${completed}/${steps.length} done.`
         }
       />

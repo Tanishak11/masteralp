@@ -81,17 +81,38 @@ export class GeminiProvider implements AIProvider {
     try {
       const config: { responseMimeType?: string } = {};
       if (options.json) config.responseMimeType = "application/json";
+
+      const hasImages = (options.images?.length ?? 0) > 0;
+      // Vision requires a multimodal model. gemini-2.0-flash supports it;
+      // fall back to 1.5-pro if someone configured an older text-only model.
+      const modelName =
+        hasImages && this.model.endsWith("-text") ? "gemini-1.5-pro" : this.model;
       const model = this.client.getGenerativeModel({
-        model: this.model,
+        model: modelName,
         generationConfig: config,
       });
+
       const systemMsg = options.messages.find((m) => m.role === "system");
       const userMsgs = options.messages.filter((m) => m.role !== "system");
-      const prompt = [
+      const promptText = [
         systemMsg ? systemMsg.content : "",
         ...userMsgs.map((m) => m.content),
-      ].filter(Boolean).join("\n\n");
-      const result = await model.generateContent(prompt);
+      ]
+        .filter(Boolean)
+        .join("\n\n");
+
+      if (hasImages) {
+        // Gemini takes a parts[] with text + inlineData for each image.
+        const result = await model.generateContent([
+          { text: promptText },
+          ...options.images!.map((img) => ({
+            inlineData: { mimeType: img.mimeType, data: img.base64Data },
+          })),
+        ]);
+        return result.response.text() || null;
+      }
+
+      const result = await model.generateContent(promptText);
       return result.response.text() || null;
     } catch (err) {
       logger.error("Gemini generateText failed", { error: err instanceof Error ? err.message : String(err) });

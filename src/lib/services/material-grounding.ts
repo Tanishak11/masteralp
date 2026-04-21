@@ -11,7 +11,7 @@ import { retrieveChunks, type RetrievedChunk } from "@/lib/services/retrieval";
 //  consumers (assessment generation, study-plan missions, remediation,
 //  student explanations). It lets every recommendation be backed by a
 //  concrete chunk + section + page, so both professors and students can
-//  always answer "why did Atlas pick this?".
+//  always answer "why did MasterAlp pick this?".
 //
 //  The resolver is a multi-pass ranker:
 //    1. Exact course-taxonomy link: MaterialTopicEntry with linkSource in

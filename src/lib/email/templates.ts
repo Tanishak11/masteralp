@@ -1,4 +1,4 @@
-const BRAND = "Atlas";
+const BRAND = "MasterAlp";
 const BASE_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
 
 function layout(content: string): string {

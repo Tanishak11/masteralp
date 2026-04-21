@@ -8,19 +8,27 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { GraduationCap, Loader2 } from "lucide-react";
+import { GraduationCap, Loader2, Mail } from "lucide-react";
+
+type LoginError =
+  | { kind: "credentials"; message: string }
+  | { kind: "unverified"; email: string }
+  | null;
 
 export default function LoginPage() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [error, setError] = useState("");
+  const [error, setError] = useState<LoginError>(null);
   const [loading, setLoading] = useState(false);
+  const [resendLoading, setResendLoading] = useState(false);
+  const [resendSent, setResendSent] = useState(false);
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
-    setError("");
+    setError(null);
+    setResendSent(false);
 
     const result = await signIn("credentials", {
       email,
@@ -30,19 +38,59 @@ export default function LoginPage() {
 
     if (result?.error) {
       // Specific failure mode: the credentials were valid but the email
-      // hasn't been verified yet. Show a dedicated message with a resend
-      // nudge instead of the generic "invalid email or password".
-      if (result.error.includes("EMAIL_NOT_VERIFIED")) {
-        setError(
-          "Please verify your email before signing in. Check your inbox for the verification link — or use the 'Resend verification' option on the forgot-password page."
-        );
+      // hasn't been verified yet. NextAuth v5 surfaces the thrown
+      // `Error("EMAIL_NOT_VERIFIED")` from authorize() in `result.code`
+      // (and historical versions stuffed it into `result.error` as well),
+      // so check both. Anything else is a bad credential.
+      const probe = `${result.error ?? ""} ${
+        (result as { code?: string }).code ?? ""
+      }`;
+      if (probe.includes("EMAIL_NOT_VERIFIED")) {
+        setError({ kind: "unverified", email });
       } else {
-        setError("Invalid email or password");
+        // Fallback: probe the verification API directly. NextAuth v5 sometimes
+        // collapses authorize() throws into a generic "CredentialsSignin"
+        // string with no code, so we need a separate signal.
+        try {
+          const r = await fetch("/api/auth/check-verified", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ email, password }),
+          });
+          if (r.ok) {
+            const { unverified } = (await r.json()) as { unverified?: boolean };
+            if (unverified) {
+              setError({ kind: "unverified", email });
+              setLoading(false);
+              return;
+            }
+          }
+        } catch {
+          // Fall through to credentials error.
+        }
+        setError({ kind: "credentials", message: "Invalid email or password" });
       }
       setLoading(false);
     } else {
       router.push("/dashboard");
       router.refresh();
+    }
+  }
+
+  async function handleResend() {
+    if (error?.kind !== "unverified") return;
+    setResendLoading(true);
+    try {
+      await fetch("/api/auth/resend-verification", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: error.email }),
+      });
+      setResendSent(true);
+    } catch {
+      setResendSent(true);
+    } finally {
+      setResendLoading(false);
     }
   }
 
@@ -54,7 +102,7 @@ export default function LoginPage() {
             <div className="h-10 w-10 rounded-xl bg-white/10 backdrop-blur flex items-center justify-center ring-1 ring-white/20">
               <GraduationCap className="h-5 w-5 text-white" />
             </div>
-            <span className="text-2xl font-semibold text-white tracking-tight">Atlas</span>
+            <span className="text-2xl font-semibold text-white tracking-tight">MasterAlp</span>
           </div>
           <h1 className="text-4xl font-bold text-white mb-4 leading-[1.15] tracking-tight">
             Assessment recovery
@@ -65,17 +113,14 @@ export default function LoginPage() {
             Diagnose learning gaps, deliver targeted remediation, and unlock meaningful score recovery &mdash; all grounded in your course structure.
           </p>
         </div>
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-blue-900/20 via-transparent to-transparent" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-teal-900/25 via-transparent to-transparent" />
         <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-slate-700/50 to-transparent" />
       </div>
 
       <div className="flex-1 flex items-center justify-center p-8">
         <div className="w-full max-w-[380px]">
-          <div className="lg:hidden flex items-center gap-3 mb-8">
-            <div className="h-9 w-9 rounded-xl bg-primary flex items-center justify-center">
-              <GraduationCap className="h-4.5 w-4.5 text-primary-foreground" />
-            </div>
-            <span className="text-xl font-semibold tracking-tight">Atlas</span>
+          <div className="lg:hidden flex items-center mb-8">
+            <img src="/logo-horizontal.png" alt="MasterAlp" className="h-24 w-auto" />
           </div>
 
           <Card className="border-0 shadow-none">
@@ -87,9 +132,57 @@ export default function LoginPage() {
             </CardHeader>
             <CardContent className="px-0">
               <form onSubmit={handleSubmit} className="space-y-4">
-                {error && (
+                {error?.kind === "credentials" && (
                   <div className="bg-destructive/10 text-destructive text-sm rounded-xl px-4 py-3 font-medium">
-                    {error}
+                    {error.message}
+                  </div>
+                )}
+                {error?.kind === "unverified" && (
+                  <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 dark:border-amber-900/40 dark:bg-amber-950/30 space-y-3">
+                    <div className="flex gap-3">
+                      <Mail className="h-4 w-4 mt-0.5 text-amber-600 dark:text-amber-400 shrink-0" />
+                      <div className="text-sm text-amber-900 dark:text-amber-100">
+                        <p className="font-medium">Verify your email to sign in</p>
+                        <p className="mt-1 text-xs text-amber-800/90 dark:text-amber-200/90">
+                          We sent a link to{" "}
+                          <span className="font-medium">{error.email}</span> —
+                          check your inbox (and your spam folder).
+                        </p>
+                      </div>
+                    </div>
+                    {resendSent ? (
+                      <p className="text-xs font-medium text-amber-800 dark:text-amber-200">
+                        ✓ Sent — check your inbox.
+                      </p>
+                    ) : (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="w-full border-amber-300 bg-white hover:bg-amber-100 text-amber-900 dark:border-amber-700 dark:bg-amber-950/40 dark:text-amber-100 dark:hover:bg-amber-900/40"
+                        onClick={handleResend}
+                        disabled={resendLoading}
+                      >
+                        {resendLoading ? (
+                          <>
+                            <Loader2 className="mr-2 h-3 w-3 animate-spin" />
+                            Sending&hellip;
+                          </>
+                        ) : (
+                          "Resend verification email"
+                        )}
+                      </Button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setError(null);
+                        setResendSent(false);
+                      }}
+                      className="block w-full text-xs text-amber-700/80 hover:text-amber-900 dark:text-amber-300/80 dark:hover:text-amber-100 transition-colors"
+                    >
+                      Already verified? Try signing in again.
+                    </button>
                   </div>
                 )}
 

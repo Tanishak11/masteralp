@@ -1,6 +1,6 @@
-# Atlas Ops Runbook
+# MasterAlp Ops Runbook
 
-The lean ops doc for running Atlas in production. Audience: Karan + future on-call.
+The lean ops doc for running MasterAlp in production. Audience: Karan + future on-call.
 
 Production stack: **Vercel (web) + GCP (Cloud Run + Cloud SQL + Memorystore + GCS)**.
 
@@ -28,7 +28,7 @@ Optional but recommended: `REQUIRE_EMAIL_VERIFICATION` (defaults to `true` in pr
 Deploy script: [scripts/deploy-gcp.sh](../scripts/deploy-gcp.sh).
 
 ```sh
-GCP_PROJECT_ID=atlas-prod ./scripts/deploy-gcp.sh
+GCP_PROJECT_ID=masteralp-prod ./scripts/deploy-gcp.sh
 ```
 
 **One-time setup per environment:**
@@ -70,7 +70,7 @@ In production, `redis.status === "error"` is logged at `ERROR` level so Sentry a
 
 ## Sentry alerts
 
-Project: create one Next.js project per environment (`atlas-prod`, `atlas-staging`).
+Project: create one Next.js project per environment (`masteralp-prod`, `masteralp-staging`).
 
 **Alert rules to create (Sentry → Alerts → Create Alert Rule):**
 

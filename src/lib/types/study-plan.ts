@@ -36,12 +36,12 @@ export interface AssessmentContextData {
 }
 
 export interface SourceReference {
-  /** Atlas-native id of the parent material. Present when the reference
+  /** MasterAlp-native id of the parent material. Present when the reference
    *  came from the material-grounding resolver; absent for legacy / AI
    *  text-only references. */
   materialId?: string;
   materialTitle: string;
-  /** Atlas-native chunk id. Enables deep-linking from a mission to the
+  /** MasterAlp-native chunk id. Enables deep-linking from a mission to the
    *  exact section of the material that grounds it. */
   chunkId?: string;
   sectionTitle?: string;

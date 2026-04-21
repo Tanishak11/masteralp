@@ -12,7 +12,7 @@ import type { GeneratedAssessmentQuestion } from "@/lib/services/assessment-gene
 // ───────────────────────────────────────────────────────────────────────────
 
 export function buildCriticSystemPrompt(): string {
-  return `You are Atlas's assessment critic. You evaluate a single generated question against its plan slot and source unit, then return a structured JSON judgment.
+  return `You are MasterAlp's assessment critic. You evaluate a single generated question against its plan slot and source unit, then return a structured JSON judgment.
 
 Your job is to JUDGE the question — you never rewrite it. When the question needs changes, write specific, actionable revisionNotes so the generator can fix the question on retry.
 

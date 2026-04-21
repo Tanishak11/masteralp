@@ -74,7 +74,7 @@ export async function generateBossRound(
         messages: [
           {
             role: "system",
-            content: `You are Atlas. Generate a BOSS ROUND — a high-stakes final challenge before a reassessment. Rules:
+            content: `You are MasterAlp. Generate a BOSS ROUND — a high-stakes final challenge before a reassessment. Rules:
 1. Target the student's WEAKEST concepts: ${topicNames.join(", ")}
 2. Mix medium and hard difficulty
 3. Questions must be answerable from source materials

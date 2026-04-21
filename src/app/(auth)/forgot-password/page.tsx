@@ -39,7 +39,7 @@ export default function ForgotPasswordPage() {
             <div className="h-10 w-10 rounded-xl bg-white/10 backdrop-blur flex items-center justify-center ring-1 ring-white/20">
               <GraduationCap className="h-5 w-5 text-white" />
             </div>
-            <span className="text-2xl font-semibold text-white tracking-tight">Atlas</span>
+            <span className="text-2xl font-semibold text-white tracking-tight">MasterAlp</span>
           </div>
           <h1 className="text-4xl font-bold text-white mb-4 leading-[1.15] tracking-tight">
             Forgot your password?
@@ -50,17 +50,14 @@ export default function ForgotPasswordPage() {
             Enter your email address and we&apos;ll send you a link to reset your password.
           </p>
         </div>
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-blue-900/20 via-transparent to-transparent" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-teal-900/25 via-transparent to-transparent" />
         <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-slate-700/50 to-transparent" />
       </div>
 
       <div className="flex-1 flex items-center justify-center p-8">
         <div className="w-full max-w-[380px]">
-          <div className="lg:hidden flex items-center gap-3 mb-8">
-            <div className="h-9 w-9 rounded-xl bg-primary flex items-center justify-center">
-              <GraduationCap className="h-4.5 w-4.5 text-primary-foreground" />
-            </div>
-            <span className="text-xl font-semibold tracking-tight">Atlas</span>
+          <div className="lg:hidden flex items-center mb-8">
+            <img src="/logo-horizontal.png" alt="MasterAlp" className="h-24 w-auto" />
           </div>
 
           <Card className="border-0 shadow-none">

@@ -48,7 +48,7 @@ export function PlanOverview({
   const progress = progressState ? PROGRESS_LABELS[progressState] : null;
 
   return (
-    <div className="atlas-card overflow-hidden animate-in-up">
+    <div className="masteralp-card overflow-hidden animate-in-up">
       {/* Gradient accent */}
       <div className="h-1 bg-gradient-to-r from-primary via-primary/60 to-transparent" />
 

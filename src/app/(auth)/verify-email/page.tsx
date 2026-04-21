@@ -27,12 +27,14 @@ type Status = "idle" | "verifying" | "success" | "error";
 function VerifyEmailInner() {
   const params = useSearchParams();
   const token = params.get("token");
+  const prefilledEmail = params.get("email") ?? "";
 
   const [status, setStatus] = useState<Status>(token ? "verifying" : "idle");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Resend form state
-  const [email, setEmail] = useState("");
+  // Resend form state — pre-fill from ?email= so users coming from
+  // login/register don't have to re-type.
+  const [email, setEmail] = useState(prefilledEmail);
   const [resendLoading, setResendLoading] = useState(false);
   const [resendSent, setResendSent] = useState(false);
 
@@ -91,7 +93,7 @@ function VerifyEmailInner() {
               <GraduationCap className="h-5 w-5 text-white" />
             </div>
             <span className="text-2xl font-semibold text-white tracking-tight">
-              Atlas
+              MasterAlp
             </span>
           </div>
           <h1 className="text-4xl font-bold text-white mb-4 leading-[1.15] tracking-tight">
@@ -103,17 +105,14 @@ function VerifyEmailInner() {
             Confirm your email so we know it&rsquo;s really you.
           </p>
         </div>
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-blue-900/20 via-transparent to-transparent" />
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-teal-900/25 via-transparent to-transparent" />
         <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-slate-700/50 to-transparent" />
       </div>
 
       <div className="flex-1 flex items-center justify-center p-8">
         <div className="w-full max-w-[380px]">
-          <div className="lg:hidden flex items-center gap-3 mb-8">
-            <div className="h-9 w-9 rounded-xl bg-primary flex items-center justify-center">
-              <GraduationCap className="h-4.5 w-4.5 text-primary-foreground" />
-            </div>
-            <span className="text-xl font-semibold tracking-tight">Atlas</span>
+          <div className="lg:hidden flex items-center mb-8">
+            <img src="/logo-horizontal.png" alt="MasterAlp" className="h-24 w-auto" />
           </div>
 
           <Card className="border-0 shadow-none">
@@ -129,6 +128,11 @@ function VerifyEmailInner() {
                   : status === "error"
                   ? "We couldn't verify that link."
                   : "Check your inbox for a verification link."}
+                {status === "idle" && (
+                  <span className="block text-xs mt-1 text-muted-foreground/80">
+                    Not there? It might be in your spam folder.
+                  </span>
+                )}
               </CardDescription>
             </CardHeader>
             <CardContent className="px-0">
@@ -171,8 +175,9 @@ function VerifyEmailInner() {
                     <p className="text-sm font-medium">
                       {errorMsg ?? "Verification failed"}
                     </p>
-                    <p className="text-sm text-muted-foreground mt-1">
-                      Request a new verification link below.
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Verification links expire after 24 hours. Request a fresh
+                      one below.
                     </p>
                   </div>
                 </div>
@@ -182,8 +187,8 @@ function VerifyEmailInner() {
                 (resendSent ? (
                   <div className="space-y-4 mt-6">
                     <div className="flex items-center justify-center">
-                      <div className="h-12 w-12 rounded-full bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center">
-                        <Mail className="h-6 w-6 text-blue-600" />
+                      <div className="h-12 w-12 rounded-full bg-teal-100 dark:bg-teal-900/30 flex items-center justify-center">
+                        <Mail className="h-6 w-6 text-teal-700" />
                       </div>
                     </div>
                     <div className="text-center">
@@ -191,6 +196,13 @@ function VerifyEmailInner() {
                       <p className="text-sm text-muted-foreground mt-1">
                         If <span className="font-medium">{email}</span> is
                         registered and unverified, a new link is on its way.
+                      </p>
+                    </div>
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 dark:border-amber-900/40 dark:bg-amber-950/30">
+                      <p className="text-xs text-amber-900 dark:text-amber-200">
+                        <span className="font-medium">Don&rsquo;t see it?</span>{" "}
+                        Check your spam folder — first-time emails from new
+                        senders sometimes land there.
                       </p>
                     </div>
                     <Button variant="outline" className="w-full" asChild>
@@ -211,6 +223,7 @@ function VerifyEmailInner() {
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
                         required
+                        autoComplete="email"
                         className="h-11"
                       />
                     </div>

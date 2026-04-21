@@ -11,7 +11,6 @@ import {
   BookMarked,
   RefreshCcw,
   LogOut,
-  GraduationCap,
   ChevronDown,
   TrendingUp,
   MessageSquare,
@@ -109,21 +108,12 @@ export function StudentSidebar() {
     <MobileNav>
     <aside aria-label="Student navigation" className="h-full w-64 border-r border-border/60 bg-sidebar flex flex-col">
       {/* ── Brand ── */}
-      <div className="flex items-center gap-3 px-5 h-16 border-b border-border/60 shrink-0">
-        <div className="relative">
-          <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-primary to-primary/80 flex items-center justify-center shadow-sm shadow-primary/20">
-            <GraduationCap className="h-4.5 w-4.5 text-primary-foreground" />
-          </div>
-          <div className="absolute -bottom-0.5 -right-0.5 h-2.5 w-2.5 rounded-full bg-success border-2 border-sidebar" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <span className="text-[15px] font-bold tracking-tight block">Atlas</span>
-          <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-muted-foreground/60">Learning Platform</span>
-        </div>
-        <div className="flex items-center gap-0.5">
+      <div className="px-4 py-3 border-b border-border/60 shrink-0">
+        <div className="flex items-center justify-end gap-0.5 mb-1">
           <ThemeToggle />
           <NotificationBell role="student" />
         </div>
+        <img src="/logo-horizontal.png" alt="MasterAlp" className="h-20 w-auto" />
       </div>
 
       {/* ── Active-course week context chip (only renders for single-active-course students) ── */}

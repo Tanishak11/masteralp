@@ -94,8 +94,14 @@ const EMPTY_POLICY: PolicyRules = {
 
 // ── Determinism ──
 
-describe("planAssessment — determinism", () => {
-  it("produces identical output for identical inputs", () => {
+describe("planAssessment — distribution stability", () => {
+  // NOTE: nextType / nextDifficulty became weighted-random pulls (to
+  // decorrelate type from difficulty), so byte-for-byte determinism is
+  // gone on purpose. What MUST stay constant across runs:
+  //   - the by-type quota totals
+  //   - the by-difficulty quota totals
+  //   - the set of units picked (modulo random tie-breaking)
+  it("produces stable per-type and per-difficulty totals across runs", () => {
     const input = {
       units: FIXTURE_UNITS,
       guidance: baseGuidance({ questionCount: 12 }),
@@ -104,10 +110,12 @@ describe("planAssessment — determinism", () => {
     };
     const a = planAssessment(input);
     const b = planAssessment(input);
-    expect(a).toEqual(b);
+    expect(a.distribution.byType).toEqual(b.distribution.byType);
+    expect(a.distribution.byDifficulty).toEqual(b.distribution.byDifficulty);
+    expect(a.slots.length).toBe(b.slots.length);
   });
 
-  it("produces identical output regardless of input ordering for the same unit set", () => {
+  it("produces stable totals regardless of input ordering for the same unit set", () => {
     const reversed = [...FIXTURE_UNITS].reverse();
     const input1 = {
       units: FIXTURE_UNITS,
@@ -118,13 +126,64 @@ describe("planAssessment — determinism", () => {
     const input2 = { ...input1, units: reversed };
     const a = planAssessment(input1);
     const b = planAssessment(input2);
-    // Slot orders may differ if the planner used input order as a tiebreaker.
-    // Our planner breaks ties by unit.id, so slot assignments should match.
+    expect(a.distribution.byType).toEqual(b.distribution.byType);
+    expect(a.distribution.byDifficulty).toEqual(b.distribution.byDifficulty);
+    // Set of unit ids picked should still match (planner shouldn't favor
+    // a unit just because the array was reversed).
     expect(a.slots.map((s) => s.unit.id).sort()).toEqual(
       b.slots.map((s) => s.unit.id).sort()
     );
     expect(a.distribution.byType).toEqual(b.distribution.byType);
     expect(a.distribution.byDifficulty).toEqual(b.distribution.byDifficulty);
+  });
+});
+
+// ── Type/difficulty decorrelation ──
+// Regression test for the bug where MC always landed in EASY and SA always
+// landed in HARD because nextType/nextDifficulty drained their priority
+// scans in lockstep. Aggregate over many runs so a single unlucky shuffle
+// can't fail the test.
+
+describe("planAssessment — type/difficulty are decorrelated", () => {
+  it("does not land all MC on EASY and all SA on HARD across 25 runs", () => {
+    const guidance = baseGuidance({
+      questionCount: 12,
+      questionTypes: ["MULTIPLE_CHOICE", "SHORT_ANSWER"],
+      difficultyDistribution: "BALANCED",
+    });
+    let mcEasy = 0;
+    let mcHard = 0;
+    let saEasy = 0;
+    let saHard = 0;
+    let totalMC = 0;
+    let totalSA = 0;
+    for (let i = 0; i < 25; i++) {
+      const p = planAssessment({
+        units: FIXTURE_UNITS,
+        guidance,
+        policy: EMPTY_POLICY,
+        assessmentType: "EXAM",
+      });
+      for (const s of p.slots) {
+        if (s.type === "MULTIPLE_CHOICE") {
+          totalMC++;
+          if (s.difficulty === "EASY") mcEasy++;
+          if (s.difficulty === "HARD") mcHard++;
+        }
+        if (s.type === "SHORT_ANSWER") {
+          totalSA++;
+          if (s.difficulty === "EASY") saEasy++;
+          if (s.difficulty === "HARD") saHard++;
+        }
+      }
+    }
+    // Pre-fix behaviour: mcHard ≈ 0, saEasy ≈ 0 (priority drains made it
+    // structural). Post-fix: each combination should appear sometimes.
+    // We assert >5% of the per-type total to give plenty of slack.
+    expect(mcHard / totalMC).toBeGreaterThan(0.05);
+    expect(saEasy / totalSA).toBeGreaterThan(0.05);
+    expect(mcEasy / totalMC).toBeGreaterThan(0.05);
+    expect(saHard / totalSA).toBeGreaterThan(0.05);
   });
 });
 

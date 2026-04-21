@@ -53,7 +53,7 @@ export function buildQuestionSystemPrompt(slot: QuestionPlan): string {
 
 /** Invariant across every call of the same question type. Safe to cache. */
 function invariantPrefix(type: QuestionPlan["type"]): string {
-  const head = `You are Atlas, an expert instructional designer. You are writing ONE assessment question — exactly one — against a single assessable unit and a pinned slot specification.
+  const head = `You are MasterAlp, an expert instructional designer. You are writing ONE assessment question — exactly one — against a single assessable unit and a pinned slot specification.
 
 CORE RULES (apply to every question, every type):
 1. If you CANNOT honor every field of the slot spec from the unit provided, return ONLY this JSON: { "error": "<short reason>" }. Do NOT invent a question that ignores the spec.

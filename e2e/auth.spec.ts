@@ -3,7 +3,7 @@ import { test, expect } from "@playwright/test";
 test.describe("Authentication flows", () => {
   test("landing page loads with sign-in and get-started links", async ({ page }) => {
     await page.goto("/");
-    await expect(page.locator("text=Atlas")).toBeVisible();
+    await expect(page.locator("text=MasterAlp")).toBeVisible();
     await expect(page.locator('a[href="/login"]')).toBeVisible();
     await expect(page.locator('a[href="/register"]')).toBeVisible();
   });

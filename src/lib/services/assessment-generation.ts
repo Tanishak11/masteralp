@@ -224,7 +224,7 @@ function buildUnitSystemPrompt(
       ? guidance.questionTypes.join(", ")
       : "MULTIPLE_CHOICE, SHORT_ANSWER";
 
-  return `You are Atlas, an expert instructional designer. You are writing ${typeDescriptions[assessmentType] ?? "an assessment"}
+  return `You are MasterAlp, an expert instructional designer. You are writing ${typeDescriptions[assessmentType] ?? "an assessment"}
 
 YOU WILL BE GIVEN A LIST OF ASSESSABLE UNITS. Each unit is a specific, self-contained fact that has already been extracted from the course materials by an upstream pipeline. Your job is to turn ONE unit into ONE question.
 
@@ -1280,18 +1280,18 @@ export function buildStrictUnitFallback(
   const warnings: string[] = [];
   if (questions.length === 0) {
     warnings.push(
-      `Atlas could not generate questions from the selected materials (${reason}). ` +
+      `MasterAlp could not generate questions from the selected materials (${reason}). ` +
         "The materials may be mostly announcements, slide titles, or thin content. " +
         "Try selecting different materials or adding more substantive content."
     );
   } else if (questions.length < guidance.questionCount) {
     warnings.push(
       `Only ${questions.length} of ${guidance.questionCount} requested questions could be generated from the available content. ` +
-        "Atlas refuses to pad with generic template questions."
+        "MasterAlp refuses to pad with generic template questions."
     );
   }
   warnings.push(
-    `Atlas fell back to deterministic question construction (reason: ${reason}). The questions are built directly from the extracted assessable units — review and edit as needed.`
+    `MasterAlp fell back to deterministic question construction (reason: ${reason}). The questions are built directly from the extracted assessable units — review and edit as needed.`
   );
 
   return {

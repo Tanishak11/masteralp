@@ -3,15 +3,15 @@ services:
     image: postgres:16-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: atlas
-      POSTGRES_USER: atlas
-      POSTGRES_PASSWORD: atlas_dev_password
+      POSTGRES_DB: masteralp
+      POSTGRES_USER: masteralp
+      POSTGRES_PASSWORD: masteralp_dev_password
     ports:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U atlas"]
+      test: ["CMD-SHELL", "pg_isready -U masteralp"]
       interval: 5s
       timeout: 5s
       retries: 5
@@ -35,9 +35,9 @@ services:
     ports:
       - "3000:3000"
     environment:
-      DATABASE_URL: postgresql://atlas:atlas_dev_password@db:5432/atlas
-      DIRECT_URL: postgresql://atlas:atlas_dev_password@db:5432/atlas
-      NEXTAUTH_SECRET: atlas-docker-secret-change-me
+      DATABASE_URL: postgresql://masteralp:masteralp_dev_password@db:5432/masteralp
+      DIRECT_URL: postgresql://masteralp:masteralp_dev_password@db:5432/masteralp
+      NEXTAUTH_SECRET: masteralp-docker-secret-change-me
       NEXTAUTH_URL: http://localhost:3000
       REDIS_URL: redis://redis:6379
       OPENAI_API_KEY: sk-placeholder
@@ -49,7 +49,7 @@ services:
       EMAIL_PROVIDER: "console"
       SENDGRID_API_KEY: ""
       RESEND_API_KEY: ""
-      EMAIL_FROM: "Atlas <noreply@atlas.edu>"
+      EMAIL_FROM: "MasterAlp <noreply@masteralp.com>"
       CRON_SECRET: ""
     depends_on:
       db:

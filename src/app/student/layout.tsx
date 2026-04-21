@@ -2,16 +2,19 @@ import type { Metadata } from "next";
 import { StudentSidebar } from "@/components/layout/student-sidebar";
 import { LazyCommandPalette } from "@/components/layout/lazy-command-palette";
 import { PageTransition } from "@/components/layout/page-transition";
+import { BugReportButton } from "@/components/features/bugs/bug-report-button";
+import { requirePaid } from "@/lib/auth-paid";
 
 export const metadata: Metadata = {
   title: "Student Dashboard",
 };
 
-export default function StudentLayout({
+export default async function StudentLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  await requirePaid();
   return (
     <div className="min-h-screen bg-background">
       <StudentSidebar />
@@ -21,6 +24,7 @@ export default function StudentLayout({
         </div>
       </main>
       <LazyCommandPalette />
+      <BugReportButton />
     </div>
   );
 }

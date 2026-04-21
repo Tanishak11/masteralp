@@ -9,7 +9,7 @@ import type { SourceReference } from "@/lib/types/study-plan";
 //  THE FIX FOR THE TWO-PIPELINE PROBLEM
 //
 //  Background:
-//  Atlas had two parallel "what to study after an assessment" surfaces:
+//  MasterAlp had two parallel "what to study after an assessment" surfaces:
 //
 //    A) /student/study-plan          ← reads StudyPlan + StudyMission
 //    B) /student/assessments/.../    ← reads RemediationPlan + DiagnosticProfile
@@ -635,7 +635,7 @@ function buildOverview(
     misconceptionCount > 0
       ? `${misconceptionCount} misconception${misconceptionCount === 1 ? "" : "s"} to fix`
       : `${weakCount} area${weakCount === 1 ? "" : "s"} to shore up`;
-  return `${tone} on "${assessmentTitle}" — ${score}%. Atlas built this plan from your actual answers: ${focus}, in priority order. Start at the top and work down.`;
+  return `${tone} on "${assessmentTitle}" — ${score}%. MasterAlp built this plan from your actual answers: ${focus}, in priority order. Start at the top and work down.`;
 }
 
 function buildMissionItems(

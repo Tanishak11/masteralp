@@ -31,7 +31,7 @@ const ICON_MAP: Record<string, typeof Brain> = {
 
 const CATEGORY_COLORS: Record<string, string> = {
   CALIBRATION:
-    "from-blue-500 to-cyan-500 border-blue-300 dark:border-blue-700",
+    "from-cyan-600 to-teal-500 border-teal-300 dark:border-teal-700",
   RECOVERY:
     "from-emerald-500 to-teal-500 border-emerald-300 dark:border-emerald-700",
   CONSISTENCY:
@@ -41,7 +41,7 @@ const CATEGORY_COLORS: Record<string, string> = {
   RETAKE:
     "from-rose-500 to-pink-500 border-rose-300 dark:border-rose-700",
   MATERIAL:
-    "from-indigo-500 to-blue-500 border-indigo-300 dark:border-indigo-700",
+    "from-teal-600 to-blue-700 border-teal-300 dark:border-teal-700",
 };
 
 interface BadgeProps {

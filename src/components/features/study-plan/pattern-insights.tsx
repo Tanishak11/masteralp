@@ -42,7 +42,7 @@ export function PatternInsights({ insights }: Props) {
       <CardHeader>
         <CardTitle className="font-semibold">Why you might be struggling</CardTitle>
         <p className="text-xs text-muted-foreground">
-          Patterns Atlas detected from your recent assessments and practice
+          Patterns MasterAlp detected from your recent assessments and practice
         </p>
       </CardHeader>
       <CardContent>

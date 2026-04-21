@@ -193,7 +193,7 @@ export function CanvasConnectionDialog({ open, onOpenChange }: Props) {
           <DialogDescription>
             {step === "method" && "Connect your Canvas LMS to sync rosters and push grades."}
             {step === "credentials" && "Enter your Canvas instance details."}
-            {step === "courses" && "Select a Canvas course to link with Atlas."}
+            {step === "courses" && "Select a Canvas course to link with MasterAlp."}
             {step === "connected" && "Your Canvas LMS is connected."}
           </DialogDescription>
         </DialogHeader>
@@ -237,7 +237,7 @@ export function CanvasConnectionDialog({ open, onOpenChange }: Props) {
                 <div>
                   <p className="text-sm font-medium">OAuth2 (Institutional)</p>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    Register Atlas as a Developer Key in Canvas admin. Recommended for production.
+                    Register MasterAlp as a Developer Key in Canvas admin. Recommended for production.
                   </p>
                   <Badge variant="secondary" className="mt-2 text-[10px]">Production</Badge>
                 </div>
@@ -305,7 +305,7 @@ export function CanvasConnectionDialog({ open, onOpenChange }: Props) {
                 </div>
                 <div className="rounded-lg border border-info/30 bg-info/10 dark:border-blue-900 dark:bg-blue-950/50 p-3">
                   <p className="text-xs text-blue-800 dark:text-blue-300">
-                    You&apos;ll be redirected to Canvas to authorize Atlas. The redirect URI is:{" "}
+                    You&apos;ll be redirected to Canvas to authorize MasterAlp. The redirect URI is:{" "}
                     <code className="bg-info/10 dark:bg-blue-900 px-1 rounded text-[11px]">
                       {typeof window !== "undefined" ? window.location.origin : ""}/api/integrations/lms/callback
                     </code>
@@ -346,7 +346,7 @@ export function CanvasConnectionDialog({ open, onOpenChange }: Props) {
             ) : (
               <>
                 <p className="text-xs text-muted-foreground">
-                  Select which Canvas course to sync with Atlas. You can change this later.
+                  Select which Canvas course to sync with MasterAlp. You can change this later.
                 </p>
                 <div className="space-y-2 max-h-60 overflow-y-auto">
                   {canvasCourses.map((course) => (

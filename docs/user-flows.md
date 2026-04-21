@@ -1,8 +1,8 @@
-# Atlas — User Flows
+# MasterAlp — User Flows
 
 > **Last generated:** 2026-04-10 05:06:25 UTC
 
-This document describes the end-to-end user experience for each role in Atlas.
+This document describes the end-to-end user experience for each role in MasterAlp.
 
 ---
 

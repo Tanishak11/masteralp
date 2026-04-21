@@ -14,7 +14,7 @@ const bodySchema = z.object({
   message: z.string().min(10).max(5000),
 });
 
-const SALES_INBOX = process.env.SALES_INBOX || "hello@atlas.example";
+const SALES_INBOX = process.env.SALES_INBOX || "hello@masteralp.com";
 
 /**
  * POST /api/contact
@@ -45,7 +45,7 @@ export async function POST(req: Request) {
     const { name, email, institution, role, reason, message } = parsed.data;
 
     // Build a clean plain-text + HTML message for the sales inbox
-    const subject = `[Atlas contact] ${reason || "General inquiry"} — ${name}`;
+    const subject = `[MasterAlp contact] ${reason || "General inquiry"} — ${name}`;
     const lines = [
       `New contact form submission:`,
       ``,

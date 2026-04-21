@@ -69,7 +69,7 @@ export default function StudyPlanInsightsPage() {
             <EmptyState
               icon={Brain}
               title="Insights coming soon"
-              description="As you complete more practice and assessments, Atlas will surface confidence patterns, trends, and personalized recommendations here."
+              description="As you complete more practice and assessments, MasterAlp will surface confidence patterns, trends, and personalized recommendations here."
               bordered
             />
           </CardContent>

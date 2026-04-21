@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { useSession } from "next-auth/react";
+import { signOut, useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -40,7 +40,20 @@ export default function OnboardingPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(profile),
       });
-      if (!res.ok) throw new Error("Failed");
+      if (!res.ok) {
+        // Stale JWT pointing at a deleted user — clear the session and
+        // send the user to /login so they're not stuck in an onboarding
+        // loop they can never complete.
+        if (res.status === 401) {
+          const body = await res.json().catch(() => null);
+          if (body?.code === "SESSION_USER_DELETED") {
+            toast.error("Your session expired. Please sign in again.");
+            await signOut({ callbackUrl: "/login" });
+            return;
+          }
+        }
+        throw new Error("Failed");
+      }
       await update();
       if (role === "PROFESSOR" || role === "TEACHING_ASSISTANT") {
         router.push("/professor/overview");
@@ -63,10 +76,8 @@ export default function OnboardingPage() {
     <div className="flex min-h-screen items-center justify-center bg-background p-4">
       <div className="w-full max-w-lg">
         <div className="mb-8 text-center">
-          <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/10">
-            <GraduationCap className="h-6 w-6 text-primary" />
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight">Welcome to Atlas</h1>
+          <img src="/logo-horizontal.png" alt="MasterAlp" className="mx-auto mb-5 h-28 w-auto" />
+          <h1 className="text-2xl font-semibold tracking-tight">Welcome to MasterAlp</h1>
           <p className="mt-1.5 text-sm text-muted-foreground">Let&apos;s set you up for success.</p>
         </div>
 
@@ -101,7 +112,7 @@ export default function OnboardingPage() {
                 </div>
               </div>
               <p className="text-sm text-muted-foreground max-w-xs mx-auto">
-                Atlas helps you understand exactly where you stand and gives you a
+                MasterAlp helps you understand exactly where you stand and gives you a
                 personalized plan to improve.
               </p>
               <Button className="mt-4" onClick={() => setStep("profile")}>

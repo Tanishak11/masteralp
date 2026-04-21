@@ -1,6 +1,6 @@
-// Atlas Service Worker — offline shell + runtime caching
+// MasterAlp Service Worker — offline shell + runtime caching
 
-const CACHE_VERSION = "atlas-v1";
+const CACHE_VERSION = "masteralp-v1";
 const STATIC_CACHE = `${CACHE_VERSION}-static`;
 const RUNTIME_CACHE = `${CACHE_VERSION}-runtime`;
 
@@ -24,7 +24,7 @@ self.addEventListener("activate", (event) => {
       .then((keys) =>
         Promise.all(
           keys
-            .filter((k) => k.startsWith("atlas-") && k !== STATIC_CACHE && k !== RUNTIME_CACHE)
+            .filter((k) => k.startsWith("masteralp-") && k !== STATIC_CACHE && k !== RUNTIME_CACHE)
             .map((k) => caches.delete(k))
         )
       )

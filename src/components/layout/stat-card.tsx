@@ -15,7 +15,7 @@ interface StatCardProps {
 export function StatCard({ label, value, icon: Icon, href, trend, iconClassName, className }: StatCardProps) {
   const content = (
     <div className={cn(
-      "atlas-stat group",
+      "masteralp-stat group",
       href && "cursor-pointer hover:border-primary/20",
       className,
     )}>

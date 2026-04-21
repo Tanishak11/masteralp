@@ -113,7 +113,7 @@ export function ReflectionPhase({ topicName, prompts, onSubmit, isSubmitting }: 
           className="w-full rounded-lg border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary/20 resize-none"
         />
         <p className="text-xs text-muted-foreground">
-          Teaching is the best way to learn. Atlas will give you feedback on any gaps.
+          Teaching is the best way to learn. MasterAlp will give you feedback on any gaps.
         </p>
       </div>
 

@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Atlas — Adaptive Learning Platform",
-    short_name: "Atlas",
+    name: "MasterAlp — Adaptive Learning Platform",
+    short_name: "MasterAlp",
     description:
       "Confidence-based assessments, adaptive study plans, and real-time analytics for professors and students.",
     start_url: "/dashboard",

@@ -1,4 +1,4 @@
-# Atlas — Production Checklist
+# MasterAlp — Production Checklist
 
 ## Pre-Deploy
 
@@ -33,7 +33,7 @@
 | `EMAIL_PROVIDER` | Optional | `console` (default), `sendgrid`, or `resend` |
 | `SENDGRID_API_KEY` | If SendGrid | SendGrid API key |
 | `RESEND_API_KEY` | If Resend | Resend API key |
-| `EMAIL_FROM` | Optional | Sender address (default: `Atlas <noreply@atlas.edu>`) |
+| `EMAIL_FROM` | Optional | Sender address (default: `MasterAlp <noreply@masteralp.edu>`) |
 | `REDIS_URL` | Optional | Enables distributed rate limiting for multi-instance deployments |
 
 ## Cron Jobs
@@ -59,7 +59,7 @@ classroom-scale usage. If you need real hourly closure:
   `"schedule": "0 * * * *"` and you're done.
 - **Or use an external cron service** on the free tier:
   - Sign up at https://cron-job.org (free, 60-second resolution).
-  - Add a job hitting `https://atlas-platform-mu.vercel.app/api/cron/assessment-close`
+  - Add a job hitting `https://masteralp-platform-mu.vercel.app/api/cron/assessment-close`
     every hour.
   - Add header `Authorization: Bearer <CRON_SECRET>`.
   - Remove `assessment-close` from `vercel.json` so it's not scheduled
@@ -72,7 +72,7 @@ additional signing required. All routes fail closed: they return 500 if
 
 **To trigger manually for testing:**
 ```
-curl -X POST https://atlas-platform-mu.vercel.app/api/cron/streak-reset \
+curl -X POST https://masteralp-platform-mu.vercel.app/api/cron/streak-reset \
   -H "Authorization: Bearer $CRON_SECRET"
 ```
 
@@ -112,7 +112,7 @@ curl -X POST https://atlas-platform-mu.vercel.app/api/cron/streak-reset \
 
 **Uptime monitoring — pick one (free tier, 2 minutes):**
 - **UptimeRobot** (recommended): https://uptimerobot.com → Add Monitor →
-  HTTP(s) → `https://atlas-platform-mu.vercel.app/api/health` → keyword
+  HTTP(s) → `https://masteralp-platform-mu.vercel.app/api/health` → keyword
   `"status":"healthy"` → 5-minute interval → add your email under Alert
   Contacts. Free tier gives 50 monitors at 5-minute resolution.
 - **Better Stack** (nicer UI): https://betterstack.com/uptime → same idea.
@@ -136,7 +136,7 @@ Set the monitor to alert on:
 **Activating Resend (3 minutes, recommended):**
 1. Sign up at https://resend.com (free tier: 100 emails/day, 3k/month).
 2. **Add a domain** → enter the domain you want to send from
-   (e.g. `atlas.edu`). Resend will show you 3 DNS records to add:
+   (e.g. `masteralp.edu`). Resend will show you 3 DNS records to add:
    - `SPF` — TXT record on the root
    - `DKIM` — TXT record on `resend._domainkey.<your-domain>`
    - `DMARC` — TXT record on `_dmarc.<your-domain>` (optional but strongly
@@ -148,7 +148,7 @@ Set the monitor to alert on:
    ```
    printf 'resend'                      | vercel env add EMAIL_PROVIDER production
    printf '<api-key>'                   | vercel env add RESEND_API_KEY production
-   printf 'Atlas <noreply@your.edu>'    | vercel env add EMAIL_FROM production
+   printf 'MasterAlp <noreply@your.edu>'    | vercel env add EMAIL_FROM production
    ```
 6. Redeploy. Password resets, verification emails, and weekly digests will
    now go through Resend instead of logging to Vercel stdout.
@@ -160,15 +160,15 @@ providers will flag them.
 
 ## Canvas LMS Integration
 
-Atlas integrates with Canvas LMS for OAuth2-based connection, roster sync, and grade passback. The feature is fully implemented (`src/lib/services/lms.ts`, `src/app/api/integrations/lms/`) and exposed via the admin Integrations page.
+MasterAlp integrates with Canvas LMS for OAuth2-based connection, roster sync, and grade passback. The feature is fully implemented (`src/lib/services/lms.ts`, `src/app/api/integrations/lms/`) and exposed via the admin Integrations page.
 
 - [x] OAuth2 authorize / token exchange / refresh flow
-- [x] Roster sync (fetch Canvas enrollments → create or match Atlas users)
-- [x] Grade passback (`pushGrades`) for Atlas assessments
+- [x] Roster sync (fetch Canvas enrollments → create or match MasterAlp users)
+- [x] Grade passback (`pushGrades`) for MasterAlp assessments
 - [x] Token storage with auto-refresh on expiry
 - [x] Admin UI: connect dialog and sync panel
 - [x] Integration test (`src/__tests__/lms-sync-api.test.ts`)
-- [ ] Register Atlas as a Developer Key in your Canvas instance: **Canvas Admin → Developer Keys → + Developer Key → API Key**
+- [ ] Register MasterAlp as a Developer Key in your Canvas instance: **Canvas Admin → Developer Keys → + Developer Key → API Key**
   - Redirect URI: `https://your-domain/api/integrations/lms/callback`
   - Required scopes: `url:GET|/api/v1/courses`, `url:GET|/api/v1/courses/:course_id/enrollments`, `url:POST|/api/v1/courses/:course_id/assignments/:id/submissions/:user_id`
 - [ ] Set production env vars (uncomment in `.env.example`):
@@ -181,7 +181,7 @@ Atlas integrates with Canvas LMS for OAuth2-based connection, roster sync, and g
 
 ## Adaptive Learning Engine
 
-Atlas's flagship differentiator. The full loop is wired end-to-end and
+MasterAlp's flagship differentiator. The full loop is wired end-to-end and
 production-ready as of the `20260408000000_adaptive_learning_foundation`
 migration.
 
@@ -259,7 +259,7 @@ provider before deploying.
 
 **Supabase Storage setup (3 minutes):**
 1. Supabase dashboard → Storage → New bucket → name it `materials` (private
-   is fine; Atlas reads/writes with the service role key and bypasses RLS).
+   is fine; MasterAlp reads/writes with the service role key and bypasses RLS).
 2. Project Settings → API → copy **Project URL** into `SUPABASE_URL`.
 3. Project Settings → API → copy the **service_role** key into
    `SUPABASE_SERVICE_ROLE_KEY`. Never expose this to the browser.
@@ -301,7 +301,7 @@ provider before deploying.
   and ship the dump to S3 / Supabase Storage. Example:
   ```
   pg_dump "$DIRECT_URL" --no-owner --no-acl \
-    | gzip > atlas-$(date +%Y%m%d).sql.gz
+    | gzip > masteralp-$(date +%Y%m%d).sql.gz
   ```
 
 **Restore drill (run this quarterly, not just once):**
@@ -337,7 +337,7 @@ For higher scale:
 
 ```bash
 # Build
-docker build -t atlas .
+docker build -t masteralp .
 
 # Run
 docker run -p 3000:3000 \
@@ -345,7 +345,7 @@ docker run -p 3000:3000 \
   -e NEXTAUTH_SECRET="..." \
   -e NEXTAUTH_URL="https://your-domain.com" \
   -e CRON_SECRET="..." \
-  atlas
+  masteralp
 
 # Or use docker-compose
 docker compose up
@@ -358,16 +358,16 @@ docker compose up
 ./scripts/deploy-cloud-run.sh [PROJECT_ID] [REGION]
 
 # Or manually:
-gcloud builds submit --tag gcr.io/PROJECT_ID/atlas .
-gcloud run deploy atlas \
-  --image gcr.io/PROJECT_ID/atlas \
+gcloud builds submit --tag gcr.io/PROJECT_ID/masteralp .
+gcloud run deploy masteralp \
+  --image gcr.io/PROJECT_ID/masteralp \
   --region us-central1 \
   --platform managed \
   --allow-unauthenticated \
   --port 3000
 
 # Set up Cloud Scheduler for cron jobs:
-gcloud scheduler jobs create http atlas-streak-reset \
+gcloud scheduler jobs create http masteralp-streak-reset \
   --schedule="0 6 * * *" \
   --uri="https://YOUR-SERVICE-URL/api/cron/streak-reset" \
   --http-method=POST \

@@ -3,7 +3,7 @@ import { logger } from "@/lib/logger";
 import { getAIProvider, getActiveConfig } from "@/lib/ai/provider";
 import type { MaterialChunk } from "@/generated/prisma/client";
 
-const MODEL_LABEL_FALLBACK = "atlas-analyzer";
+const MODEL_LABEL_FALLBACK = "masteralp-analyzer";
 const ANALYSIS_VERSION = 3;
 
 // ── Types ──
@@ -265,7 +265,7 @@ async function runAnalysis(
   }
   const sourceContext = contextParts.join("\n");
 
-  const systemPrompt = `You are Atlas, an expert academic material analyst. Analyze uploaded course materials and produce structured academic intelligence for an intelligent learning platform.
+  const systemPrompt = `You are MasterAlp, an expert academic material analyst. Analyze uploaded course materials and produce structured academic intelligence for an intelligent learning platform.
 
 RULES:
 1. Extract ONLY what is supported by the source text. Mark inferred items with "isInferred": true.

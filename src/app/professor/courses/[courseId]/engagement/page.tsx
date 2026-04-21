@@ -23,7 +23,7 @@ import { EngagementSparkline } from "@/components/features/analytics/engagement-
 //  Course Engagement
 //
 //  Pilot-critical view: lets Prof. Paravastu see at a glance whether
-//  students are *using* Atlas, separate from how they're *performing* on
+//  students are *using* MasterAlp, separate from how they're *performing* on
 //  it (which is the Analytics tab). Gates the pilot success scorecard
 //  signal "% students completing ≥1 study session/week".
 // ───────────────────────────────────────────────────────────────────────────
@@ -67,7 +67,7 @@ export default async function CourseEngagementPage({
       <div>
         <h2 className="text-lg font-semibold">Engagement</h2>
         <p className="text-sm text-muted-foreground">
-          How students are using Atlas — last 14 days unless noted.
+          How students are using MasterAlp — last 14 days unless noted.
         </p>
       </div>
 

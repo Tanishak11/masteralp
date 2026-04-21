@@ -8,6 +8,7 @@ import { rateLimit } from "@/lib/rate-limit";
 import { tooManyRequests } from "@/lib/api-utils";
 import { getEmailProvider } from "@/lib/email/provider";
 import { verifyEmailEmail } from "@/lib/email/templates";
+import { isDemoEmail } from "@/lib/stripe";
 
 const registerSchema = z.object({
   name: z.string().min(2),
@@ -75,6 +76,10 @@ export async function POST(req: Request) {
       basePrefs.awaitingApproval = true;
     }
 
+    // Demo-domain emails (e.g. @demo.edu) bypass the paywall entirely —
+    // seeded accounts for the pilot don't go through Stripe.
+    const paymentStatus = isDemoEmail(email) ? "EXEMPT" : "UNPAID";
+
     const user = await db.user.create({
       data: {
         name,
@@ -83,6 +88,7 @@ export async function POST(req: Request) {
         role: role as "PROFESSOR" | "STUDENT",
         universityId: university.id,
         preferences: JSON.parse(JSON.stringify(basePrefs)),
+        paymentStatus,
       },
     });
 

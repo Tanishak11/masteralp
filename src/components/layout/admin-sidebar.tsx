@@ -12,9 +12,10 @@ import {
   ScrollText,
   Settings,
   LogOut,
-  GraduationCap,
   ChevronDown,
   Target,
+  Bug,
+  CreditCard,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -53,6 +54,13 @@ const navGroups = [
       { name: "Pilot Scorecard", href: "/admin/pilot-scorecard", icon: Target },
     ],
   },
+  {
+    label: "Operations",
+    items: [
+      { name: "Bug Triage", href: "/admin/bug-triage", icon: Bug },
+      { name: "Subscriptions", href: "/admin/subscriptions", icon: CreditCard },
+    ],
+  },
 ];
 
 export function AdminSidebar() {
@@ -68,14 +76,9 @@ export function AdminSidebar() {
 
   return (
     <aside aria-label="Admin navigation" className="fixed inset-y-0 left-0 z-50 w-64 border-r border-border bg-sidebar flex flex-col">
-      <div className="flex items-center gap-3 px-5 h-14 border-b border-border shrink-0">
-        <div className="h-8 w-8 rounded-lg bg-primary flex items-center justify-center shrink-0">
-          <GraduationCap className="h-4 w-4 text-primary-foreground" />
-        </div>
-        <div className="flex items-baseline gap-1.5">
-          <span className="text-base font-semibold tracking-tight">Atlas</span>
-          <span className="text-[11px] text-muted-foreground font-medium">Admin</span>
-        </div>
+      <div className="flex flex-col items-start gap-1 px-4 py-4 border-b border-border shrink-0">
+        <img src="/logo-horizontal.png" alt="MasterAlp" className="h-20 w-auto" />
+        <span className="text-[11px] text-muted-foreground font-medium pl-2">Admin</span>
       </div>
 
       <nav className="flex-1 flex flex-col px-3 py-3 gap-0.5 overflow-y-auto">

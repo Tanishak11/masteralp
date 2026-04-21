@@ -146,7 +146,7 @@ export function describeErrorPattern(p: ErrorPatternSummary): {
     default:
       return {
         headline: `Recurring miss on ${topic}`,
-        practiceFocus: `Practice on ${topic} — Atlas will refine this as more data comes in.`,
+        practiceFocus: `Practice on ${topic} — MasterAlp will refine this as more data comes in.`,
       };
   }
 }

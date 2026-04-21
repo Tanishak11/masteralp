@@ -6,6 +6,7 @@ import {
   enrichAttemptSync,
   enrichAttemptAsync,
 } from "@/lib/services/scoring";
+import { gradeHandwrittenResponses } from "@/lib/services/ai-grading-vision";
 
 import { requireAuth, isErrorResponse } from "@/lib/api-utils";
 export async function POST(
@@ -101,6 +102,19 @@ export async function POST(
   // waitUntil. Without this, generateStudyPlan (which makes multiple
   // OpenAI calls) would not survive the serverless termination.
   after(async () => {
+    // Vision grading of handwritten-answer photos. Runs before enrichment
+    // so the study-plan regeneration sees the AI scores when it computes
+    // diagnostics. Each response is graded independently — one failure
+    // doesn't block the others.
+    try {
+      await gradeHandwrittenResponses(attemptId);
+    } catch (err) {
+      logger.error("gradeHandwrittenResponses failed", {
+        attemptId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+
     try {
       await enrichAttemptAsync(attemptId);
     } catch (err) {

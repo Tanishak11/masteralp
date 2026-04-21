@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
 // ───────────────────────────────────────────────────────────────────────────
 //  Pilot Scorecard
 //
-//  Admin-only page that auto-computes the metrics defining Atlas pilot
+//  Admin-only page that auto-computes the metrics defining MasterAlp pilot
 //  success. See docs/pilot-scorecard.md for definitions and rationale.
 //
 //  Usage: /admin/pilot-scorecard?courseId=...

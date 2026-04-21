@@ -243,7 +243,7 @@ export async function syncRoster(
 
         if (!user) {
           result.skipped++;
-          result.errors.push(`No Atlas account for ${email}`);
+          result.errors.push(`No MasterAlp account for ${email}`);
           continue;
         }
 

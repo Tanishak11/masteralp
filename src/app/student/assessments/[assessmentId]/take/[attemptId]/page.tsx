@@ -12,6 +12,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Progress } from "@/components/ui/progress";
 import { ConfidenceInput } from "@/components/features/confidence/confidence-input";
+import { HandwrittenUpload } from "@/components/features/attempts/handwritten-upload";
+import { BulkUpload } from "@/components/features/attempts/bulk-upload";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -217,6 +219,10 @@ export default function TakeAssessmentPage() {
 
   return (
     <div className="max-w-3xl mx-auto">
+      {/* Optional whole-attempt upload — for students who wrote everything
+          on paper and want to attach one scan instead of typing. */}
+      <BulkUpload attemptId={attemptId} />
+
       <div className="flex items-center justify-between mb-3">
         <div className="flex items-center gap-2">
           <span className="text-sm font-semibold">
@@ -374,19 +380,42 @@ export default function TakeAssessmentPage() {
           )}
 
           {question.type === "LONG_ANSWER" && (
-            <Textarea
-              value={
-                (response.answer as { text?: string })?.text || ""
-              }
-              onChange={(e) =>
-                updateResponse(question.id, {
-                  answer: { text: e.target.value },
-                })
-              }
-              placeholder="Write your response..."
-              rows={6}
-              className="text-base"
-            />
+            <>
+              <Textarea
+                value={
+                  (response.answer as { text?: string })?.text || ""
+                }
+                onChange={(e) =>
+                  updateResponse(question.id, {
+                    answer: {
+                      // Preserve any photo flag already on the payload so
+                      // typing doesn't wipe an attached photo.
+                      ...(response.answer as Record<string, unknown> | null),
+                      text: e.target.value,
+                    },
+                  })
+                }
+                placeholder="Write your response — or attach a photo below."
+                rows={6}
+                className="text-base"
+              />
+              <HandwrittenUpload
+                attemptId={attemptId}
+                questionId={question.id}
+                onChange={(attached) => {
+                  // Mark this question as answered in the progress bar even
+                  // when the student only attached a photo (no text). The
+                  // real photo path is stored server-side by the finalize
+                  // route; `__hasPhoto` is just a client-side sentinel.
+                  updateResponse(question.id, {
+                    answer: {
+                      ...(response.answer as Record<string, unknown> | null),
+                      __hasPhoto: attached || undefined,
+                    },
+                  });
+                }}
+              />
+            </>
           )}
 
           <div className="mt-6 pt-4 border-t">

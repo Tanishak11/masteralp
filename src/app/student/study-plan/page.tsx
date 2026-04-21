@@ -530,7 +530,7 @@ function EmptyState() {
       </div>
       <h2 className="text-xl font-bold">Upload course materials</h2>
       <p className="text-sm text-muted-foreground max-w-sm leading-relaxed">
-        Atlas builds your Mastery Path from your course materials — syllabi,
+        MasterAlp builds your Mastery Path from your course materials — syllabi,
         slides, notes. Upload at least one to get started.
       </p>
       <Button asChild>
@@ -556,7 +556,7 @@ function BuildingState() {
       <div className="space-y-2">
         <h2 className="text-xl font-bold">Building your Mastery Path...</h2>
         <p className="text-sm text-muted-foreground max-w-sm leading-relaxed">
-          Atlas is reading your materials, finding key concepts, and creating
+          MasterAlp is reading your materials, finding key concepts, and creating
           practice questions. This takes about a minute.
         </p>
       </div>

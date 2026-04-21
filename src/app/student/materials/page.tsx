@@ -215,7 +215,7 @@ export default function StudentMaterialsPage() {
             </div>
             <h3 className="mb-1 text-lg font-medium">Your content library is empty</h3>
             <p className="max-w-md text-center text-sm text-muted-foreground">
-              Upload your lecture notes, textbooks, or study guides. Atlas will analyze them and organize everything by topic, concept, and difficulty — so you can find exactly what you need when you need it.
+              Upload your lecture notes, textbooks, or study guides. MasterAlp will analyze them and organize everything by topic, concept, and difficulty — so you can find exactly what you need when you need it.
             </p>
             <div className="mt-5 flex gap-3">
               <Button onClick={() => setShowUpload(true)}>

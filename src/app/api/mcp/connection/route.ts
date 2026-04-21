@@ -85,7 +85,7 @@ export async function POST(req: Request) {
       data: {
         orgId: user.universityId,
         type: "MCP_SERVER",
-        name: "Atlas MCP Server",
+        name: "MasterAlp MCP Server",
         config: { apiKey },
         status: "CONNECTED",
       },

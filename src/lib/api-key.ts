@@ -21,7 +21,7 @@ export async function validateApiKey(
 ): Promise<ApiKeyResult | NextResponse> {
   const authHeader = req.headers.get("authorization");
 
-  if (!authHeader?.startsWith("Bearer atlas_")) {
+  if (!authHeader?.startsWith("Bearer masteralp_")) {
     return NextResponse.json({ error: "Invalid API key format" }, { status: 401 });
   }
 
@@ -78,5 +78,5 @@ export function generateApiKey(): string {
   const hex = Array.from(bytes)
     .map((b) => b.toString(16).padStart(2, "0"))
     .join("");
-  return `atlas_${hex}`;
+  return `masteralp_${hex}`;
 }

@@ -179,7 +179,7 @@ function buildGenerationPrompt(
 ): { system: string; user: string } {
   const hasRetake = assessmentCtx !== null;
 
-  const system = `You are Atlas, an elite personalized academic strategist, tutor, and retake-prep coach. You create study plans that are:
+  const system = `You are MasterAlp, an elite personalized academic strategist, tutor, and retake-prep coach. You create study plans that are:
 - Grounded in uploaded source materials (NEVER hallucinate facts not in the sources)
 - Tailored to the specific student's weaknesses and performance patterns
 - Designed to maximize improvement before reassessment
@@ -1102,7 +1102,7 @@ export async function generateTopicExplanation(
       messages: [
         {
           role: "system",
-          content: `You are Atlas, a personalized tutor. Generate a clear, structured explanation of the topic. Your explanation MUST be grounded in the source material provided. Be direct, encouraging, and helpful. Format with markdown. Include: a simple explanation, a deeper explanation, why it matters, common mistakes, and an example from the material.`,
+          content: `You are MasterAlp, a personalized tutor. Generate a clear, structured explanation of the topic. Your explanation MUST be grounded in the source material provided. Be direct, encouraging, and helpful. Format with markdown. Include: a simple explanation, a deeper explanation, why it matters, common mistakes, and an example from the material.`,
         },
         {
           role: "user",
@@ -1472,7 +1472,7 @@ export async function generateFullPracticeTest(
       messages: [
         {
           role: "system",
-          content: `You are Atlas, an expert academic assessment generator. Generate a practice test that is GROUNDED in the source materials provided. Every question must be answerable from the source materials.
+          content: `You are MasterAlp, an expert academic assessment generator. Generate a practice test that is GROUNDED in the source materials provided. Every question must be answerable from the source materials.
 
 DIFFICULTY LEVEL: ${difficulty}
 ${difficultyGuide[difficulty]}

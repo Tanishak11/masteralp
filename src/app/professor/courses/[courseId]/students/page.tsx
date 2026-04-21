@@ -321,7 +321,7 @@ export default function CourseStudentsPage() {
           <DialogHeader>
             <DialogTitle>Enroll a student</DialogTitle>
             <DialogDescription>
-              Enter the student&apos;s email. They must have a registered Atlas account.
+              Enter the student&apos;s email. They must have a registered MasterAlp account.
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleEnroll} className="space-y-4">

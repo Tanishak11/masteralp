@@ -20,10 +20,12 @@ import type {
 //    • points
 //    • source unit
 //
-//  The planner is pure: no LLM calls, no `Math.random`, no `Date.now`.
-//  Ties are broken by `unit.id` so running the planner twice with the
-//  same inputs always returns deeply-equal output — this is what makes
-//  the wizard's "Preview plan" step honest (preview == what you get).
+//  The planner is mostly deterministic: no LLM calls, no `Date.now`.
+//  Ties are broken by `unit.id`. The exception is type/difficulty slot
+//  ordering: `nextType` and `nextDifficulty` use weighted-random pulls
+//  from the remaining quota so question type and difficulty don't end
+//  up correlated (e.g. all MC = easy, all SA = hard). Final by-type
+//  and by-difficulty totals still match the quota exactly.
 //
 //  The per-slot generator downstream then calls the LLM once per slot
 //  with a type-specific prompt that treats each slot field as a hard
@@ -518,19 +520,28 @@ function computeDifficultyQuota(
   return { EASY: easy, MEDIUM: medium, HARD: hard };
 }
 
-/** Pop the next type slot from the quota, using TYPE_PREFERENCE as the
- *  scan order so output is deterministic and MC-first. Returns null when
+/** Pop the next type slot from the quota using a weighted-random pick by
+ *  remaining quota. Keeps the final by-type distribution exactly equal to
+ *  the quota while decoupling type order from difficulty order — this is
+ *  what stops "all MC end up easy, all SA end up hard." Returns null when
  *  the total quota is exhausted. */
 function nextType(quota: TypeQuota): QuestionTypeKey | null {
-  for (const t of TYPE_PREFERENCE) {
-    if (quota[t] > 0) return t;
+  const available = (Object.entries(quota) as [QuestionTypeKey, number][])
+    .filter(([, n]) => n > 0);
+  if (available.length === 0) return null;
+  const total = available.reduce((s, [, n]) => s + n, 0);
+  let r = Math.random() * total;
+  for (const [t, n] of available) {
+    r -= n;
+    if (r < 0) return t;
   }
-  return null;
+  return available[available.length - 1][0];
 }
 
 /** Peek a type without decrementing, preferring one compatible with the
  *  unit type if possible. Used for required-topic slots where we want the
- *  picked unit to drive the type when both are constrained. */
+ *  picked unit to drive the type when both are constrained. Intentionally
+ *  deterministic — required-topic slots must be reproducible. */
 function peekType(
   quota: TypeQuota,
   unitType: AssessableUnitType
@@ -546,16 +557,31 @@ function decType(quota: TypeQuota, t: QuestionTypeKey) {
   if (quota[t] > 0) quota[t] -= 1;
 }
 
+/** Weighted-random difficulty pull by remaining quota. Same rationale as
+ *  `nextType` — sequential EASY→MEDIUM→HARD scanning correlated difficulty
+ *  with type via the lockstep loop. PROGRESSIVE distribution still walks
+ *  easy→hard because slots are post-sorted at lines ~351–361. */
 function nextDifficulty(quota: DiffQuota): Difficulty | null {
-  // EASY → MEDIUM → HARD round-robin so assessments don't front-load one.
+  const available = (Object.entries(quota) as [Difficulty, number][])
+    .filter(([, n]) => n > 0);
+  if (available.length === 0) return null;
+  const total = available.reduce((s, [, n]) => s + n, 0);
+  let r = Math.random() * total;
+  for (const [d, n] of available) {
+    r -= n;
+    if (r < 0) return d;
+  }
+  return available[available.length - 1][0];
+}
+
+/** Deterministic peek for required-topic slots. Mirrors the original
+ *  EASY → MEDIUM → HARD priority so required topics get reproducible
+ *  difficulty. */
+function peekDifficulty(quota: DiffQuota): Difficulty {
   if (quota.EASY > 0) return "EASY";
   if (quota.MEDIUM > 0) return "MEDIUM";
   if (quota.HARD > 0) return "HARD";
-  return null;
-}
-
-function peekDifficulty(quota: DiffQuota): Difficulty {
-  return nextDifficulty(quota) ?? "MEDIUM";
+  return "MEDIUM";
 }
 
 function decDifficulty(quota: DiffQuota, d: Difficulty) {

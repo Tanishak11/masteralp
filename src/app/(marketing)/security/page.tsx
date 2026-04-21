@@ -16,7 +16,7 @@ import {
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Security & Privacy — Atlas",
+  title: "Security & Privacy — MasterAlp",
   description:
     "FERPA-compliant by design. End-to-end encryption, data residency, audit logging, and a strict no-training policy on student data.",
 };
@@ -40,7 +40,7 @@ const PILLARS = [
   {
     icon: Eye,
     title: "Strict no-training policy",
-    body: "Atlas does not train AI models on your data — ever. AI requests go to your chosen provider (OpenAI, Anthropic, Gemini) and the response is not retained beyond what's needed to render it. Institution plans support on-premise/private endpoints.",
+    body: "MasterAlp does not train AI models on your data — ever. AI requests go to your chosen provider (OpenAI, Anthropic, Gemini) and the response is not retained beyond what's needed to render it. Institution plans support on-premise/private endpoints.",
   },
   {
     icon: Server,
@@ -65,11 +65,11 @@ const COMPLIANCE_ITEMS = [
   },
   {
     title: "SOC 2 (in progress)",
-    body: "Atlas inherits Vercel and Supabase's SOC 2 Type II controls. We are working toward Atlas-specific certification with a target completion of Q4 2026.",
+    body: "MasterAlp inherits Vercel and Supabase's SOC 2 Type II controls. We are working toward MasterAlp-specific certification with a target completion of Q4 2026.",
   },
   {
     title: "Penetration testing",
-    body: "Third-party security audits scheduled annually. Vulnerability disclosure program at security@atlas.example. Critical bugs patched within 24 hours.",
+    body: "Third-party security audits scheduled annually. Vulnerability disclosure program at security@masteralp.com. Critical bugs patched within 24 hours.",
   },
 ];
 
@@ -103,7 +103,7 @@ export default function SecurityPage() {
           <span className="text-muted-foreground/60">Compliant by design.</span>
         </h1>
         <p className="text-lg text-muted-foreground max-w-2xl mx-auto leading-relaxed">
-          Atlas is built around the trust model real universities require:
+          MasterAlp is built around the trust model real universities require:
           FERPA-aware data handling, institution-level isolation, and a no-AI-training
           policy on student data.
         </p>
@@ -175,7 +175,7 @@ export default function SecurityPage() {
               Engineering practices
             </h2>
             <p className="text-muted-foreground max-w-xl mx-auto">
-              The day-to-day controls that keep Atlas safe and observable.
+              The day-to-day controls that keep MasterAlp safe and observable.
             </p>
           </div>
           <div className="grid md:grid-cols-2 gap-x-8 gap-y-3">
@@ -196,7 +196,7 @@ export default function SecurityPage() {
             Need a security review?
           </h2>
           <p className="text-muted-foreground mb-8 max-w-lg mx-auto">
-            Atlas sales engineers can walk through our security model with your
+            MasterAlp sales engineers can walk through our security model with your
             IT or compliance team. We&rsquo;re happy to share architecture
             diagrams, data flow maps, and our security questionnaire responses.
           </p>

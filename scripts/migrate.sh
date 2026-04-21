@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Atlas — Database Migration Helper
+# MasterAlp — Database Migration Helper
 # Usage:
 #   ./scripts/migrate.sh dev    — create + apply migration in development
 #   ./scripts/migrate.sh deploy — apply pending migrations in production
@@ -41,7 +41,7 @@ case "$COMMAND" in
     echo "Done."
     ;;
   help|*)
-    echo "Atlas Database Migration Helper"
+    echo "MasterAlp Database Migration Helper"
     echo ""
     echo "Usage: ./scripts/migrate.sh <command> [args]"
     echo ""

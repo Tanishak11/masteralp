@@ -229,7 +229,7 @@ export default function ProfessorMaterialsPage() {
     <div className="space-y-6">
       <PageHeader
         title="Content Library"
-        description="Your intelligent academic content system. Upload materials and Atlas organizes them by topic, concept, difficulty, and relevance."
+        description="Your intelligent academic content system. Upload materials and MasterAlp organizes them by topic, concept, difficulty, and relevance."
       >
         <Button size="sm" onClick={() => setShowUpload(!showUpload)}>
           <Plus className="mr-2 h-4 w-4" />Upload
@@ -264,7 +264,7 @@ export default function ProfessorMaterialsPage() {
             </div>
             <h3 className="mb-1 text-lg font-medium">Build your content library</h3>
             <p className="max-w-md text-center text-sm text-muted-foreground">
-              Upload course materials and Atlas will analyze them — extracting topics, concepts, difficulty levels, and learning objectives. Your materials become an intelligent content system that powers study plans, assessments, and remediation.
+              Upload course materials and MasterAlp will analyze them — extracting topics, concepts, difficulty levels, and learning objectives. Your materials become an intelligent content system that powers study plans, assessments, and remediation.
             </p>
             <Button className="mt-5" onClick={() => setShowUpload(true)}>
               <Plus className="mr-2 h-4 w-4" />Upload your first material

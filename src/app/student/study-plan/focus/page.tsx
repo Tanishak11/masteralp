@@ -96,16 +96,16 @@ export default function StudyPlanFocusPage() {
         <QuickStat icon={<Zap className="h-4 w-4 text-red-500" />} value={criticalCount} label="Critical" bg="bg-red-500/8" />
         <QuickStat icon={<Target className="h-4 w-4 text-amber-500" />} value={importantCount} label="Important" bg="bg-amber-500/8" />
         <QuickStat icon={<CheckCircle2 className="h-4 w-4 text-emerald-500" />} value={completed.length} label="Done" bg="bg-emerald-500/8" />
-        <QuickStat icon={<Clock className="h-4 w-4 text-blue-500" />} value={`${totalMinutes}m`} label="Left" bg="bg-blue-500/8" />
+        <QuickStat icon={<Clock className="h-4 w-4 text-primary" />} value={`${totalMinutes}m`} label="Left" bg="bg-primary/10" />
       </div>
 
       {/* Course filter */}
       {plans.length > 1 && (
         <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-          <button onClick={() => setCourseFilter(null)} className={cn("atlas-chip", !courseFilter && "bg-primary text-primary-foreground border-primary/30")}>All courses</button>
+          <button onClick={() => setCourseFilter(null)} className={cn("masteralp-chip", !courseFilter && "bg-primary text-primary-foreground border-primary/30")}>All courses</button>
           {plans.map(p => (
             <button key={p.course.id} onClick={() => setCourseFilter(courseFilter === p.course.id ? null : p.course.id)}
-              className={cn("atlas-chip", courseFilter === p.course.id && "bg-primary text-primary-foreground border-primary/30")}>{p.course.code}</button>
+              className={cn("masteralp-chip", courseFilter === p.course.id && "bg-primary text-primary-foreground border-primary/30")}>{p.course.code}</button>
           ))}
         </div>
       )}
@@ -125,7 +125,7 @@ export default function StudyPlanFocusPage() {
           ))}
         </div>
       ) : (
-        <div className="atlas-card p-10 text-center">
+        <div className="masteralp-card p-10 text-center">
           <CheckCircle2 className="h-12 w-12 text-success mx-auto mb-4" />
           <h3 className="text-xl font-bold text-success">All caught up!</h3>
           <p className="text-sm text-muted-foreground mt-2 max-w-sm mx-auto">No pending missions. Take a practice test to stay sharp.</p>
@@ -141,7 +141,7 @@ export default function StudyPlanFocusPage() {
 /* ── Quick Stat ─── */
 function QuickStat({ icon, value, label, bg }: { icon: React.ReactNode; value: number | string; label: string; bg: string }) {
   return (
-    <div className="atlas-stat flex items-center gap-3">
+    <div className="masteralp-stat flex items-center gap-3">
       <div className={cn("flex h-10 w-10 items-center justify-center rounded-2xl shrink-0", bg)}>{icon}</div>
       <div><p className="text-xl font-black leading-none tabular-nums">{value}</p><p className="text-xs text-muted-foreground font-semibold mt-0.5">{label}</p></div>
     </div>
@@ -224,7 +224,7 @@ function MissionRow({ mission, courseId, courseCode, onItemComplete }: {
   const isDone = practiceIdx >= practiceQs.length - 1 && showAnswer;
 
   return (
-    <div className={cn("atlas-card overflow-hidden border-l-4 transition-all", cfg.border, expanded && "shadow-md")}>
+    <div className={cn("masteralp-card overflow-hidden border-l-4 transition-all", cfg.border, expanded && "shadow-md")}>
       {/* Header row */}
       <button onClick={() => setExpanded(!expanded)} className="flex items-center gap-4 w-full p-4 sm:p-5 text-left hover:bg-muted/15 transition-colors">
         <div className={cn("flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl", cfg.bg)}>
@@ -373,7 +373,7 @@ function MissionRow({ mission, courseId, courseCode, onItemComplete }: {
                   <div className="space-y-4">
                     {practiceQs.length === 0 ? (
                       <div className="text-center py-6">
-                        <Play className="h-8 w-8 text-blue-500/40 mx-auto mb-3" />
+                        <Play className="h-8 w-8 text-primary/40 mx-auto mb-3" />
                         <p className="text-sm font-semibold mb-1">Practice questions</p>
                         <p className="text-xs text-muted-foreground mb-4 max-w-xs mx-auto">Generate practice questions to test your understanding</p>
                         <Button size="sm" onClick={fetchPractice} disabled={loadingPractice} className="gap-1.5 rounded-xl">

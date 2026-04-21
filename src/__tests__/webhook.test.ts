@@ -32,8 +32,8 @@ describe("Webhook system", () => {
     expect(body.data.assessmentId).toBe("123");
     expect(body.timestamp).toBeDefined();
 
-    expect(options.headers["X-Atlas-Event"]).toBe("assessment.graded");
-    expect(options.headers["X-Atlas-Signature"]).toMatch(/^sha256=/);
+    expect(options.headers["X-MasterAlp-Event"]).toBe("assessment.graded");
+    expect(options.headers["X-MasterAlp-Signature"]).toMatch(/^sha256=/);
   });
 
   it("does not call webhook for non-matching events", async () => {
@@ -80,6 +80,6 @@ describe("Webhook system", () => {
     await emitWebhook("intervention.created", { courseId: "abc" });
 
     const headers = fetchMock.mock.calls[0][1].headers;
-    expect(headers["X-Atlas-Signature"]).toMatch(/^sha256=[0-9a-f]{64}$/);
+    expect(headers["X-MasterAlp-Signature"]).toMatch(/^sha256=[0-9a-f]{64}$/);
   });
 });

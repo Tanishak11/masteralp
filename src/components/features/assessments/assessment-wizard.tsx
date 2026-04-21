@@ -838,7 +838,7 @@ export function AssessmentWizard({
               Select materials
             </CardTitle>
             <CardDescription>
-              Choose the course materials Atlas should use to generate questions.
+              Choose the course materials MasterAlp should use to generate questions.
               The AI will only create questions based on content in these
               materials.
             </CardDescription>
@@ -862,7 +862,7 @@ export function AssessmentWizard({
               Guidance
             </CardTitle>
             <CardDescription>
-              Help Atlas understand what you want. These answers shape the
+              Help MasterAlp understand what you want. These answers shape the
               assessment — you don&apos;t need to fill everything.
             </CardDescription>
           </CardHeader>
@@ -1198,7 +1198,7 @@ export function AssessmentWizard({
               Preview the question plan
             </CardTitle>
             <CardDescription>
-              Atlas plans exactly which questions it will generate before
+              MasterAlp plans exactly which questions it will generate before
               spending tokens. The plan below is deterministic — it IS what
               you&apos;ll get.
             </CardDescription>
@@ -1459,7 +1459,7 @@ export function AssessmentWizard({
               Review & generate
             </CardTitle>
             <CardDescription>
-              Atlas will generate your assessment from the selected materials
+              MasterAlp will generate your assessment from the selected materials
               using your guidance and rules.
             </CardDescription>
           </CardHeader>

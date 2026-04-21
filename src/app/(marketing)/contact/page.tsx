@@ -89,7 +89,7 @@ export default function ContactPage() {
         </h1>
         <p className="text-muted-foreground mb-8 leading-relaxed">
           Thanks for reaching out. A member of our team will respond within
-          one business day. In the meantime, feel free to explore Atlas with
+          one business day. In the meantime, feel free to explore MasterAlp with
           a free account.
         </p>
         <div className="flex flex-col sm:flex-row justify-center gap-3">
@@ -116,7 +116,7 @@ export default function ContactPage() {
         <h1 className="text-5xl font-bold tracking-tight leading-[1.1] mb-6">
           Talk to the
           <br />
-          <span className="text-muted-foreground/60">Atlas team.</span>
+          <span className="text-muted-foreground/60">MasterAlp team.</span>
         </h1>
         <p className="text-lg text-muted-foreground max-w-2xl mx-auto leading-relaxed">
           Book a demo, ask about institution pricing, request a security
@@ -207,7 +207,7 @@ export default function ContactPage() {
                       name="message"
                       required
                       rows={5}
-                      placeholder="Tell us about your course, your department, or what you'd like to see in Atlas."
+                      placeholder="Tell us about your course, your department, or what you'd like to see in MasterAlp."
                     />
                   </div>
 
@@ -244,7 +244,7 @@ export default function ContactPage() {
                   <div>
                     <p className="text-sm font-medium">Email us directly</p>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      hello@atlas.example
+                      hello@masteralp.com
                     </p>
                   </div>
                 </div>
@@ -256,7 +256,7 @@ export default function ContactPage() {
                   <div>
                     <p className="text-sm font-medium">Book a 20-min demo</p>
                     <p className="text-xs text-muted-foreground mt-0.5">
-                      We&rsquo;ll walk through Atlas with your course in mind
+                      We&rsquo;ll walk through MasterAlp with your course in mind
                     </p>
                   </div>
                 </div>
@@ -279,7 +279,7 @@ export default function ContactPage() {
             <Card>
               <CardContent>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  We&rsquo;re a small team building Atlas for higher education.
+                  We&rsquo;re a small team building MasterAlp for higher education.
                   Every message is read by a real person, usually within a few
                   hours.
                 </p>

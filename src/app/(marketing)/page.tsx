@@ -31,14 +31,14 @@ export default function HomePage() {
             <span className="text-muted-foreground/60">a learning opportunity.</span>
           </h1>
           <p className="text-xl text-muted-foreground mb-8 max-w-2xl leading-relaxed">
-            Atlas diagnoses learning gaps, delivers personalized remediation, and
+            MasterAlp diagnoses learning gaps, delivers personalized remediation, and
             enables structured score recovery — powered by AI, controlled by
             professors.
           </p>
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-4">
             <Link
               href="/register"
-              className={cn(buttonVariants({ size: "lg" }), "h-12 px-8")}
+              className={cn(buttonVariants({ size: "lg" }), "brand-gradient h-12 px-8 shadow-lg shadow-teal-500/20 hover:shadow-teal-500/30 border-0")}
             >
               Start free <ArrowRight className="ml-2 h-4 w-4" />
             </Link>
@@ -99,7 +99,7 @@ export default function HomePage() {
                 For professors who care about outcomes
               </h2>
               <p className="text-muted-foreground mb-6 leading-relaxed">
-                Atlas gives you the analytics to identify struggling students
+                MasterAlp gives you the analytics to identify struggling students
                 early, the tools to intervene effectively, and the evidence to
                 prove your teaching works.
               </p>
@@ -164,7 +164,7 @@ export default function HomePage() {
           <div className="text-center mb-12">
             <div className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-background px-3 py-1 text-sm text-muted-foreground mb-4">
               <Sparkles className="h-3.5 w-3.5" />
-              How Atlas is different
+              How MasterAlp is different
             </div>
             <h2 className="text-3xl font-bold tracking-tight mb-3">
               An adaptive learning engine,
@@ -172,7 +172,7 @@ export default function HomePage() {
               not another file bucket.
             </h2>
             <p className="text-muted-foreground max-w-xl mx-auto">
-              Atlas turns assessments and uploaded materials into a living
+              MasterAlp turns assessments and uploaded materials into a living
               knowledge graph that drives every recommendation, every practice
               question, and every study plan.
             </p>
@@ -183,7 +183,7 @@ export default function HomePage() {
               icon={Target}
               tone="primary"
               title="Confidence-aware grading"
-              body="Every answer carries a confidence rating. Atlas detects when a student is overconfident and wrong (a misconception) vs. underconfident and right (knowledge that needs trust). The system surfaces the difference — and coaches the student in real time after each response."
+              body="Every answer carries a confidence rating. MasterAlp detects when a student is overconfident and wrong (a misconception) vs. underconfident and right (knowledge that needs trust). The system surfaces the difference — and coaches the student in real time after each response."
             />
             <DifferentiatorCard
               icon={Brain}
@@ -195,7 +195,7 @@ export default function HomePage() {
               icon={Network}
               tone="info"
               title="Materials become a knowledge graph"
-              body="Upload a PDF, slide deck, or notes — Atlas extracts topics, concepts, formulas, and learning objectives, then wires them into your course curriculum. Every assessment can trace back to the source chunks that built it."
+              body="Upload a PDF, slide deck, or notes — MasterAlp extracts topics, concepts, formulas, and learning objectives, then wires them into your course curriculum. Every assessment can trace back to the source chunks that built it."
             />
             <DifferentiatorCard
               icon={Layers}

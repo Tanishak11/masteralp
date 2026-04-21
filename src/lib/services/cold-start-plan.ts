@@ -375,8 +375,8 @@ export async function generateColdStartPlan(
     missions.push({
       type: "PRACTICE_DRILL",
       title: `Warm-up quiz: ${enrollment.course.code} foundations`,
-      description: `A short, low-stakes quiz that touches every topic above. Atlas uses your answers to dial in the rest of your plan — no grade, just signal.`,
-      explanation: `This warm-up isn't graded. It's how Atlas figures out where to focus you first. Answer honestly — guesses help us calibrate your confidence.`,
+      description: `A short, low-stakes quiz that touches every topic above. MasterAlp uses your answers to dial in the rest of your plan — no grade, just signal.`,
+      explanation: `This warm-up isn't graded. It's how MasterAlp figures out where to focus you first. Answer honestly — guesses help us calibrate your confidence.`,
       difficulty: "EASY",
       estimatedMinutes: 8,
       priority: 30, // below the topic missions, sits at the bottom of the path
@@ -435,7 +435,7 @@ export async function generateColdStartPlan(
 
   const overview =
     aiPlan?.overview ??
-    `A starter plan for ${enrollment.course.code}, built from ${allMaterials.length} of your course material${allMaterials.length === 1 ? "" : "s"}. Start with the foundations — when you take your first assessment, Atlas will sharpen this plan around your real strengths and gaps.`;
+    `A starter plan for ${enrollment.course.code}, built from ${allMaterials.length} of your course material${allMaterials.length === 1 ? "" : "s"}. Start with the foundations — when you take your first assessment, MasterAlp will sharpen this plan around your real strengths and gaps.`;
 
   const existing = await db.studyPlan.findUnique({
     where: { studentId_courseId: { studentId, courseId } },
@@ -810,7 +810,7 @@ async function generateColdStartAIContent(args: {
     )
     .join("\n");
 
-  const system = `You are Atlas, a curious and warm tutor building a "day 1" study plan for a student who hasn't taken any assessments yet. Your job is to make foundational topics feel inviting, not intimidating.
+  const system = `You are MasterAlp, a curious and warm tutor building a "day 1" study plan for a student who hasn't taken any assessments yet. Your job is to make foundational topics feel inviting, not intimidating.
 
 VOICE: Smart, friendly, slightly playful. Like a TA who's actually excited about the material. Never condescending. Never deficit-framed ("you don't know X yet") — always invitation-framed ("here's why X is cool and worth knowing").
 
@@ -946,7 +946,7 @@ function buildFallbackPractice(topic: DiscoveredTopic): PracticeQuestion[] {
       prompt: `True or false: You could explain "${topic.name}" to a classmate right now without looking at your notes.`,
       options: ["True — I could explain it", "False — I'd need to review first"],
       correctIndex: 0,
-      explanation: `This is a self-check. If you answered "False", that's the most honest and useful signal — it tells Atlas exactly where to focus your plan.`,
+      explanation: `This is a self-check. If you answered "False", that's the most honest and useful signal — it tells MasterAlp exactly where to focus your plan.`,
       topic: topic.name,
       difficulty: "EASY",
       rationale: `Self-assessment of ${topic.name} familiarity.`,

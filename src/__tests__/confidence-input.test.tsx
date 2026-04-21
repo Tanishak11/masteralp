@@ -44,12 +44,20 @@ describe("ConfidenceInput", () => {
   it("applies active styling to selected value", () => {
     render(<ConfidenceInput value={4} onChange={() => {}} />);
     const button = screen.getByRole("radio", { name: "Confident" });
-    expect(button.className).toContain("ring-1");
+    // Active state combines a stronger ring + scale + weight so the click
+    // is unmistakable. See confidence-input.tsx active-branch className.
+    expect(button.className).toContain("ring-2");
+    expect(button.className).toContain("scale-105");
+    expect(button.className).toContain("font-semibold");
+    expect(button).toHaveAttribute("aria-checked", "true");
+    expect(button).toHaveAttribute("aria-pressed", "true");
   });
 
   it("does not apply active styling to unselected values", () => {
     render(<ConfidenceInput value={4} onChange={() => {}} />);
     const button = screen.getByRole("radio", { name: "Guessing" });
-    expect(button.className).not.toContain("ring-1");
+    expect(button.className).not.toContain("ring-2");
+    expect(button.className).not.toContain("scale-105");
+    expect(button).toHaveAttribute("aria-checked", "false");
   });
 });

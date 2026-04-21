@@ -78,8 +78,8 @@ export async function emitWebhook(
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          "X-Atlas-Signature": `sha256=${signature}`,
-          "X-Atlas-Event": event,
+          "X-MasterAlp-Signature": `sha256=${signature}`,
+          "X-MasterAlp-Event": event,
         },
         body,
         signal: AbortSignal.timeout(10_000),

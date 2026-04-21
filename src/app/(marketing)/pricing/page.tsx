@@ -5,7 +5,7 @@ import { Check, ArrowRight, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Pricing — Atlas",
+  title: "Pricing — MasterAlp",
   description:
     "Simple, transparent pricing for individual professors and institutions. Start free, scale when you're ready.",
 };
@@ -13,7 +13,7 @@ export const metadata: Metadata = {
 const PLANS = [
   {
     name: "Free",
-    tagline: "For solo professors trying Atlas with one course",
+    tagline: "For solo professors trying MasterAlp with one course",
     price: "$0",
     priceSuffix: "forever",
     cta: { label: "Start free", href: "/register" },
@@ -88,15 +88,15 @@ const FAQS = [
   },
   {
     q: "Do students need their own license?",
-    a: "No. Student accounts are free and unlimited on every plan. You only pay for professors who actively use Atlas to teach.",
+    a: "No. Student accounts are free and unlimited on every plan. You only pay for professors who actively use MasterAlp to teach.",
   },
   {
     q: "Can I bring my own AI provider?",
-    a: "Yes. Atlas works with OpenAI, Anthropic Claude, and Google Gemini out of the box. Institution plans can configure on-premise or private endpoints (e.g. Azure OpenAI). Pro plans use our shared OpenAI integration.",
+    a: "Yes. MasterAlp works with OpenAI, Anthropic Claude, and Google Gemini out of the box. Institution plans can configure on-premise or private endpoints (e.g. Azure OpenAI). Pro plans use our shared OpenAI integration.",
   },
   {
     q: "Is my course data used to train AI models?",
-    a: "Never. Atlas does not train models on your data. AI calls go to your chosen provider and are not retained by Atlas beyond the time needed to generate the response. See our Security page for details.",
+    a: "Never. MasterAlp does not train models on your data. AI calls go to your chosen provider and are not retained by MasterAlp beyond the time needed to generate the response. See our Security page for details.",
   },
   {
     q: "What happens to my data if I cancel?",
@@ -193,7 +193,7 @@ export default function PricingPage() {
             Students never pay
           </h2>
           <p className="text-muted-foreground leading-relaxed">
-            Atlas is built around the idea that the people who benefit most from
+            MasterAlp is built around the idea that the people who benefit most from
             adaptive learning should never face a paywall. Every plan includes
             unlimited free student accounts. You only pay for the professors
             actively using the platform to teach.
@@ -223,7 +223,7 @@ export default function PricingPage() {
             Still have questions?
           </h2>
           <p className="text-muted-foreground mb-8 max-w-lg mx-auto">
-            Our team is happy to walk you through Atlas, discuss institution
+            Our team is happy to walk you through MasterAlp, discuss institution
             pricing, or set up a tailored demo for your department.
           </p>
           <Link

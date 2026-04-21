@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -25,14 +25,14 @@ const TOUR_STEPS = [
     icon: Target,
     title: "Confidence-based assessments",
     description:
-      "When answering questions, you'll rate your confidence. This helps Atlas identify what you truly know vs. lucky guesses.",
+      "When answering questions, you'll rate your confidence. This helps MasterAlp identify what you truly know vs. lucky guesses.",
     color: "bg-success/10 text-success",
   },
   {
     icon: Brain,
     title: "Personalized study plans",
     description:
-      "After each assessment, Atlas generates a custom study plan with missions targeting your specific weak areas.",
+      "After each assessment, MasterAlp generates a custom study plan with missions targeting your specific weak areas.",
     color: "bg-purple-500/10 text-purple-600",
   },
   {
@@ -44,14 +44,16 @@ const TOUR_STEPS = [
   },
 ];
 
-const STORAGE_KEY = "atlas-tour-dismissed";
+const STORAGE_KEY = "masteralp-tour-dismissed";
 
 export function WelcomeTour() {
   const [step, setStep] = useState(0);
-  const [visible, setVisible] = useState(() => {
-    if (typeof window === "undefined") return false;
-    return !localStorage.getItem(STORAGE_KEY);
-  });
+  // Defer the localStorage read to after mount so server and first client
+  // render agree (both return null), then flip to visible if undismissed.
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!localStorage.getItem(STORAGE_KEY)) setVisible(true);
+  }, []);
 
   function dismiss() {
     setVisible(false);

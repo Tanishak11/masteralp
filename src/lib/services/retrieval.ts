@@ -1,7 +1,7 @@
 import { db } from "@/lib/db";
 
 // ───────────────────────────────────────────────────────────────────────────
-//  Atlas retrieval v2
+//  MasterAlp retrieval v2
 //  ─────────────────
 //  Multi-signal chunk ranking for grounded generation. Unlike v1 (raw BM25
 //  text match), v2 blends:

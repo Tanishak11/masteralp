@@ -13,8 +13,8 @@ const inter = Inter({
 
 export const metadata: Metadata = {
   title: {
-    default: "Atlas | Assessment Recovery & Learning Analytics",
-    template: "%s | Atlas",
+    default: "MasterAlp | Assessment Recovery & Learning Analytics",
+    template: "%s | MasterAlp",
   },
   description:
     "AI-powered assessment recovery and mastery learning platform for higher education",
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
     process.env.NEXTAUTH_URL || "http://localhost:3000"
   ),
   openGraph: {
-    title: "Atlas — Adaptive Learning Platform",
+    title: "MasterAlp — Adaptive Learning Platform",
     description:
       "Diagnose learning gaps, deliver personalized remediation, and enable score recovery.",
     type: "website",
@@ -37,10 +37,10 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${inter.variable} h-full antialiased`} suppressHydrationWarning>
       <head>
-        <meta name="application-name" content="Atlas" />
+        <meta name="application-name" content="MasterAlp" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="apple-mobile-web-app-title" content="Atlas" />
+        <meta name="apple-mobile-web-app-title" content="MasterAlp" />
         <meta name="mobile-web-app-capable" content="yes" />
         <meta name="theme-color" content="#09090b" />
         <link rel="apple-touch-icon" href="/icon-192.png" />

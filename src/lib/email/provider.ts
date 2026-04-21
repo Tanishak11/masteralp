@@ -29,7 +29,7 @@ class SendGridEmailProvider implements EmailProvider {
 
       const [response] = await sgMail.default.send({
         to: message.to,
-        from: process.env.EMAIL_FROM || "Atlas <noreply@atlas.edu>",
+        from: process.env.EMAIL_FROM || "MasterAlp <noreply@masteralp.com>",
         subject: message.subject,
         html: message.html,
         text: message.text,
@@ -54,7 +54,7 @@ class ResendEmailProvider implements EmailProvider {
       const resend = new Resend(process.env.RESEND_API_KEY!);
 
       const { data, error } = await resend.emails.send({
-        from: process.env.EMAIL_FROM || "Atlas <noreply@atlas.edu>",
+        from: process.env.EMAIL_FROM || "MasterAlp <noreply@masteralp.com>",
         to: message.to,
         subject: message.subject,
         html: message.html,

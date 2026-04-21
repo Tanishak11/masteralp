@@ -344,6 +344,12 @@ model User {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
+  // Subscription / billing — no card data ever stored here.
+  paymentStatus         PaymentStatus @default(UNPAID)
+  stripeCustomerId      String?       @unique
+  stripeSubscriptionId  String?       @unique
+  subscriptionStartedAt DateTime?
+
   university University? @relation(fields: [universityId], references: [id])
 
   taughtCourses   Course[]              @relation("CourseProfessor")
@@ -377,6 +383,7 @@ model User {
   microLessonViews    MicroLessonView[]
   questProgress       QuestProgress[]
   studySessions       StudySession[]
+  bugReports          BugReport[]
 
   @@index([universityId])
   @@index([role])
@@ -744,6 +751,14 @@ model AssessmentAttempt {
   percentage      Float?
   duration        Int?
   createdAt       DateTime      @default(now())
+
+  /// Optional single file attached to the entire attempt (PDF or image).
+  /// Set when a student writes their full assessment on paper and uploads
+  /// one scan instead of typing / uploading per-question. Professor grades
+  /// manually from this file — AI does not parse it (no page-to-question
+  /// mapping in v1).
+  bulkSubmissionPath     String?
+  bulkSubmissionMimeType String?
 
   assessment    Assessment          @relation(fields: [assessmentId], references: [id])
   student       User                @relation(fields: [studentId], references: [id])
@@ -1560,6 +1575,62 @@ model Report {
 
   @@index([courseId])
   @@map("reports")
+}
+
+// ─── BUG REPORTS ────────────────────────────────────────────────────────────
+
+enum BugStatus {
+  OPEN
+  TRIAGED
+  IN_PROGRESS
+  PR_DRAFTED
+  RESOLVED
+  WONTFIX
+  DUPLICATE
+}
+
+enum BugPriority {
+  HIGH
+  MEDIUM
+  LOW
+}
+
+// ─── PAYMENTS / SUBSCRIPTIONS ───────────────────────────────────────────────
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+  CANCELLED
+  EXEMPT
+}
+
+model BugReport {
+  id           String       @id @default(cuid())
+  reporterId   String?
+  reporterRole UserRole?
+  title        String
+  description  String
+  pageUrl      String
+  userAgent    String?
+  route        String?
+  screenshot   String?
+  status       BugStatus    @default(OPEN)
+  priority     BugPriority?
+  category     String?
+  aiSummary    String?
+  aiRationale  String?
+  aiProposal   Json?
+  aiTriagedAt  DateTime?
+  prUrl        String?
+  resolvedAt   DateTime?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  reporter User? @relation(fields: [reporterId], references: [id], onDelete: SetNull)
+
+  @@index([status, priority])
+  @@index([reporterId])
+  @@map("bug_reports")
 }
 
 // ─── GAMIFICATION: XP SYSTEM ────────────────────────────────────────────────

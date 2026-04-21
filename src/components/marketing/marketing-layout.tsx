@@ -4,7 +4,6 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
-import { GraduationCap } from "lucide-react";
 
 const NAV_ITEMS = [
   { href: "/features", label: "Features" },
@@ -20,12 +19,9 @@ export function MarketingLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <header className="border-b border-border/60 sticky top-0 z-50 bg-background/80 backdrop-blur-lg">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
-          <Link href="/" className="flex items-center gap-3">
-            <div className="h-8 w-8 rounded-xl bg-primary flex items-center justify-center">
-              <GraduationCap className="h-4 w-4 text-primary-foreground" />
-            </div>
-            <span className="text-lg font-semibold tracking-tight">Atlas</span>
+        <div className="max-w-6xl mx-auto px-6 h-32 flex items-center justify-between">
+          <Link href="/" className="flex items-center h-full py-2">
+            <img src="/logo-horizontal.png" alt="MasterAlp" className="h-full w-auto" />
           </Link>
 
           <nav className="hidden md:flex items-center gap-1">
@@ -94,12 +90,7 @@ export function MarketingLayout({ children }: { children: React.ReactNode }) {
         <div className="max-w-6xl mx-auto px-6 py-12">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-10">
             <div>
-              <div className="flex items-center gap-2 mb-3">
-                <div className="h-6 w-6 rounded-lg bg-primary flex items-center justify-center">
-                  <GraduationCap className="h-3 w-3 text-primary-foreground" />
-                </div>
-                <span className="text-sm font-semibold">Atlas</span>
-              </div>
+              <img src="/logo-horizontal.png" alt="MasterAlp" className="h-14 w-auto mb-3" />
               <p className="text-xs text-muted-foreground leading-relaxed">
                 The adaptive learning engine for higher education.
               </p>
@@ -140,7 +131,7 @@ export function MarketingLayout({ children }: { children: React.ReactNode }) {
 
           <div className="pt-8 border-t border-border/60 flex flex-col sm:flex-row items-center justify-between gap-3">
             <p className="text-xs text-muted-foreground">
-              &copy; {new Date().getFullYear()} Atlas. Adaptive learning for higher education.
+              &copy; {new Date().getFullYear()} MasterAlp. Adaptive learning for higher education.
             </p>
             <p className="text-xs text-muted-foreground">FERPA-compliant by design</p>
           </div>

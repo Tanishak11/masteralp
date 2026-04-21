@@ -14,21 +14,21 @@ import {
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "For students — Atlas",
+  title: "For students — MasterAlp",
   description:
-    "Atlas builds you a personalized study plan that adapts after every assessment, explains why you're struggling, and shows real proof that you're improving.",
+    "MasterAlp builds you a personalized study plan that adapts after every assessment, explains why you're struggling, and shows real proof that you're improving.",
 };
 
 const HOW_IT_HELPS = [
   {
     icon: Brain,
     title: "It actually figures out why you got something wrong",
-    body: "Most platforms tell you the answer. Atlas tells you whether you made a careless slip, missed a foundational concept, or confused two ideas — so the next thing you study targets the real mistake.",
+    body: "Most platforms tell you the answer. MasterAlp tells you whether you made a careless slip, missed a foundational concept, or confused two ideas — so the next thing you study targets the real mistake.",
   },
   {
     icon: Target,
     title: "Your study plan rebuilds itself after every assessment",
-    body: "Take a quiz → Atlas updates your weak topics, recalculates your readiness, and rewrites your plan in the background. You always see what to study now, not what to study based on last month's data.",
+    body: "Take a quiz → MasterAlp updates your weak topics, recalculates your readiness, and rewrites your plan in the background. You always see what to study now, not what to study based on last month's data.",
   },
   {
     icon: TrendingUp,
@@ -37,7 +37,7 @@ const HOW_IT_HELPS = [
   },
   {
     icon: Zap,
-    title: "Got 5 minutes? Atlas knows what to do with it",
+    title: "Got 5 minutes? MasterAlp knows what to do with it",
     body: "Quick wins for short study windows, deep practice tests for exam prep, AI mini-lessons when you hit a wall. Whatever amount of time you have, the right thing is one click away.",
   },
 ];
@@ -71,7 +71,7 @@ export default function ForStudentsPage() {
             <span className="text-muted-foreground/60">not just longer.</span>
           </h1>
           <p className="text-xl text-muted-foreground mb-8 max-w-2xl leading-relaxed">
-            Atlas builds you a personalized study plan that adapts after every
+            MasterAlp builds you a personalized study plan that adapts after every
             assessment, explains why you&rsquo;re struggling, and shows real
             proof that you&rsquo;re improving.
           </p>
@@ -104,7 +104,7 @@ export default function ForStudentsPage() {
             </h2>
             <p className="text-muted-foreground max-w-xl mx-auto">
               Studying isn&rsquo;t about doing more. It&rsquo;s about doing the
-              right thing at the right time. Atlas figures out what that is.
+              right thing at the right time. MasterAlp figures out what that is.
             </p>
           </div>
           <div className="grid md:grid-cols-2 gap-6">
@@ -139,7 +139,7 @@ export default function ForStudentsPage() {
               <BookOpen className="h-6 w-6 text-info" />
             </div>
             <h2 className="text-2xl font-bold tracking-tight mb-3">
-              Everything Atlas gives you
+              Everything MasterAlp gives you
             </h2>
             <p className="text-muted-foreground max-w-xl mx-auto">
               Free for students. No credit card, no upsells, no premium tier

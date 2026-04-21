@@ -20,7 +20,7 @@ interface SourceBadgeProps {
 const TYPE_CONFIG = {
   student: { icon: FileText, label: "Your Notes", accent: "bg-info/10 text-info border-info/30 dark:bg-sky-950 dark:text-sky-300 dark:border-sky-800" },
   professor: { icon: GraduationCap, label: "Course Material", accent: "bg-violet-50 text-violet-700 border-violet-200 dark:bg-violet-950 dark:text-violet-300 dark:border-violet-800" },
-  inferred: { icon: Sparkles, label: "Atlas Insight", accent: "bg-warning/10 text-warning border-warning/30 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800" },
+  inferred: { icon: Sparkles, label: "MasterAlp Insight", accent: "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950 dark:text-blue-300 dark:border-blue-800" },
   ai: { icon: Sparkles, label: "AI Generated", accent: "bg-zinc-50 text-zinc-600 border-zinc-200 dark:bg-zinc-900 dark:text-zinc-400 dark:border-zinc-700" },
 };
 

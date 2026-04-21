@@ -54,25 +54,51 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/* ── Brand palette override (spec-exact hex for teal-* and blue-*) ── */
+@theme {
+  --color-teal-50:  #E8F8FB;
+  --color-teal-100: #CFEFF4;
+  --color-teal-200: #9FDFE9;
+  --color-teal-300: #67CDD9;
+  --color-teal-400: #36BBC7;
+  --color-teal-500: #17A2B8;
+  --color-teal-600: #11879A;
+  --color-teal-700: #0D6F7F;
+  --color-teal-800: #0A5663;
+  --color-teal-900: #073E49;
+  --color-teal-950: #051F24;
+  --color-blue-50:  #EAF2FF;
+  --color-blue-100: #D6E6FF;
+  --color-blue-200: #ADCDFE;
+  --color-blue-300: #7EAEFD;
+  --color-blue-400: #4D8AF8;
+  --color-blue-500: #0047AB;
+  --color-blue-600: #003B8E;
+  --color-blue-700: #002D62;
+  --color-blue-800: #001F46;
+  --color-blue-900: #00152F;
+  --color-blue-950: #000A1A;
+}
+
 /* ═══════════════════════════════════════════════════════════════
-   ATLAS — Premium Adaptive Learning Design System
+   MASTERALP — Premium Adaptive Learning Design System
    ═══════════════════════════════════════════════════════════════ */
 
 :root {
-  --background: oklch(0.985 0.003 260);
-  --foreground: oklch(0.15 0.02 260);
+  --background: oklch(0.985 0.005 210);
+  --foreground: oklch(0.15 0.02 230);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.15 0.02 260);
+  --card-foreground: oklch(0.15 0.02 230);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.15 0.02 260);
-  --primary: oklch(0.50 0.22 264);
+  --popover-foreground: oklch(0.15 0.02 230);
+  --primary: oklch(0.655 0.110 212);
   --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.965 0.008 260);
-  --secondary-foreground: oklch(0.30 0.02 260);
-  --muted: oklch(0.965 0.005 260);
-  --muted-foreground: oklch(0.45 0.02 260);
-  --accent: oklch(0.955 0.025 264);
-  --accent-foreground: oklch(0.30 0.04 264);
+  --secondary: oklch(0.965 0.008 210);
+  --secondary-foreground: oklch(0.30 0.02 230);
+  --muted: oklch(0.965 0.005 210);
+  --muted-foreground: oklch(0.45 0.02 230);
+  --accent: oklch(0.970 0.020 212);
+  --accent-foreground: oklch(0.305 0.050 212);
   --destructive: oklch(0.55 0.22 27);
   --success: oklch(0.55 0.19 155);
   --success-foreground: oklch(0.99 0 0);
@@ -80,40 +106,76 @@
   --warning-foreground: oklch(0.25 0.04 60);
   --info: oklch(0.55 0.16 230);
   --info-foreground: oklch(0.99 0 0);
-  --border: oklch(0.925 0.005 260);
-  --input: oklch(0.925 0.005 260);
-  --ring: oklch(0.50 0.22 264);
-  --chart-1: oklch(0.55 0.22 264);
+  --border: oklch(0.895 0.015 212);
+  --input: oklch(0.925 0.008 210);
+  --ring: oklch(0.775 0.075 195);
+  --chart-1: oklch(0.655 0.110 212);
   --chart-2: oklch(0.58 0.19 155);
   --chart-3: oklch(0.68 0.17 75);
-  --chart-4: oklch(0.55 0.18 330);
-  --chart-5: oklch(0.58 0.15 200);
+  --chart-4: oklch(0.428 0.172 260);
+  --chart-5: oklch(0.305 0.105 256);
   --radius: 0.75rem;
-  --sidebar: oklch(0.99 0.002 260);
-  --sidebar-foreground: oklch(0.15 0.02 260);
-  --sidebar-primary: oklch(0.50 0.22 264);
+  --sidebar: oklch(0.99 0.002 210);
+  --sidebar-foreground: oklch(0.15 0.02 230);
+  --sidebar-primary: oklch(0.655 0.110 212);
   --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.955 0.025 264);
-  --sidebar-accent-foreground: oklch(0.30 0.06 264);
-  --sidebar-border: oklch(0.935 0.005 260);
-  --sidebar-ring: oklch(0.50 0.22 264);
+  --sidebar-accent: oklch(0.970 0.020 212);
+  --sidebar-accent-foreground: oklch(0.30 0.06 212);
+  --sidebar-border: oklch(0.935 0.008 210);
+  --sidebar-ring: oklch(0.775 0.075 195);
+
+  /* ── Brand scales (design system) ────────────────────────── */
+  --teal-50:  #E8F8FB;  --teal-100: #CFEFF4;  --teal-200: #9FDFE9;
+  --teal-300: #67CDD9;  --teal-400: #36BBC7;  --teal-500: #17A2B8;
+  --teal-600: #11879A;  --teal-700: #0D6F7F;  --teal-800: #0A5663;
+  --teal-900: #073E49;
+  --blue-50:  #EAF2FF;  --blue-100: #D6E6FF;  --blue-200: #ADCDFE;
+  --blue-300: #7EAEFD;  --blue-400: #4D8AF8;  --blue-500: #0047AB;
+  --blue-600: #003B8E;  --blue-700: #002D62;  --blue-800: #001F46;
+  --blue-900: #00152F;
+  --navy:     #183048;
+
+  /* ── Brand roles ─────────────────────────────────────────── */
+  --brand-primary:         #17A2B8;
+  --brand-primary-hover:   #11879A;
+  --brand-primary-active:  #0D6F7F;
+  --brand-primary-soft:    #E8F8FB;
+  --brand-secondary:       #0047AB;
+  --brand-secondary-hover: #003B8E;
+  --brand-secondary-active:#002D62;
+  --brand-secondary-soft:  #EAF2FF;
+  --brand-anchor:          #183048;
+  --brand-focus-ring:      #67CDD9;
+  --brand-selection:       #D6E6FF;
+
+  /* ── Brand gradients ─────────────────────────────────────── */
+  --brand-gradient:      linear-gradient(135deg, #17A2B8 0%, #0B79C9 55%, #0047AB 100%);
+  --brand-gradient-dark: linear-gradient(135deg, #17A2B8 0%, #0047AB 65%, #183048 100%);
+
+  /* ── Learning-product states ─────────────────────────────── */
+  --state-inprogress: #17A2B8;
+  --state-mastered:   #16A34A;
+  --state-review:     #F59E0B;
+  --state-atrisk:     #DC2626;
+  --state-locked:     #94A3B8;
+  --state-ai:         #0047AB;
 }
 
 .dark {
-  --background: oklch(0.12 0.015 260);
-  --foreground: oklch(0.96 0.005 260);
-  --card: oklch(0.16 0.015 260);
-  --card-foreground: oklch(0.96 0.005 260);
-  --popover: oklch(0.16 0.015 260);
-  --popover-foreground: oklch(0.96 0.005 260);
-  --primary: oklch(0.68 0.20 264);
-  --primary-foreground: oklch(0.13 0.02 264);
-  --secondary: oklch(0.20 0.015 260);
-  --secondary-foreground: oklch(0.96 0.005 260);
-  --muted: oklch(0.20 0.015 260);
-  --muted-foreground: oklch(0.62 0.02 260);
-  --accent: oklch(0.20 0.03 264);
-  --accent-foreground: oklch(0.96 0.005 260);
+  --background: oklch(0.125 0.020 235);
+  --foreground: oklch(0.96 0.005 220);
+  --card: oklch(0.190 0.020 235);
+  --card-foreground: oklch(0.96 0.005 220);
+  --popover: oklch(0.190 0.020 235);
+  --popover-foreground: oklch(0.96 0.005 220);
+  --primary: oklch(0.725 0.100 206);
+  --primary-foreground: oklch(0.13 0.02 212);
+  --secondary: oklch(0.245 0.025 230);
+  --secondary-foreground: oklch(0.96 0.005 220);
+  --muted: oklch(0.230 0.020 230);
+  --muted-foreground: oklch(0.68 0.025 220);
+  --accent: oklch(0.245 0.025 230);
+  --accent-foreground: oklch(0.96 0.005 220);
   --destructive: oklch(0.65 0.20 25);
   --success: oklch(0.65 0.18 155);
   --success-foreground: oklch(0.13 0.02 155);
@@ -121,22 +183,32 @@
   --warning-foreground: oklch(0.20 0.04 60);
   --info: oklch(0.65 0.16 230);
   --info-foreground: oklch(0.13 0.02 230);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 12%);
-  --ring: oklch(0.68 0.20 264);
-  --chart-1: oklch(0.68 0.20 264);
+  --border: oklch(0.39 0.035 235);
+  --input: oklch(0.33 0.030 230);
+  --ring: oklch(0.775 0.075 195);
+  --chart-1: oklch(0.725 0.100 206);
   --chart-2: oklch(0.65 0.18 155);
   --chart-3: oklch(0.75 0.14 75);
-  --chart-4: oklch(0.65 0.17 330);
-  --chart-5: oklch(0.65 0.14 200);
-  --sidebar: oklch(0.14 0.015 260);
-  --sidebar-foreground: oklch(0.96 0.005 260);
-  --sidebar-primary: oklch(0.68 0.20 264);
-  --sidebar-primary-foreground: oklch(0.96 0.005 260);
-  --sidebar-accent: oklch(0.22 0.03 264);
-  --sidebar-accent-foreground: oklch(0.96 0.005 260);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.68 0.20 264);
+  --chart-4: oklch(0.58 0.150 260);
+  --chart-5: oklch(0.305 0.105 256);
+  --sidebar: oklch(0.190 0.020 235);
+  --sidebar-foreground: oklch(0.96 0.005 220);
+  --sidebar-primary: oklch(0.725 0.100 206);
+  --sidebar-primary-foreground: oklch(0.96 0.005 220);
+  --sidebar-accent: oklch(0.245 0.025 230);
+  --sidebar-accent-foreground: oklch(0.96 0.005 220);
+  --sidebar-border: oklch(0.39 0.035 235);
+  --sidebar-ring: oklch(0.775 0.075 195);
+
+  /* ── Dark-mode brand role overrides (spec-exact) ──────────── */
+  --brand-primary:         #25B8CA;
+  --brand-primary-hover:   #36C9DA;
+  --brand-primary-active:  #159CAD;
+  --brand-primary-soft:    rgb(23 162 184 / 0.18);
+  --brand-secondary:       #4D8AF8;
+  --brand-secondary-hover: #7EAEFD;
+  --brand-secondary-active:#3C76D9;
+  --brand-secondary-soft:  rgb(0 71 171 / 0.22);
 }
 
 @layer base {
@@ -172,13 +244,13 @@
     pointer-events: none;
     z-index: -1;
     background:
-      radial-gradient(ellipse 80% 50% at 50% -10%, oklch(0.55 0.15 264 / 4%), transparent 60%),
-      radial-gradient(ellipse 60% 40% at 100% 100%, oklch(0.55 0.12 200 / 3%), transparent 50%);
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgb(23 162 184 / 4%), transparent 60%),
+      radial-gradient(ellipse 60% 40% at 100% 100%, rgb(0 71 171 / 3%), transparent 50%);
   }
   .dark body::before {
     background:
-      radial-gradient(ellipse 80% 50% at 50% -10%, oklch(0.55 0.20 264 / 8%), transparent 60%),
-      radial-gradient(ellipse 60% 40% at 100% 100%, oklch(0.55 0.12 200 / 5%), transparent 50%);
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgb(23 162 184 / 8%), transparent 60%),
+      radial-gradient(ellipse 60% 40% at 100% 100%, rgb(0 71 171 / 5%), transparent 50%);
   }
 }
 
@@ -190,13 +262,13 @@
 
   /* ── Entrance animations ── */
   .animate-in-up {
-    animation: atlas-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: masteralp-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
   .animate-in-scale {
-    animation: atlas-scale 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: masteralp-scale 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
   }
   .animate-in-fade {
-    animation: atlas-fade 0.5s ease-out both;
+    animation: masteralp-fade 0.5s ease-out both;
   }
 
   /* ── Stagger delays ── */
@@ -208,35 +280,35 @@
   .stagger-6 { animation-delay: 0.3s; }
 
   /* ── Premium card surface ── */
-  .atlas-card {
+  .masteralp-card {
     @apply relative rounded-2xl bg-card border border-border;
     box-shadow:
       0 1px 2px oklch(0 0 0 / 4%),
       0 4px 12px oklch(0 0 0 / 3%);
     transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
   }
-  .atlas-card:hover {
+  .masteralp-card:hover {
     box-shadow:
       0 2px 4px oklch(0 0 0 / 5%),
       0 8px 24px oklch(0 0 0 / 6%),
-      0 0 0 1px oklch(0.55 0.15 264 / 8%);
+      0 0 0 1px rgb(23 162 184 / 10%);
     transform: translateY(-1px);
   }
-  .dark .atlas-card {
+  .dark .masteralp-card {
     box-shadow:
       0 1px 2px oklch(0 0 0 / 15%),
       0 4px 16px oklch(0 0 0 / 12%);
   }
 
   /* ── Hero gradient card ── */
-  .atlas-hero {
+  .masteralp-hero {
     @apply relative overflow-hidden rounded-2xl;
-    background: linear-gradient(135deg, oklch(0.50 0.22 264) 0%, oklch(0.45 0.20 280) 100%);
+    background: var(--brand-gradient-dark);
     box-shadow:
-      0 4px 16px oklch(0.50 0.22 264 / 20%),
-      0 8px 32px oklch(0.50 0.22 264 / 10%);
+      0 4px 16px rgb(23 162 184 / 22%),
+      0 8px 32px rgb(24 48 72 / 14%);
   }
-  .atlas-hero::before {
+  .masteralp-hero::before {
     content: "";
     position: absolute;
     inset: 0;
@@ -265,7 +337,7 @@
   }
   .mission-card:hover {
     @apply border-primary/20 bg-accent/50;
-    box-shadow: 0 4px 12px oklch(0.50 0.22 264 / 6%);
+    box-shadow: 0 4px 12px rgb(23 162 184 / 8%);
     transform: translateY(-1px);
   }
   .mission-card-critical { @apply border-l-4 border-l-destructive; }
@@ -284,16 +356,16 @@
   }
 
   /* ── Stat card ── */
-  .atlas-stat {
+  .masteralp-stat {
     @apply rounded-xl border border-border bg-card p-4;
     transition: all 0.2s ease;
   }
-  .atlas-stat:hover {
+  .masteralp-stat:hover {
     box-shadow: 0 2px 8px oklch(0 0 0 / 4%);
   }
 
   /* ── Chip / pill ── */
-  .atlas-chip {
+  .masteralp-chip {
     @apply inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold;
     transition: all 0.15s ease;
   }
@@ -304,7 +376,7 @@
   }
   .sidebar-link-active {
     @apply bg-primary/8 text-primary font-semibold;
-    box-shadow: inset 3px 0 0 oklch(0.50 0.22 264);
+    box-shadow: inset 3px 0 0 var(--brand-primary);
   }
   .sidebar-link-inactive {
     @apply text-muted-foreground hover:text-foreground hover:bg-muted/50;
@@ -313,28 +385,28 @@
   /* ── Page header ── */
   .page-title {
     @apply text-2xl font-bold tracking-[-0.02em];
-    background: linear-gradient(135deg, oklch(0.15 0.02 260) 0%, oklch(0.35 0.03 264) 100%);
+    background: linear-gradient(135deg, oklch(0.15 0.02 230) 0%, oklch(0.245 0.05 230) 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
   }
   .dark .page-title {
-    background: linear-gradient(135deg, oklch(0.96 0.005 260) 0%, oklch(0.75 0.10 264) 100%);
+    background: linear-gradient(135deg, oklch(0.96 0.005 220) 0%, oklch(0.78 0.08 212) 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
   }
 
   /* ── Shimmer loading ── */
-  .atlas-shimmer {
+  .masteralp-shimmer {
     @apply relative overflow-hidden;
   }
-  .atlas-shimmer::after {
+  .masteralp-shimmer::after {
     content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(90deg, transparent 0%, oklch(0.50 0.15 264 / 5%) 50%, transparent 100%);
-    animation: atlas-shimmer 2s ease-in-out infinite;
+    background: linear-gradient(90deg, transparent 0%, rgb(23 162 184 / 6%) 50%, transparent 100%);
+    animation: masteralp-shimmer 2s ease-in-out infinite;
   }
 
   /* ── Pulse dot ── */
@@ -348,27 +420,54 @@
     border-radius: 50%;
     background: inherit;
     opacity: 0.4;
-    animation: atlas-pulse 2s ease-out infinite;
+    animation: masteralp-pulse 2s ease-out infinite;
   }
+
+  /* ── Brand gradient surface — hero CTAs, premium cards, onboarding ── */
+  .brand-gradient {
+    background: var(--brand-gradient);
+    color: #FFFFFF;
+    transition: filter 0.2s ease;
+  }
+  .brand-gradient:hover {
+    background: var(--brand-gradient-dark);
+    filter: brightness(1.05);
+  }
+  .brand-gradient:active { filter: brightness(0.95); }
+
+  /* ── Link treatment — blue (cobalt) per spec, not teal ── */
+  .brand-link {
+    color: var(--brand-secondary);
+    text-decoration-color: color-mix(in oklab, var(--brand-secondary) 40%, transparent);
+  }
+  .brand-link:hover { color: var(--brand-secondary-hover); }
+
+  /* ── Learning-state chips ── */
+  .state-inprogress { color: var(--state-inprogress); background: color-mix(in oklab, var(--state-inprogress) 10%, transparent); }
+  .state-mastered   { color: var(--state-mastered);   background: color-mix(in oklab, var(--state-mastered) 10%, transparent); }
+  .state-review     { color: var(--state-review);     background: color-mix(in oklab, var(--state-review) 10%, transparent); }
+  .state-atrisk     { color: var(--state-atrisk);     background: color-mix(in oklab, var(--state-atrisk) 10%, transparent); }
+  .state-locked     { color: var(--state-locked); }
+  .state-ai         { color: var(--state-ai);         background: color-mix(in oklab, var(--state-ai) 10%, transparent); }
 }
 
-@keyframes atlas-up {
+@keyframes masteralp-up {
   from { opacity: 0; transform: translateY(12px); }
   to { opacity: 1; transform: translateY(0); }
 }
-@keyframes atlas-scale {
+@keyframes masteralp-scale {
   from { opacity: 0; transform: scale(0.95); }
   to { opacity: 1; transform: scale(1); }
 }
-@keyframes atlas-fade {
+@keyframes masteralp-fade {
   from { opacity: 0; }
   to { opacity: 1; }
 }
-@keyframes atlas-shimmer {
+@keyframes masteralp-shimmer {
   from { transform: translateX(-100%); }
   to { transform: translateX(100%); }
 }
-@keyframes atlas-pulse {
+@keyframes masteralp-pulse {
   0% { transform: scale(1); opacity: 0.4; }
   70% { transform: scale(2.5); opacity: 0; }
   100% { transform: scale(2.5); opacity: 0; }

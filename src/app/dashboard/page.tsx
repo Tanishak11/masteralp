@@ -1,33 +1,24 @@
-"use client";
+import { redirect } from "next/navigation";
+import { requirePaid } from "@/lib/auth-paid";
 
-import { useSession } from "next-auth/react";
-import { useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { Loader2 } from "lucide-react";
+/**
+ * Post-login redirector.
+ *
+ * Runs the paywall check on the server (not client) so unpaid users never
+ * flash their role's dashboard before being routed to /billing.
+ */
+export default async function DashboardPage() {
+  const session = await requirePaid();
+  const role = session.user.role;
 
-export default function DashboardPage() {
-  const { data: session, status } = useSession();
-  const router = useRouter();
-
-  useEffect(() => {
-    if (status === "loading") return;
-    if (!session) {
-      router.push("/login");
-      return;
-    }
-    const role = (session.user as Record<string, unknown>)?.role;
-    if (role === "PROFESSOR" || role === "TEACHING_ASSISTANT") {
-      router.push("/professor/overview");
-    } else if (role === "STUDENT") {
-      router.push("/student/dashboard");
-    } else {
-      router.push("/login");
-    }
-  }, [session, status, router]);
-
-  return (
-    <div className="min-h-screen flex items-center justify-center">
-      <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-    </div>
-  );
+  if (role === "PROFESSOR" || role === "TEACHING_ASSISTANT") {
+    redirect("/professor/overview");
+  }
+  if (role === "STUDENT") {
+    redirect("/student/dashboard");
+  }
+  if (role === "UNIVERSITY_ADMIN") {
+    redirect("/admin/overview");
+  }
+  redirect("/login");
 }

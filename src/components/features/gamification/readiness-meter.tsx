@@ -21,7 +21,7 @@ const READINESS_COLORS: Record<string, { bg: string; text: string; fill: string 
   NEARLY_READY: {
     bg: "bg-info/10 dark:bg-blue-950",
     text: "text-info dark:text-blue-300",
-    fill: "from-blue-400 to-cyan-400",
+    fill: "from-cyan-500 to-teal-400",
   },
   RETAKE_READY: {
     bg: "bg-success/10 dark:bg-emerald-950",

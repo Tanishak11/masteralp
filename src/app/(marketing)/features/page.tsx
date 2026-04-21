@@ -21,9 +21,9 @@ import {
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Features — Atlas",
+  title: "Features — MasterAlp",
   description:
-    "Explore Atlas's adaptive learning engine: confidence-aware grading, misconception taxonomy, materials knowledge graph, and adaptive plans.",
+    "Explore MasterAlp's adaptive learning engine: confidence-aware grading, misconception taxonomy, materials knowledge graph, and adaptive plans.",
 };
 
 const FLAGSHIP_FEATURES = [
@@ -33,7 +33,7 @@ const FLAGSHIP_FEATURES = [
     tone: "primary" as const,
     title: "Confidence-aware grading",
     summary:
-      "Every answer carries a confidence rating. Atlas separates careless slips from real misconceptions and coaches the student in real time after each response.",
+      "Every answer carries a confidence rating. MasterAlp separates careless slips from real misconceptions and coaches the student in real time after each response.",
     bullets: [
       "Five-level confidence input on every assessment question",
       "Automatic detection of overconfident-and-wrong vs. underconfident-and-right",
@@ -63,7 +63,7 @@ const FLAGSHIP_FEATURES = [
     tone: "info" as const,
     title: "Materials knowledge graph",
     summary:
-      "Upload PDFs, slides, or notes — Atlas extracts structured intelligence and wires it into your course curriculum with full provenance.",
+      "Upload PDFs, slides, or notes — MasterAlp extracts structured intelligence and wires it into your course curriculum with full provenance.",
     bullets: [
       "PDF, DOCX, TXT, Markdown extraction",
       "Section-aware semantic chunking",
@@ -146,7 +146,7 @@ export default function FeaturesPage() {
       <section className="max-w-6xl mx-auto px-6 pt-20 pb-16 text-center">
         <div className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-muted/50 px-3 py-1 text-sm text-muted-foreground mb-6">
           <Sparkles className="h-3.5 w-3.5" />
-          Every feature in Atlas
+          Every feature in MasterAlp
         </div>
         <h1 className="text-5xl font-bold tracking-tight leading-[1.1] mb-6">
           The full adaptive
@@ -154,7 +154,7 @@ export default function FeaturesPage() {
           <span className="text-muted-foreground/60">learning toolkit.</span>
         </h1>
         <p className="text-lg text-muted-foreground max-w-2xl mx-auto leading-relaxed">
-          Atlas isn&rsquo;t a single feature dressed up as a product. It&rsquo;s
+          MasterAlp isn&rsquo;t a single feature dressed up as a product. It&rsquo;s
           an integrated learning engine where every piece compounds the others.
         </p>
       </section>
@@ -235,7 +235,7 @@ export default function FeaturesPage() {
               Plus everything else you&rsquo;d expect
             </h2>
             <p className="text-muted-foreground max-w-xl mx-auto">
-              The supporting toolkit that makes Atlas a complete teaching
+              The supporting toolkit that makes MasterAlp a complete teaching
               platform — not just a research project.
             </p>
           </div>

@@ -513,7 +513,7 @@ async function enrichSparseAreas(args: EnrichArgs): Promise<EnrichResult> {
           {
             role: "system" as const,
             content:
-              "You are Atlas, filling in sparse areas of a previously-parsed syllabus. Return ONLY valid JSON matching the schema in the user message. Start with '{'.",
+              "You are MasterAlp, filling in sparse areas of a previously-parsed syllabus. Return ONLY valid JSON matching the schema in the user message. Start with '{'.",
           },
           { role: "user" as const, content: prompt },
         ],
@@ -553,7 +553,7 @@ async function enrichSparseAreas(args: EnrichArgs): Promise<EnrichResult> {
           {
             role: "system" as const,
             content:
-              "You are Atlas, filling in graded-deliverable details on a previously-parsed syllabus. Return ONLY valid JSON matching the schema in the user message. Start with '{'.",
+              "You are MasterAlp, filling in graded-deliverable details on a previously-parsed syllabus. Return ONLY valid JSON matching the schema in the user message. Start with '{'.",
           },
           { role: "user" as const, content: prompt },
         ],

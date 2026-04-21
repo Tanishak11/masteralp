@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 // ───────────────────────────────────────────────────────────────────────────
 //  Pilot Scorecard
 //
-//  Computes the metrics that define Atlas pilot success for a given course
+//  Computes the metrics that define MasterAlp pilot success for a given course
 //  (Fall 2026 CS 47 with Prof. Paravastu). See docs/pilot-scorecard.md for
 //  the full metric definitions, agreed targets, and how baselines were
 //  collected from Prof. Paravastu's prior cohorts.

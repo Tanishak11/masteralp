@@ -95,8 +95,8 @@ const TYPE_CONFIG: Record<
   PRACTICE_DRILL: {
     icon: BookOpen,
     label: "Practice",
-    accent: "text-info bg-info/10 dark:bg-blue-950",
-    border: "border-info/30 dark:border-blue-800",
+    accent: "text-info bg-info/10 dark:bg-teal-950 dark:text-teal-300",
+    border: "border-info/30 dark:border-teal-800",
   },
   GAP_FILL: {
     icon: Target,
@@ -356,7 +356,7 @@ export function TopicCard({
                   )}
                 </div>
                 {/* When the primary anchor has a "why this" reason, surface
-                    it so the student knows why Atlas picked this section
+                    it so the student knows why MasterAlp picked this section
                     specifically. This is the biggest trust lever on the
                     student side. */}
                 {sources[0]?.matchReason && sources[0]?.materialId && (
@@ -582,7 +582,7 @@ function PracticeInline({
             {[
               { v: 1, l: "Guessing", c: "bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700" },
               { v: 2, l: "Not sure", c: "bg-warning/10 dark:bg-amber-950 text-warning dark:text-amber-400 border-warning/30 dark:border-amber-800" },
-              { v: 3, l: "Somewhat", c: "bg-info/10 dark:bg-blue-950 text-info dark:text-blue-400 border-info/30 dark:border-blue-800" },
+              { v: 3, l: "Somewhat", c: "bg-info/10 dark:bg-teal-950 text-info dark:text-teal-300 border-info/30 dark:border-teal-800" },
               { v: 4, l: "Confident", c: "bg-success/10 dark:bg-emerald-950 text-success dark:text-emerald-400 border-success/30 dark:border-emerald-800" },
               { v: 5, l: "Very confident", c: "bg-violet-50 dark:bg-violet-950 text-violet-700 dark:text-violet-400 border-violet-200 dark:border-violet-800" },
             ].map((lvl) => (

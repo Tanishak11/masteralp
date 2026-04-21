@@ -134,7 +134,7 @@ export async function GET() {
   return new NextResponse(JSON.stringify(exportData, null, 2), {
     headers: {
       "Content-Type": "application/json",
-      "Content-Disposition": `attachment; filename="atlas-data-export-${new Date().toISOString().slice(0, 10)}.json"`,
+      "Content-Disposition": `attachment; filename="masteralp-data-export-${new Date().toISOString().slice(0, 10)}.json"`,
     },
   });
 }

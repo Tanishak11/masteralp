@@ -254,7 +254,7 @@ export default async function AssessmentSubmissionsPage({
                 return (
                   <Link
                     key={attempt.id}
-                    href={`/professor/courses/${courseId}/students/${attempt.student.id}`}
+                    href={`/professor/courses/${courseId}/assessments/${assessmentId}/submissions/${attempt.id}`}
                     className="block"
                   >
                     <div className="flex items-center gap-3 rounded-lg border p-3 hover:bg-muted/20 transition-colors">

@@ -22,7 +22,7 @@ const envSchema = z.object({
   EMAIL_PROVIDER: z.enum(["console", "sendgrid", "resend"]).default("console"),
   SENDGRID_API_KEY: z.string().optional(),
   RESEND_API_KEY: z.string().optional(),
-  EMAIL_FROM: z.string().default("Atlas <noreply@atlas.edu>"),
+  EMAIL_FROM: z.string().default("MasterAlp <noreply@masteralp.com>"),
 
   /// Syllabus foundation feature flag. When "off" (default), the Syllabus
   /// tab is hidden, the onboarding step is hidden, and the mastery-coupling
