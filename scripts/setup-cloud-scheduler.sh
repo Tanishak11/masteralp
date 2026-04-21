@@ -12,7 +12,7 @@ REGION=${3:-us-central1}
 if [ -z "$SERVICE_URL" ] || [ -z "$CRON_SECRET" ]; then
   echo "Usage: ./scripts/setup-cloud-scheduler.sh <SERVICE_URL> <CRON_SECRET> [REGION]"
   echo ""
-  echo "  SERVICE_URL  - Your Cloud Run service URL (e.g. https://masteralp-xxxxx.run.app)"
+  echo "  SERVICE_URL  - Your Cloud Run service URL (e.g. https://atlas-xxxxx.run.app)"
   echo "  CRON_SECRET  - The CRON_SECRET env var value for authenticating cron requests"
   echo "  REGION       - GCP region (default: us-central1)"
   exit 1
@@ -62,19 +62,19 @@ create_or_update_job() {
 # Cloud Run cutover. Adjust here if you want a different cadence.
 
 create_or_update_job \
-  "masteralp-assessment-close" \
+  "atlas-assessment-close" \
   "0 0 * * *" \
   "/api/cron/assessment-close" \
   "Close expired assessments and auto-submit in-progress attempts (daily at midnight UTC)"
 
 create_or_update_job \
-  "masteralp-streak-reset" \
+  "atlas-streak-reset" \
   "0 6 * * *" \
   "/api/cron/streak-reset" \
   "Reset broken study streaks (daily at 6am UTC)"
 
 create_or_update_job \
-  "masteralp-weekly-digest" \
+  "atlas-weekly-digest" \
   "0 14 * * 0" \
   "/api/cron/weekly-digest" \
   "Send weekly progress digest emails to active students (Sunday 2pm UTC)"
@@ -83,4 +83,4 @@ echo ""
 echo "All Cloud Scheduler jobs configured."
 echo ""
 echo "Verify with: gcloud scheduler jobs list --location=${REGION}"
-echo "Test a job:  gcloud scheduler jobs run masteralp-streak-reset --location=${REGION}"
+echo "Test a job:  gcloud scheduler jobs run atlas-streak-reset --location=${REGION}"

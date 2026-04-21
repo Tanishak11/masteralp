@@ -4,20 +4,20 @@
 # Usage: ./scripts/deploy-cloud-run.sh [PROJECT_ID] [REGION]
 #
 # Required secrets in Secret Manager:
-#   masteralp-database-url, masteralp-direct-url, masteralp-nextauth-secret,
-#   masteralp-nextauth-url, masteralp-cron-secret,
-#   masteralp-supabase-url, masteralp-supabase-service-role-key, masteralp-supabase-storage-bucket,
-#   masteralp-redis-url
+#   atlas-database-url, atlas-direct-url, atlas-nextauth-secret,
+#   atlas-nextauth-url, atlas-cron-secret,
+#   atlas-supabase-url, atlas-supabase-service-role-key, atlas-supabase-storage-bucket,
+#   atlas-redis-url
 # Optional secrets (deploy skips them if missing):
-#   masteralp-openai-api-key, masteralp-anthropic-api-key, masteralp-gemini-api-key,
-#   masteralp-sendgrid-api-key, masteralp-resend-api-key
+#   atlas-openai-api-key, atlas-anthropic-api-key, atlas-gemini-api-key,
+#   atlas-sendgrid-api-key, atlas-resend-api-key
 
 set -euo pipefail
 
 PROJECT_ID=${1:-$(gcloud config get-value project 2>/dev/null)}
 REGION=${2:-us-central1}
-SERVICE_NAME="masteralp"
-AR_REPO="masteralp"
+SERVICE_NAME="atlas"
+AR_REPO="atlas"
 # Prefer the current git commit SHA so rollbacks are trivial. Falls back to
 # "manual-<timestamp>" if we're not in a git checkout.
 IMAGE_TAG=$(git rev-parse --short HEAD 2>/dev/null || echo "manual-$(date +%s)")
@@ -39,23 +39,23 @@ echo "================================================"
 # Build the --set-secrets list dynamically so optional secrets can be absent
 # without breaking the deploy. Required secrets are asserted up front.
 REQUIRED_SECRETS=(
-  "DATABASE_URL=masteralp-database-url:latest"
-  "DIRECT_URL=masteralp-direct-url:latest"
-  "NEXTAUTH_SECRET=masteralp-nextauth-secret:latest"
-  "NEXTAUTH_URL=masteralp-nextauth-url:latest"
-  "CRON_SECRET=masteralp-cron-secret:latest"
-  "SUPABASE_URL=masteralp-supabase-url:latest"
-  "SUPABASE_SERVICE_ROLE_KEY=masteralp-supabase-service-role-key:latest"
-  "SUPABASE_STORAGE_BUCKET=masteralp-supabase-storage-bucket:latest"
-  "REDIS_URL=masteralp-redis-url:latest"
+  "DATABASE_URL=atlas-database-url:latest"
+  "DIRECT_URL=atlas-direct-url:latest"
+  "NEXTAUTH_SECRET=atlas-nextauth-secret:latest"
+  "NEXTAUTH_URL=atlas-nextauth-url:latest"
+  "CRON_SECRET=atlas-cron-secret:latest"
+  "SUPABASE_URL=atlas-supabase-url:latest"
+  "SUPABASE_SERVICE_ROLE_KEY=atlas-supabase-service-role-key:latest"
+  "SUPABASE_STORAGE_BUCKET=atlas-supabase-storage-bucket:latest"
+  "REDIS_URL=atlas-redis-url:latest"
 )
 
 OPTIONAL_SECRETS=(
-  "OPENAI_API_KEY=masteralp-openai-api-key"
-  "ANTHROPIC_API_KEY=masteralp-anthropic-api-key"
-  "GEMINI_API_KEY=masteralp-gemini-api-key"
-  "SENDGRID_API_KEY=masteralp-sendgrid-api-key"
-  "RESEND_API_KEY=masteralp-resend-api-key"
+  "OPENAI_API_KEY=atlas-openai-api-key"
+  "ANTHROPIC_API_KEY=atlas-anthropic-api-key"
+  "GEMINI_API_KEY=atlas-gemini-api-key"
+  "SENDGRID_API_KEY=atlas-sendgrid-api-key"
+  "RESEND_API_KEY=atlas-resend-api-key"
 )
 
 SECRETS_CSV=$(IFS=, ; echo "${REQUIRED_SECRETS[*]}")
@@ -75,8 +75,8 @@ gcloud builds submit --tag "${IMAGE}" --project "${PROJECT_ID}" .
 
 echo ""
 echo "Step 2: Running database migrations..."
-gcloud run jobs execute masteralp-migrate --region "${REGION}" --project "${PROJECT_ID}" --wait 2>/dev/null || \
-  echo "  (Skipped: masteralp-migrate job not found. Run 'npx prisma migrate deploy' manually against DIRECT_URL.)"
+gcloud run jobs execute atlas-migrate --region "${REGION}" --project "${PROJECT_ID}" --wait 2>/dev/null || \
+  echo "  (Skipped: atlas-migrate job not found. Run 'npx prisma migrate deploy' manually against DIRECT_URL.)"
 
 echo ""
 echo "Step 3: Deploying to Cloud Run..."
