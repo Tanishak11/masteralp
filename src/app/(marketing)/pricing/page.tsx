@@ -3,6 +3,7 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 import { Check, ArrowRight, Sparkles } from "lucide-react";
 import type { Metadata } from "next";
+import { PLANS as PLAN_DATA } from "@/lib/plans";
 
 export const metadata: Metadata = {
   title: "Pricing — MasterAlp",
@@ -12,56 +13,22 @@ export const metadata: Metadata = {
 
 const PLANS = [
   {
-    name: "Student",
-    tagline: "For students who want to actually understand their course",
-    price: "$20",
-    priceSuffix: "per student / month",
+    ...PLAN_DATA.Student,
     cta: { label: "Start learning", href: "/register" },
     ctaVariant: "outline" as const,
     highlight: false,
-    features: [
-      "Confidence-based assessments",
-      "AI-generated study plans & explanations",
-      "Handwritten answer uploads + AI vision grading",
-      "Course materials knowledge graph",
-      "Personalized practice on your weak areas",
-      "Calibration coaching after every response",
-      "Mastery path that adapts after every assessment",
-    ],
   },
   {
-    name: "Professor",
-    tagline: "For teachers who want every student to learn, not just the top half",
-    price: "$20",
-    priceSuffix: "per professor / month",
+    ...PLAN_DATA.Professor,
     cta: { label: "Subscribe", href: "/register" },
     ctaVariant: "default" as const,
     highlight: true,
-    features: [
-      "Everything in Student, plus:",
-      "Misconception detection across your class",
-      "Class mastery + calibration analytics",
-      "Manual grading UI with AI-assisted scoring for handwritten work",
-      "Canvas LMS integration (roster sync + grade passback)",
-      "AI-generated class performance summaries",
-      "Export grades and reports as CSV",
-    ],
   },
   {
-    name: "Institution",
-    tagline: "For departments, schools, and districts",
-    price: "Custom",
-    priceSuffix: "volume pricing & onboarding",
+    ...PLAN_DATA.Institution,
     cta: { label: "Talk to sales", href: "/contact" },
     ctaVariant: "outline" as const,
     highlight: false,
-    features: [
-      "Bulk seat pricing",
-      "Guided onboarding and training",
-      "Custom pilot program",
-      "Dedicated success manager",
-      "Procurement & invoicing support",
-    ],
   },
 ];
 

@@ -6,7 +6,12 @@ export async function POST(
   req: Request,
   { params }: { params: Promise<{ courseId: string }> }
 ) {
-  const authResult = await requireAuth();
+  // Defense-in-depth: explicit PROFESSOR role check. The existing
+  // `professorId: userId` filter below already prevents non-owners from
+  // duplicating a course, but gating on role means a STUDENT probe returns
+  // a consistent 403 (matching /api/courses and /api/course-templates/apply)
+  // instead of a 404 that hints "course doesn't exist".
+  const authResult = await requireAuth("PROFESSOR");
   if (isErrorResponse(authResult)) return authResult;
   const { userId } = authResult;
 

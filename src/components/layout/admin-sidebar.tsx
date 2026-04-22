@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
@@ -16,6 +17,7 @@ import {
   Target,
   Bug,
   CreditCard,
+  UserCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -44,6 +46,12 @@ const navGroups = [
   {
     label: "Governance",
     items: [
+      {
+        name: "Professor approvals",
+        href: "/admin/professor-approvals",
+        icon: UserCheck,
+        badge: "pending" as const,
+      },
       { name: "Compliance", href: "/admin/compliance", icon: Shield },
       { name: "Audit Log", href: "/admin/audit-log", icon: ScrollText },
     ],
@@ -66,6 +74,7 @@ const navGroups = [
 export function AdminSidebar() {
   const pathname = usePathname();
   const { data: session } = useSession();
+  const pendingCount = usePendingCount();
 
   const initials = session?.user?.name
     ?.split(" ")
@@ -92,6 +101,8 @@ export function AdminSidebar() {
             {group.items.map((item) => {
               const isActive =
                 pathname === item.href || pathname.startsWith(item.href + "/");
+              const badgeCount =
+                "badge" in item && item.badge === "pending" ? pendingCount : 0;
               return (
                 <Link
                   key={item.name}
@@ -104,7 +115,12 @@ export function AdminSidebar() {
                   )}
                 >
                   <item.icon className={cn("h-4 w-4 shrink-0", isActive && "text-primary")} />
-                  {item.name}
+                  <span className="flex-1">{item.name}</span>
+                  {badgeCount > 0 ? (
+                    <span className="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full bg-destructive text-destructive-foreground text-[10px] font-semibold tabular-nums">
+                      {badgeCount > 99 ? "99+" : badgeCount}
+                    </span>
+                  ) : null}
                 </Link>
               );
             })}
@@ -158,4 +174,34 @@ export function AdminSidebar() {
       </div>
     </aside>
   );
+}
+
+/**
+ * Polls /api/admin/pending-count every 60s for the sidebar badge. Fails
+ * open (returns 0) so a transient network hiccup never hides the nav item.
+ */
+function usePendingCount(): number {
+  const [count, setCount] = useState(0);
+  useEffect(() => {
+    let cancelled = false;
+    const load = async () => {
+      try {
+        const res = await fetch("/api/admin/pending-count", {
+          cache: "no-store",
+        });
+        if (!res.ok) return;
+        const body = (await res.json()) as { count?: number };
+        if (!cancelled) setCount(body.count ?? 0);
+      } catch {
+        // swallow — badge stays at its last-known value
+      }
+    };
+    void load();
+    const id = setInterval(load, 60_000);
+    return () => {
+      cancelled = true;
+      clearInterval(id);
+    };
+  }, []);
+  return count;
 }

@@ -7,7 +7,8 @@ import { stripe } from "@/lib/stripe";
 import { logger } from "@/lib/logger";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { GraduationCap, CheckCircle2 } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
+import { AuthShell } from "@/components/auth/auth-shell";
 
 export const metadata = { title: "Welcome" };
 
@@ -49,35 +50,39 @@ export default async function BillingSuccessPage({
   }
 
   return (
-    <div className="min-h-screen bg-background flex items-center justify-center p-6">
-      <div className="w-full max-w-md space-y-6">
-        <div className="flex items-center">
-          <img src="/logo-horizontal.png" alt="MasterAlp" className="h-24 w-auto" />
-        </div>
-
-        <Card>
-          <CardHeader>
-            <div className="flex items-center gap-3">
-              <div className="h-10 w-10 rounded-full bg-emerald-500/10 flex items-center justify-center">
-                <CheckCircle2 className="h-5 w-5 text-emerald-600 dark:text-emerald-400" />
-              </div>
-              <div>
-                <CardTitle>You&apos;re subscribed</CardTitle>
-                <CardDescription>Thanks for supporting MasterAlp.</CardDescription>
-              </div>
+    <AuthShell
+      step={3}
+      stepsComplete
+      heroTitle="You're all set."
+      heroSubtitle="Welcome to MasterAlp."
+      heroDescription="Your subscription is active. Head to your dashboard to start building, studying, or grading."
+    >
+      <Card className="border-0 shadow-none">
+        <CardHeader className="px-0 pb-4">
+          <div className="flex items-center gap-3">
+            <div className="h-11 w-11 rounded-full bg-emerald-500/10 flex items-center justify-center shrink-0">
+              <CheckCircle2 className="h-6 w-6 text-emerald-600 dark:text-emerald-400" />
             </div>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <p className="text-sm text-muted-foreground">
-              Your subscription is active. You&apos;ll get an email receipt from Stripe
-              shortly. You can manage billing any time from your settings.
-            </p>
-            <Button asChild>
-              <Link href="/dashboard">Go to dashboard</Link>
-            </Button>
-          </CardContent>
-        </Card>
-      </div>
-    </div>
+            <div>
+              <CardTitle className="text-2xl font-semibold tracking-tight">
+                You&apos;re subscribed
+              </CardTitle>
+              <CardDescription>
+                Thanks for supporting MasterAlp.
+              </CardDescription>
+            </div>
+          </div>
+        </CardHeader>
+        <CardContent className="px-0 space-y-4">
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            Your subscription is active. You&apos;ll get an email receipt from
+            Stripe shortly. You can manage billing any time from your settings.
+          </p>
+          <Button className="w-full h-11" asChild>
+            <Link href="/dashboard">Go to dashboard</Link>
+          </Button>
+        </CardContent>
+      </Card>
+    </AuthShell>
   );
 }

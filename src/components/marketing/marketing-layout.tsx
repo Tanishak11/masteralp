@@ -19,9 +19,15 @@ export function MarketingLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <header className="border-b border-border/60 sticky top-0 z-50 bg-background/80 backdrop-blur-lg">
-        <div className="max-w-6xl mx-auto px-6 h-32 flex items-center justify-between">
-          <Link href="/" className="flex items-center h-full py-2">
-            <img src="/logo-horizontal.png" alt="MasterAlp" className="h-full w-auto" />
+        <div className="max-w-6xl mx-auto px-6 h-20 flex items-center justify-between">
+          <Link href="/" className="flex items-center shrink-0">
+            <img
+              src="/logo-horizontal.png"
+              alt="MasterAlp"
+              width={600}
+              height={327}
+              className="h-14 w-auto"
+            />
           </Link>
 
           <nav className="hidden md:flex items-center gap-1">

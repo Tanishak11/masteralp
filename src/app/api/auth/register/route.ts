@@ -7,7 +7,7 @@ import { z } from "zod/v4";
 import { rateLimit } from "@/lib/rate-limit";
 import { tooManyRequests } from "@/lib/api-utils";
 import { getEmailProvider } from "@/lib/email/provider";
-import { verifyEmailEmail } from "@/lib/email/templates";
+import { verifyEmailEmail, newProfessorPendingAdminEmail } from "@/lib/email/templates";
 import { isDemoEmail } from "@/lib/stripe";
 
 const registerSchema = z.object({
@@ -72,13 +72,17 @@ export async function POST(req: Request) {
       emailVerificationToken: verificationToken,
       emailVerificationExpires: verificationExpires,
     };
-    if (role === "PROFESSOR") {
-      basePrefs.awaitingApproval = true;
-    }
 
     // Demo-domain emails (e.g. @demo.edu) bypass the paywall entirely —
     // seeded accounts for the pilot don't go through Stripe.
     const paymentStatus = isDemoEmail(email) ? "EXEMPT" : "UNPAID";
+
+    // Professors require admin approval before they can access the platform.
+    // Students are auto-approved (no gate applies to them today). Demo-domain
+    // professors (@demo.edu) auto-approve too, so seeded pilot accounts and
+    // any instructor MasterAlp has already onboarded skip the queue.
+    const approvalStatus =
+      role === "PROFESSOR" && !isDemoEmail(email) ? "PENDING" : "APPROVED";
 
     const user = await db.user.create({
       data: {
@@ -89,6 +93,7 @@ export async function POST(req: Request) {
         universityId: university.id,
         preferences: JSON.parse(JSON.stringify(basePrefs)),
         paymentStatus,
+        approvalStatus,
       },
     });
 
@@ -106,6 +111,45 @@ export async function POST(req: Request) {
         userId: user.id,
         error: emailErr instanceof Error ? emailErr.message : String(emailErr),
       });
+    }
+
+    // If this is a professor awaiting approval, notify every admin at the
+    // university so they can triage. Non-blocking — a failure here must not
+    // fail the registration.
+    if (approvalStatus === "PENDING") {
+      try {
+        const admins = await db.user.findMany({
+          where: {
+            role: "UNIVERSITY_ADMIN",
+            universityId: user.universityId,
+          },
+          select: { name: true, email: true },
+        });
+        if (admins.length > 0) {
+          const provider = getEmailProvider();
+          await Promise.all(
+            admins.map((admin) =>
+              provider.send({
+                to: admin.email,
+                ...newProfessorPendingAdminEmail({
+                  adminName: admin.name,
+                  professorName: user.name,
+                  professorEmail: user.email,
+                }),
+              }),
+            ),
+          );
+          logger.info("Admin-notify emails sent for pending professor", {
+            userId: user.id,
+            adminCount: admins.length,
+          });
+        }
+      } catch (notifyErr) {
+        logger.error("Failed to send admin-notify email for pending professor", {
+          userId: user.id,
+          error: notifyErr instanceof Error ? notifyErr.message : String(notifyErr),
+        });
+      }
     }
 
     return NextResponse.json(

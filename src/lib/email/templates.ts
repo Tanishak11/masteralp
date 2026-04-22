@@ -172,3 +172,56 @@ export function assessmentGradedEmail(params: {
     text: `Your assessment ${params.assessmentTitle} in ${params.courseCode} has been graded: ${Math.round(params.percentage)}%.`,
   };
 }
+
+export function professorApprovedEmail(name: string) {
+  const html = layout(`
+    <h2>You're approved</h2>
+    <p>Hi ${name},</p>
+    <p>Welcome aboard. Your MasterAlp professor account has been approved by an administrator. You can now sign in, subscribe, and start building your courses.</p>
+    <p><a href="${BASE_URL}/login" class="btn">Sign in</a></p>
+  `);
+
+  return {
+    subject: "Your MasterAlp professor account is approved",
+    html,
+    text: `Hi ${name}, your MasterAlp professor account has been approved. Sign in at ${BASE_URL}/login to continue.`,
+  };
+}
+
+export function professorRejectedEmail(name: string, reason?: string) {
+  const reasonBlock = reason
+    ? `<p style="background: #fef2f2; padding: 16px; border-radius: 8px; color: #7f1d1d; border: 1px solid #fecaca;"><strong>Reason:</strong> ${reason}</p>`
+    : "";
+  const html = layout(`
+    <h2>About your MasterAlp application</h2>
+    <p>Hi ${name},</p>
+    <p>Thanks for your interest in MasterAlp. After review, an administrator was not able to approve your professor account at this time.</p>
+    ${reasonBlock}
+    <p>If you believe this is in error, reply to this email or contact <a href="mailto:support@masteralp.com">support@masteralp.com</a>.</p>
+  `);
+
+  return {
+    subject: "About your MasterAlp application",
+    html,
+    text: `Hi ${name}, your MasterAlp professor account was not approved.${reason ? ` Reason: ${reason}.` : ""} Contact support@masteralp.com if you believe this is in error.`,
+  };
+}
+
+export function newProfessorPendingAdminEmail(params: {
+  adminName: string;
+  professorName: string;
+  professorEmail: string;
+}) {
+  const html = layout(`
+    <h2>A new professor is awaiting review</h2>
+    <p>Hi ${params.adminName},</p>
+    <p><strong>${params.professorName}</strong> (${params.professorEmail}) just registered as a professor and is waiting for admin approval before they can access the platform.</p>
+    <p><a href="${BASE_URL}/admin/professor-approvals" class="btn">Review pending approvals</a></p>
+  `);
+
+  return {
+    subject: `New professor pending review: ${params.professorName}`,
+    html,
+    text: `${params.professorName} (${params.professorEmail}) registered as a professor and is awaiting approval. Review at ${BASE_URL}/admin/professor-approvals`,
+  };
+}

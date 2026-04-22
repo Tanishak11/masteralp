@@ -223,6 +223,8 @@ enum LearningEventType {
   SESSION_ABANDONED
   MATERIAL_VIEWED
   EXPLANATION_VIEWED
+  PROFESSOR_APPROVED
+  PROFESSOR_REJECTED
 }
 
 enum SessionStatus {
@@ -350,6 +352,14 @@ model User {
   stripeSubscriptionId  String?       @unique
   subscriptionStartedAt DateTime?
 
+  // Admin-approval workflow. Non-professor roles default to APPROVED at
+  // registration (see register route); only PROFESSOR signups start PENDING.
+  // Existing users grandfathered to APPROVED via the migration default.
+  approvalStatus  ApprovalStatus @default(APPROVED)
+  approvalActedAt DateTime?
+  approvalActedBy String?
+  approvalReason  String?
+
   university University? @relation(fields: [universityId], references: [id])
 
   taughtCourses   Course[]              @relation("CourseProfessor")
@@ -389,6 +399,7 @@ model User {
 
   @@index([universityId])
   @@index([role])
+  @@index([approvalStatus, role])
   @@map("users")
 }
 
@@ -1675,6 +1686,14 @@ enum PaymentStatus {
   PAID
   CANCELLED
   EXEMPT
+}
+
+// Approval workflow for role-gated accounts (currently just PROFESSOR).
+// Non-professor roles are grandfathered to APPROVED at registration.
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
 }
 
 model BugReport {
