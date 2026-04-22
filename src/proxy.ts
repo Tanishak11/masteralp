@@ -97,8 +97,11 @@ export default auth((req) => {
   }
 
   // /ops is MASTERALP_STAFF only — even UNIVERSITY_ADMIN can't see it.
+  // Non-staff callers get sent to /ops/login (not /dashboard) so the
+  // tool is discoverable and a visible "staff only" sign-in is shown
+  // rather than silently bouncing them back to their own dashboard.
   if (pathname.startsWith("/ops") && !isOpsAuthPage && role !== "MASTERALP_STAFF") {
-    return NextResponse.redirect(new URL("/dashboard", req.url));
+    return NextResponse.redirect(new URL("/ops/login", req.url));
   }
 
   const res = NextResponse.next();
