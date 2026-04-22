@@ -22,7 +22,12 @@ export function tooManyRequests() {
   return apiError("Too many requests", 429);
 }
 
-type Role = "STUDENT" | "PROFESSOR" | "TEACHING_ASSISTANT" | "UNIVERSITY_ADMIN";
+type Role =
+  | "STUDENT"
+  | "PROFESSOR"
+  | "TEACHING_ASSISTANT"
+  | "UNIVERSITY_ADMIN"
+  | "MASTERALP_STAFF";
 
 interface AuthResult {
   session: Session;

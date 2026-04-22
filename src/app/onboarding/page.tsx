@@ -59,6 +59,8 @@ export default function OnboardingPage() {
         router.push("/professor/overview");
       } else if (role === "UNIVERSITY_ADMIN") {
         router.push("/admin/overview");
+      } else if (role === "MASTERALP_STAFF") {
+        router.push("/ops");
       } else {
         router.push("/student/dashboard");
       }

@@ -1,0 +1,35 @@
+/* Scoped print styles for the class-review page. Keeps the review usable
+   as a projector-view / handout: hides nav/chrome, flattens backgrounds. */
+
+@media print {
+  .print-hide {
+    display: none !important;
+  }
+
+  /* Force a clean handout: black text on white, visible borders. */
+  .class-review-print-root,
+  .class-review-print-root * {
+    color: #000 !important;
+    background: #fff !important;
+    box-shadow: none !important;
+  }
+
+  .class-review-print-root [class*="rounded-"],
+  .class-review-print-root .border,
+  .class-review-print-root .border-b {
+    border-color: #000 !important;
+  }
+
+  /* Avoid splitting a hardest-question / misconception block across pages. */
+  .class-review-print-root [data-slot="card"] {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Hide the app sidebar / any global chrome that sits outside our tree. */
+  aside,
+  nav[aria-label],
+  header[role="banner"] {
+    display: none !important;
+  }
+}

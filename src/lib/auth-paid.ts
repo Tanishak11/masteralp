@@ -20,8 +20,11 @@ export async function requirePaid() {
     redirect("/login");
   }
 
-  // Admins bypass the paywall.
-  if (session.user.role === "UNIVERSITY_ADMIN") {
+  // Admins + MasterAlp staff bypass the paywall.
+  if (
+    session.user.role === "UNIVERSITY_ADMIN" ||
+    session.user.role === "MASTERALP_STAFF"
+  ) {
     return session;
   }
 

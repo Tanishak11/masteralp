@@ -8,6 +8,7 @@ import type {
   GenerateTextOptions,
 } from "./provider";
 import { FallbackProvider } from "./provider";
+import { trackAIUsage } from "@/lib/services/ai-usage-tracker";
 
 const fallback = new FallbackProvider();
 
@@ -144,6 +145,7 @@ export class OpenAIProvider implements AIProvider {
         })
       : options.messages;
 
+    const startedAt = Date.now();
     for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
       try {
         const response = await this.client.chat.completions.create({
@@ -155,7 +157,24 @@ export class OpenAIProvider implements AIProvider {
           temperature: options.temperature ?? 0.5,
           ...(options.json ? { response_format: { type: "json_object" as const } } : {}),
         });
-        return response.choices[0]?.message?.content ?? null;
+        const text = response.choices[0]?.message?.content ?? null;
+        // Fire-and-forget usage persistence for /ops/ai-spend.
+        if (options.usageContext) {
+          const usage = response.usage;
+          void trackAIUsage({
+            provider: "openai",
+            model: this.model,
+            inputTokens: usage?.prompt_tokens ?? 0,
+            outputTokens: usage?.completion_tokens ?? 0,
+            feature: options.usageContext.feature,
+            userId: options.usageContext.userId,
+            universityId: options.usageContext.universityId,
+            courseId: options.usageContext.courseId,
+            latencyMs: Date.now() - startedAt,
+            success: text !== null,
+          });
+        }
+        return text;
       } catch (err) {
         lastErr = err;
         const msg = err instanceof Error ? err.message : String(err);

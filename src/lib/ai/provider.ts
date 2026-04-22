@@ -27,6 +27,14 @@ export interface ChatMessage {
   content: string;
 }
 
+export interface AIUsageContext {
+  /** Feature label — "class-review" | "ai-grading" | "question-gen" | ... */
+  feature: string;
+  userId?: string;
+  universityId?: string;
+  courseId?: string;
+}
+
 export interface GenerateTextOptions {
   messages: ChatMessage[];
   maxTokens?: number;
@@ -36,6 +44,9 @@ export interface GenerateTextOptions {
    *  don't support vision on their selected model will reject by returning
    *  null (callers must handle that — see ai-grading-vision.ts). */
   images?: ImagePayload[];
+  /** Identifies the call site + tenant for /ops/ai-spend attribution.
+   *  Persisted asynchronously via trackAIUsage(); never blocks the call. */
+  usageContext?: AIUsageContext;
 }
 
 /** Multimodal image payload. `base64Data` must be the raw base64 WITHOUT

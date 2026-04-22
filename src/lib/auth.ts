@@ -8,7 +8,8 @@ export type UserRole =
   | "UNIVERSITY_ADMIN"
   | "PROFESSOR"
   | "TEACHING_ASSISTANT"
-  | "STUDENT";
+  | "STUDENT"
+  | "MASTERALP_STAFF";
 
 declare module "next-auth" {
   interface Session {
@@ -79,6 +80,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         });
 
         if (!user) return null;
+
+        // Archived (soft-deleted) users cannot log in. Return null to
+        // surface the same generic "invalid credentials" message rather
+        // than leaking that the account exists-but-disabled.
+        if (user.deletedAt) return null;
 
         const isValid = await compare(
           credentials.password as string,

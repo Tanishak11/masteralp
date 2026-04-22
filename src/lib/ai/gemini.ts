@@ -8,6 +8,7 @@ import type {
   GenerateTextOptions,
 } from "./provider";
 import { FallbackProvider } from "./provider";
+import { trackAIUsage } from "@/lib/services/ai-usage-tracker";
 
 const fallback = new FallbackProvider();
 
@@ -101,19 +102,39 @@ export class GeminiProvider implements AIProvider {
         .filter(Boolean)
         .join("\n\n");
 
-      if (hasImages) {
-        // Gemini takes a parts[] with text + inlineData for each image.
-        const result = await model.generateContent([
-          { text: promptText },
-          ...options.images!.map((img) => ({
-            inlineData: { mimeType: img.mimeType, data: img.base64Data },
-          })),
-        ]);
-        return result.response.text() || null;
-      }
+      const startedAt = Date.now();
+      const result = hasImages
+        ? await model.generateContent([
+            { text: promptText },
+            ...options.images!.map((img) => ({
+              inlineData: { mimeType: img.mimeType, data: img.base64Data },
+            })),
+          ])
+        : await model.generateContent(promptText);
+      const text = result.response.text() || null;
 
-      const result = await model.generateContent(promptText);
-      return result.response.text() || null;
+      // Fire-and-forget usage persistence for /ops/ai-spend.
+      if (options.usageContext) {
+        const usage = (result.response as unknown as {
+          usageMetadata?: {
+            promptTokenCount?: number;
+            candidatesTokenCount?: number;
+          };
+        }).usageMetadata;
+        void trackAIUsage({
+          provider: "gemini",
+          model: this.model,
+          inputTokens: usage?.promptTokenCount ?? 0,
+          outputTokens: usage?.candidatesTokenCount ?? 0,
+          feature: options.usageContext.feature,
+          userId: options.usageContext.userId,
+          universityId: options.usageContext.universityId,
+          courseId: options.usageContext.courseId,
+          latencyMs: Date.now() - startedAt,
+          success: text !== null,
+        });
+      }
+      return text;
     } catch (err) {
       logger.error("Gemini generateText failed", { error: err instanceof Error ? err.message : String(err) });
       return null;

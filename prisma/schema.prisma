@@ -14,6 +14,9 @@ enum UserRole {
   PROFESSOR
   TEACHING_ASSISTANT
   STUDENT
+  /// MasterAlp internal team. Cross-tenant access to /ops/*; can delete
+  /// UNIVERSITY_ADMIN accounts (which UNIVERSITY_ADMINs themselves cannot).
+  MASTERALP_STAFF
 }
 
 enum AssessmentType {
@@ -225,6 +228,12 @@ enum LearningEventType {
   EXPLANATION_VIEWED
   PROFESSOR_APPROVED
   PROFESSOR_REJECTED
+  USER_ARCHIVED
+  USER_RESTORED
+  USER_DELETED
+  USER_STAFF_GRANTED
+  USER_STAFF_REVOKED
+  CLASS_REVIEW_GENERATED
 }
 
 enum SessionStatus {
@@ -360,6 +369,13 @@ model User {
   approvalActedBy String?
   approvalReason  String?
 
+  /// Soft-delete marker. Set by admin archive action; blocks sign-in and
+  /// hides the user from admin lists. Null for active users. Preserving
+  /// the row (vs hard delete) keeps FK references to this user's data
+  /// intact (attempts, grades, courses, etc.).
+  deletedAt DateTime?
+  deletedBy String?
+
   university University? @relation(fields: [universityId], references: [id])
 
   taughtCourses   Course[]              @relation("CourseProfessor")
@@ -380,6 +396,14 @@ model User {
   materials         Material[]
   materialFolders   MaterialFolder[]
   generatedContents GeneratedContent[]
+
+  // Class-review artifacts authored by this professor.
+  classReviewsAuthored AssessmentClassReview[] @relation("ClassReviewAuthor")
+
+  // AI-usage events attributed to this user (for /ops/ai-spend).
+  aiUsageEvents AIUsageEvent[]
+  // NPS responses submitted by this user.
+  npsResponses  NpsResponse[]
 
   xpEvents            XpEvent[]
   xpTotals            StudentXp[]
@@ -421,6 +445,11 @@ model Course {
   university University @relation(fields: [universityId], references: [id])
   professor  User       @relation("CourseProfessor", fields: [professorId], references: [id])
 
+  /// Optional free-text label identifying this course as a pilot
+  /// (e.g. "SJSU CS 47 Spring 2026"). Null for non-pilot courses. Used by
+  /// /ops/pilots to roll up pilot health across tenants.
+  pilotLabel  String?
+
   enrollments        Enrollment[]
   topics             Topic[]
   concepts           Concept[]
@@ -441,9 +470,12 @@ model Course {
   /// Syllabus-derived course skeleton (0..1). See syllabus models at end of schema.
   syllabus Syllabus?
 
+  aiUsageEvents AIUsageEvent[]
+
   @@unique([code, term, universityId])
   @@index([professorId])
   @@index([universityId])
+  @@index([pilotLabel])
   @@map("courses")
 }
 
@@ -647,11 +679,37 @@ model Assessment {
   generationConfig AssessmentGenerationConfig?
   materialLinks    AssessmentMaterial[]
   syllabusKeyDates SyllabusKeyDate[]
+  classReviews     AssessmentClassReview[]
 
   @@index([courseId])
   @@index([courseId, status])
   @@index([status])
   @@map("assessments")
+}
+
+/// AI-generated class-wide review session built from the aggregated
+/// results of a completed assessment. Many per assessment (one per
+/// generation) so regenerations preserve history; the UI shows the
+/// latest and lets the professor roll back.
+model AssessmentClassReview {
+  id            String   @id @default(cuid())
+  assessmentId  String
+  generatedBy   String
+  status        String   @default("GENERATING") // GENERATING | READY | FAILED
+  content       Json? // structured ClassReview payload; null until READY
+  config        Json // focus toggles, length, prompt addendum used
+  statsSnapshot Json // aggregates used at generation time
+  attemptCount  Int // # of graded attempts at generation time
+  model         String?
+  errorMessage  String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  assessment Assessment @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
+  professor  User       @relation("ClassReviewAuthor", fields: [generatedBy], references: [id])
+
+  @@index([assessmentId, createdAt])
+  @@map("assessment_class_reviews")
 }
 
 enum GenerationStatus {
@@ -2361,4 +2419,56 @@ model SyllabusKeyDateConcept {
   @@index([conceptId])
   @@index([linkSource])
   @@map("syllabus_key_date_concepts")
+}
+
+// ─── /OPS — AI USAGE + NPS ──────────────────────────────────────────────────
+
+/// One row per AI provider call (fire-and-forget from provider wrappers).
+/// Powers /ops/ai-spend, cost-per-professor, cost-per-feature breakdowns.
+model AIUsageEvent {
+  id            String   @id @default(cuid())
+  createdAt     DateTime @default(now())
+  userId        String?
+  universityId  String?
+  courseId      String?
+  feature       String
+  provider      String
+  model         String
+  inputTokens   Int      @default(0)
+  outputTokens  Int      @default(0)
+  totalTokens   Int      @default(0)
+  estimatedCost Decimal  @default(0) @db.Decimal(10, 6)
+  latencyMs     Int?
+  success       Boolean  @default(true)
+  errorMessage  String?
+
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  course Course? @relation(fields: [courseId], references: [id], onDelete: SetNull)
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@index([courseId, createdAt])
+  @@index([feature, createdAt])
+  @@index([provider, model, createdAt])
+  @@map("ai_usage_events")
+}
+
+/// In-product NPS responses. /ops/feedback reads these. The in-product
+/// prompt trigger is filed as a follow-up; for now we have a manual seed
+/// endpoint at /api/ops/nps/seed.
+model NpsResponse {
+  id           String   @id @default(cuid())
+  userId       String
+  universityId String?
+  courseId     String?
+  score        Int
+  reasonText   String?
+  source       String
+  createdAt    DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([createdAt])
+  @@index([universityId, createdAt])
+  @@map("nps_responses")
 }

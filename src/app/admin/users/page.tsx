@@ -9,6 +9,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { format } from "date-fns";
 import { Users, GraduationCap, Shield, BookOpen, Search } from "lucide-react";
+import { DeleteUserDialog } from "@/components/features/admin/delete-user-dialog";
 
 const ROLE_CONFIG: Record<string, { label: string; variant: "default" | "secondary" | "outline" | "destructive" }> = {
   STUDENT: { label: "Student", variant: "outline" },
@@ -31,14 +32,26 @@ export default async function AdminUsersPage({
   const page = Math.max(1, parseInt(String(resolvedParams.page ?? "1"), 10) || 1);
   const q = String(resolvedParams.q ?? "").trim();
 
+  // Tenant isolation: admin sees only users in their own university.
+  // MasterAlp staff have universityId = NULL, so they naturally fall out.
+  // /ops/users provides the cross-tenant view for MASTERALP_STAFF.
+  // Hide archived (soft-deleted) users here too — still in the DB, just
+  // invisible to the tenant admin.
+  const adminUniversityId = (session.user as { universityId?: string | null })
+    .universityId;
+  const baseWhere = {
+    deletedAt: null,
+    universityId: adminUniversityId ?? "___no_tenant___",
+  };
   const where = q.length >= 2
     ? {
+        ...baseWhere,
         OR: [
           { name: { contains: q, mode: "insensitive" as const } },
           { email: { contains: q, mode: "insensitive" as const } },
         ],
       }
-    : {};
+    : baseWhere;
 
   const [totalCount, users, roleCounts] = await Promise.all([
     db.user.count({ where }),
@@ -64,6 +77,7 @@ export default async function AdminUsersPage({
     }),
     db.user.groupBy({
       by: ["role"],
+      where: baseWhere, // same tenant + active filter as the list query
       _count: { id: true },
     }),
   ]);
@@ -128,6 +142,13 @@ export default async function AdminUsersPage({
                     ? `${user._count.taughtCourses} course${user._count.taughtCourses !== 1 ? "s" : ""}`
                     : "";
 
+                const deleteDisabledReason =
+                  user.id === session.user.id
+                    ? "You can't delete yourself"
+                    : user.role === "UNIVERSITY_ADMIN"
+                    ? "Admin accounts can only be removed by MasterAlp support"
+                    : undefined;
+
                 return (
                   <li
                     key={user.id}
@@ -156,6 +177,15 @@ export default async function AdminUsersPage({
                     <span className="text-xs text-muted-foreground tabular-nums shrink-0 hidden md:inline">
                       {format(user.createdAt, "MMM d, yyyy")}
                     </span>
+                    <DeleteUserDialog
+                      user={{
+                        id: user.id,
+                        name: user.name,
+                        email: user.email,
+                        role: user.role,
+                      }}
+                      disabledReason={deleteDisabledReason}
+                    />
                   </li>
                 );
               })}

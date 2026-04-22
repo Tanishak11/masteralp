@@ -26,5 +26,8 @@ export default async function DashboardPage() {
   if (role === "UNIVERSITY_ADMIN") {
     redirect("/admin/overview");
   }
+  if (role === "MASTERALP_STAFF") {
+    redirect("/ops");
+  }
   redirect("/login");
 }

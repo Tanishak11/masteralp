@@ -8,6 +8,7 @@ import type {
   GenerateTextOptions,
 } from "./provider";
 import { FallbackProvider } from "./provider";
+import { trackAIUsage } from "@/lib/services/ai-usage-tracker";
 
 const fallback = new FallbackProvider();
 
@@ -138,6 +139,7 @@ export class AnthropicProvider implements AIProvider {
         };
       });
 
+      const startedAt = Date.now();
       const message = await this.client.messages.create({
         model: this.model,
         max_tokens: options.maxTokens ?? 4000,
@@ -145,8 +147,23 @@ export class AnthropicProvider implements AIProvider {
         messages: mapped,
       });
       const block = message.content[0];
-      if (block.type === "text") return block.text;
-      return null;
+      const text = block.type === "text" ? block.text : null;
+      // Fire-and-forget usage persistence for /ops/ai-spend.
+      if (options.usageContext) {
+        void trackAIUsage({
+          provider: "anthropic",
+          model: this.model,
+          inputTokens: message.usage?.input_tokens ?? 0,
+          outputTokens: message.usage?.output_tokens ?? 0,
+          feature: options.usageContext.feature,
+          userId: options.usageContext.userId,
+          universityId: options.usageContext.universityId,
+          courseId: options.usageContext.courseId,
+          latencyMs: Date.now() - startedAt,
+          success: text !== null,
+        });
+      }
+      return text;
     } catch (err) {
       logger.error("Anthropic generateText failed", { error: err instanceof Error ? err.message : String(err) });
       return null;

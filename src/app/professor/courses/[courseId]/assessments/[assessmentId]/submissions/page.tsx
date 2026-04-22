@@ -15,18 +15,15 @@ import {
   HelpCircle,
   CheckCircle2,
   Brain,
+  Sparkles,
+  ArrowRight,
 } from "lucide-react";
-
-type Signal = "mastery" | "unstable" | "misconception" | "knowledgeGap";
-
-function classifySignal(isCorrect: boolean | null, confidence: string | null): Signal {
-  const isHigh = confidence === "HIGH" || confidence === "VERY_HIGH";
-  const correct = isCorrect === true;
-  if (correct && isHigh) return "mastery";
-  if (correct && !isHigh) return "unstable";
-  if (!correct && isHigh) return "misconception";
-  return "knowledgeGap";
-}
+import {
+  aggregateAssessmentResults,
+  classifySignal,
+  type Signal,
+} from "@/lib/services/class-review-aggregator";
+import { ClassReviewCTA } from "@/components/features/assessments/class-review-cta";
 
 const SIGNAL_CONFIG: Record<Signal, { label: string; color: string; bgColor: string }> = {
   mastery: { label: "Confident + Correct", color: "text-success", bgColor: "bg-success/10" },
@@ -57,48 +54,45 @@ export default async function AssessmentSubmissionsPage({
 
   if (!assessment) notFound();
 
+  // Per-student list (kept separate: needs attempt+student identity for links
+  // and ordering by submission date — aggregator is intentionally identity-free).
   const attempts = await db.assessmentAttempt.findMany({
     where: { assessmentId, status: "GRADED" },
-    include: {
+    select: {
+      id: true,
+      percentage: true,
+      submittedAt: true,
       student: { select: { id: true, name: true, email: true } },
       responses: {
         select: {
           isCorrect: true,
           confidence: true,
-          awardedPoints: true,
-          question: { select: { prompt: true, points: true } },
         },
       },
     },
     orderBy: { submittedAt: "desc" },
   });
 
-  const avgScore = attempts.length > 0
-    ? Math.round(attempts.reduce((s, a) => s + (a.percentage ?? 0), 0) / attempts.length)
-    : null;
+  const aggregate = await aggregateAssessmentResults(assessmentId);
+  const { avgScore, signals, signalPct, questionStats, totalResponses } = aggregate;
+  const totalSignals = totalResponses;
 
-  const allResponses = attempts.flatMap((a) => a.responses);
-  const signals: Record<Signal, number> = { mastery: 0, unstable: 0, misconception: 0, knowledgeGap: 0 };
-  for (const r of allResponses) {
-    signals[classifySignal(r.isCorrect, r.confidence)]++;
-  }
-  const totalSignals = Object.values(signals).reduce((s, n) => s + n, 0);
+  // Latest class review (if any) — only ID + createdAt + attemptCount to
+  // render the status card; the /class-review page fetches the full content.
+  const latestReview = await db.assessmentClassReview.findFirst({
+    where: { assessmentId },
+    orderBy: { createdAt: "desc" },
+    select: {
+      id: true,
+      status: true,
+      createdAt: true,
+      attemptCount: true,
+    },
+  });
 
-  const questionStats = new Map<string, { prompt: string; correct: number; total: number; misconceptions: number }>();
-  for (const r of allResponses) {
-    const key = r.question.prompt;
-    if (!questionStats.has(key)) {
-      questionStats.set(key, { prompt: key, correct: 0, total: 0, misconceptions: 0 });
-    }
-    const stat = questionStats.get(key)!;
-    stat.total++;
-    if (r.isCorrect) stat.correct++;
-    if (classifySignal(r.isCorrect, r.confidence) === "misconception") stat.misconceptions++;
-  }
-
-  const sortedQuestions = [...questionStats.values()].sort(
-    (a, b) => (a.correct / a.total) - (b.correct / b.total)
-  );
+  const hasStale =
+    latestReview?.status === "READY" &&
+    latestReview.attemptCount < attempts.length;
 
   return (
     <>
@@ -144,7 +138,7 @@ export default async function AssessmentSubmissionsPage({
               <span className="text-xs text-muted-foreground">Misconceptions</span>
             </div>
             <p className="text-xl font-semibold text-destructive">
-              {totalSignals > 0 ? `${Math.round((signals.misconception / totalSignals) * 100)}%` : "\u2014"}
+              {totalSignals > 0 ? `${signalPct.misconception}%` : "\u2014"}
             </p>
           </CardContent>
         </Card>
@@ -155,11 +149,68 @@ export default async function AssessmentSubmissionsPage({
               <span className="text-xs text-muted-foreground">True mastery</span>
             </div>
             <p className="text-xl font-semibold text-success">
-              {totalSignals > 0 ? `${Math.round((signals.mastery / totalSignals) * 100)}%` : "\u2014"}
+              {totalSignals > 0 ? `${signalPct.mastery}%` : "\u2014"}
             </p>
           </CardContent>
         </Card>
       </div>
+
+      {/* Class Review card — entry point to the AI-generated in-class recap */}
+      <Card className="mb-6 border-primary/30 bg-primary/5">
+        <CardContent className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <div className="mt-0.5 rounded-md bg-primary/10 p-2 text-primary">
+              <Sparkles className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Class Review</p>
+              {latestReview?.status === "READY" ? (
+                <p className="text-xs text-muted-foreground">
+                  Last generated {format(latestReview.createdAt, "MMM d, p")} from {latestReview.attemptCount} submission
+                  {latestReview.attemptCount !== 1 ? "s" : ""}
+                  {hasStale && (
+                    <>
+                      {" · "}
+                      <span className="text-warning">
+                        {attempts.length - latestReview.attemptCount} new since — regenerate to include
+                      </span>
+                    </>
+                  )}
+                </p>
+              ) : latestReview?.status === "GENERATING" ? (
+                <p className="text-xs text-muted-foreground">
+                  Generation in progress…
+                </p>
+              ) : latestReview?.status === "FAILED" ? (
+                <p className="text-xs text-destructive">
+                  Last generation failed. Try again.
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground">
+                  Turn these results into a ready-to-project class review session.
+                </p>
+              )}
+            </div>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {latestReview?.status === "READY" && (
+              <Link
+                href={`/professor/courses/${courseId}/assessments/${assessmentId}/class-review`}
+                className="inline-flex items-center gap-1 rounded-md border bg-background px-3 py-1.5 text-xs font-medium hover:bg-muted/40"
+              >
+                View review
+                <ArrowRight className="h-3 w-3" />
+              </Link>
+            )}
+            <ClassReviewCTA
+              courseId={courseId}
+              assessmentId={assessmentId}
+              hasReview={!!latestReview}
+              hasAttempts={attempts.length > 0}
+            />
+          </div>
+        </CardContent>
+      </Card>
 
       {/* Confidence signal breakdown */}
       {totalSignals > 0 && (
@@ -173,7 +224,7 @@ export default async function AssessmentSubmissionsPage({
           <CardContent>
             <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
               {(Object.entries(signals) as [Signal, number][]).map(([key, count]) => {
-                const pct = Math.round((count / totalSignals) * 100);
+                const pct = signalPct[key];
                 const cfg = SIGNAL_CONFIG[key];
                 return (
                   <div key={key} className="rounded-lg border p-3">
@@ -193,7 +244,7 @@ export default async function AssessmentSubmissionsPage({
       )}
 
       {/* Hardest questions */}
-      {sortedQuestions.length > 0 && (
+      {questionStats.length > 0 && (
         <Card className="mb-6">
           <CardHeader>
             <CardTitle className="font-medium flex items-center gap-2">
@@ -203,29 +254,29 @@ export default async function AssessmentSubmissionsPage({
           </CardHeader>
           <CardContent>
             <div className="space-y-2">
-              {sortedQuestions.slice(0, 10).map((q, i) => {
-                const accuracy = q.total > 0 ? Math.round((q.correct / q.total) * 100) : 0;
-                return (
-                  <div key={i} className="flex items-center gap-3 py-2 border-b last:border-0">
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm truncate">{q.prompt}</p>
-                      <div className="flex items-center gap-2 mt-0.5">
-                        <span className="text-xs text-muted-foreground">
-                          {accuracy}% accuracy
-                        </span>
-                        {q.misconceptions > 0 && (
-                          <Badge variant="destructive" className="text-xs">
-                            {q.misconceptions} misconception{q.misconceptions !== 1 ? "s" : ""}
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-                    <div className="w-24 shrink-0">
-                      <Progress value={accuracy} className="h-2" />
+              {questionStats.slice(0, 10).map((q) => (
+                <div
+                  key={q.questionId}
+                  className="flex items-center gap-3 py-2 border-b last:border-0"
+                >
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm truncate">{q.prompt}</p>
+                    <div className="flex items-center gap-2 mt-0.5">
+                      <span className="text-xs text-muted-foreground">
+                        {q.accuracy}% accuracy
+                      </span>
+                      {q.misconceptions > 0 && (
+                        <Badge variant="destructive" className="text-xs">
+                          {q.misconceptions} misconception{q.misconceptions !== 1 ? "s" : ""}
+                        </Badge>
+                      )}
                     </div>
                   </div>
-                );
-              })}
+                  <div className="w-24 shrink-0">
+                    <Progress value={q.accuracy} className="h-2" />
+                  </div>
+                </div>
+              ))}
             </div>
           </CardContent>
         </Card>
@@ -289,3 +340,4 @@ export default async function AssessmentSubmissionsPage({
     </>
   );
 }
+

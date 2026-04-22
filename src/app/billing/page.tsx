@@ -36,6 +36,7 @@ export default async function BillingPage() {
   // Already paid / exempt → kick back to the role-aware redirector.
   if (user.paymentStatus === "PAID" || user.paymentStatus === "EXEMPT") {
     if (user.role === "UNIVERSITY_ADMIN") redirect("/admin/overview");
+    if (user.role === "MASTERALP_STAFF") redirect("/ops");
     redirect("/dashboard");
   }
 

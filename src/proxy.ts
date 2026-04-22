@@ -16,8 +16,15 @@ export default auth((req) => {
   const isLoggedIn = !!req.auth;
   const role = (req.auth?.user as Record<string, unknown> | undefined)?.role as string | undefined;
 
-  const isAuthPage = pathname === "/login" || pathname === "/register" || pathname === "/forgot-password" || pathname === "/reset-password" || pathname === "/verify-email";
-  const isPublicPage = pathname === "/" || isAuthPage;
+  const isAuthPage =
+    pathname === "/login" ||
+    pathname === "/register" ||
+    pathname === "/forgot-password" ||
+    pathname === "/reset-password" ||
+    pathname === "/verify-email";
+  // Dedicated staff login lives separately from the customer /login.
+  const isOpsAuthPage = pathname === "/ops/login";
+  const isPublicPage = pathname === "/" || isAuthPage || isOpsAuthPage;
   const isOnboarding = pathname === "/onboarding";
   const isApiRoute = pathname.startsWith("/api");
 
@@ -29,8 +36,20 @@ export default auth((req) => {
     return res;
   }
 
+  // Customer auth pages: signed-in users already have a home; send them there.
+  // Staff should never pass through the customer /login; bounce them to /ops/login.
   if (isAuthPage && isLoggedIn) {
+    if (role === "MASTERALP_STAFF") {
+      return NextResponse.redirect(new URL("/ops/login", req.url));
+    }
     return NextResponse.redirect(new URL("/dashboard", req.url));
+  }
+
+  // Staff login page: if already staff-authenticated, go to /ops.
+  // If logged in as a non-staff role, ignore and treat as unauth (they
+  // can use the form to sign in with their staff creds — or bounce to /).
+  if (isOpsAuthPage && isLoggedIn && role === "MASTERALP_STAFF") {
+    return NextResponse.redirect(new URL("/ops", req.url));
   }
 
   if (isOnboarding && isLoggedIn) {
@@ -38,6 +57,10 @@ export default auth((req) => {
   }
 
   if (!isPublicPage && !isLoggedIn) {
+    // /ops requires the dedicated staff login, not the customer one.
+    if (pathname.startsWith("/ops")) {
+      return NextResponse.redirect(new URL("/ops/login", req.url));
+    }
     return NextResponse.redirect(new URL("/login", req.url));
   }
 
@@ -51,6 +74,9 @@ export default auth((req) => {
     if (role === "UNIVERSITY_ADMIN") {
       return NextResponse.redirect(new URL("/admin/overview", req.url));
     }
+    if (role === "MASTERALP_STAFF") {
+      return NextResponse.redirect(new URL("/ops", req.url));
+    }
   }
 
   if (pathname.startsWith("/professor") && role !== "PROFESSOR" && role !== "TEACHING_ASSISTANT") {
@@ -61,7 +87,17 @@ export default auth((req) => {
     return NextResponse.redirect(new URL("/dashboard", req.url));
   }
 
+  // /admin is UNIVERSITY_ADMIN only — MASTERALP_STAFF does not get a tenant
+  // admin's view (separate trust boundary). Staff should use /ops.
   if (pathname.startsWith("/admin") && role !== "UNIVERSITY_ADMIN") {
+    if (role === "MASTERALP_STAFF") {
+      return NextResponse.redirect(new URL("/ops", req.url));
+    }
+    return NextResponse.redirect(new URL("/dashboard", req.url));
+  }
+
+  // /ops is MASTERALP_STAFF only — even UNIVERSITY_ADMIN can't see it.
+  if (pathname.startsWith("/ops") && !isOpsAuthPage && role !== "MASTERALP_STAFF") {
     return NextResponse.redirect(new URL("/dashboard", req.url));
   }
 
