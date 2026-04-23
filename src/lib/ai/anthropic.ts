@@ -7,7 +7,7 @@ import type {
   TeacherSummaryContext,
   GenerateTextOptions,
 } from "./provider";
-import { FallbackProvider } from "./provider";
+import { FallbackProvider } from "./fallback";
 import { trackAIUsage } from "@/lib/services/ai-usage-tracker";
 
 const fallback = new FallbackProvider();
