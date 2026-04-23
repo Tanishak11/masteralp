@@ -1,3 +1,15 @@
+// Static imports for the concrete providers. Previously these were lazy-
+// loaded via require() inside createProvider(), which silently fell through
+// to FallbackProvider in Next.js dev when the dynamic require resolution
+// failed (turbopack does not always handle "@/lib/..." aliased requires the
+// same way as ESM imports). The user-visible symptom was the AI tutor
+// returning "I couldn't compose a complete answer just now" because
+// FallbackProvider.generateText() returns null. Static imports trade a
+// small warm-start cost for correctness.
+import { OpenAIProvider } from "./openai";
+import { AnthropicProvider } from "./anthropic";
+import { GeminiProvider } from "./gemini";
+
 export interface ExplanationContext {
   conceptName: string;
   percentage: number;
@@ -290,42 +302,24 @@ export function createProvider(
     case "gemini": {
       const key = apiKey || process.env.GEMINI_API_KEY;
       if (!key) { provider = new FallbackProvider(); break; }
-      try {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const { GeminiProvider } = require("@/lib/ai/gemini");
-        provider = new GeminiProvider(key, model || "gemini-2.0-flash");
-      } catch {
-        provider = new FallbackProvider();
-      }
+      provider = new GeminiProvider(key, model || "gemini-2.0-flash");
       break;
     }
     case "anthropic": {
       const key = apiKey || process.env.ANTHROPIC_API_KEY;
       if (!key) { provider = new FallbackProvider(); break; }
-      try {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const { AnthropicProvider } = require("@/lib/ai/anthropic");
-        provider = new AnthropicProvider(key, model || "claude-sonnet-4-20250514");
-      } catch {
-        provider = new FallbackProvider();
-      }
+      provider = new AnthropicProvider(key, model || "claude-sonnet-4-20250514");
       break;
     }
     case "openai": {
       const key = apiKey || process.env.OPENAI_API_KEY;
       if (!key || key === "sk-placeholder") { provider = new FallbackProvider(); break; }
-      try {
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const { OpenAIProvider } = require("@/lib/ai/openai");
-        // gpt-4.1-mini is the current speed/cost sweet spot for OpenAI's
-        // structured-output (JSON mode) calls — measurably faster than
-        // gpt-4o-mini on long-context generation, parity-or-better quality
-        // on the narrow templated prompts we use for assessment generation.
-        // Professor-selected models in Settings still take precedence.
-        provider = new OpenAIProvider(key, model || "gpt-4.1-mini");
-      } catch {
-        provider = new FallbackProvider();
-      }
+      // gpt-4.1-mini is the current speed/cost sweet spot for OpenAI's
+      // structured-output (JSON mode) calls — measurably faster than
+      // gpt-4o-mini on long-context generation, parity-or-better quality
+      // on the narrow templated prompts we use for assessment generation.
+      // Professor-selected models in Settings still take precedence.
+      provider = new OpenAIProvider(key, model || "gpt-4.1-mini");
       break;
     }
     default:

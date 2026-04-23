@@ -158,8 +158,14 @@ export class OpenAIProvider implements AIProvider {
           ...(options.json ? { response_format: { type: "json_object" as const } } : {}),
         });
         const text = response.choices[0]?.message?.content ?? null;
-        if (text === null) {
-          const finish = response.choices[0]?.finish_reason ?? "unknown";
+        const finish = response.choices[0]?.finish_reason ?? "unknown";
+        // Surface empty-string completions too, not just null. OpenAI can
+        // return content="" with finish_reason="content_filter" or "length"
+        // (e.g. max_tokens consumed by reasoning tokens before any visible
+        // output). Without this, askTutor's null check passed but the
+        // trimmed string was empty, leaving providerError as null and the
+        // operator with no signal as to why the fallback fired.
+        if (text === null || text.trim() === "") {
           options.onError?.({
             reason: "empty_completion",
             message: `OpenAI returned no content (finish_reason=${finish}, model=${this.model})`,
