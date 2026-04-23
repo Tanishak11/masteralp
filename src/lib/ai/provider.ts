@@ -47,6 +47,14 @@ export interface GenerateTextOptions {
   /** Identifies the call site + tenant for /ops/ai-spend attribution.
    *  Persisted asynchronously via trackAIUsage(); never blocks the call. */
   usageContext?: AIUsageContext;
+  /** Optional diagnostic hook. Providers invoke this with the underlying
+   *  error message before returning null, so callers can surface a reason
+   *  without changing the null-means-fallback contract. Reasons:
+   *    - "non_retryable" — 4xx like auth/model not found
+   *    - "rate_limit_exhausted" — 429 retries exhausted
+   *    - "server_error_exhausted" — 5xx retries exhausted
+   *    - "empty_completion" — model returned no text */
+  onError?: (info: { reason: string; message: string; attempts: number }) => void;
 }
 
 /** Multimodal image payload. `base64Data` must be the raw base64 WITHOUT

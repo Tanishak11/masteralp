@@ -158,6 +158,14 @@ export class OpenAIProvider implements AIProvider {
           ...(options.json ? { response_format: { type: "json_object" as const } } : {}),
         });
         const text = response.choices[0]?.message?.content ?? null;
+        if (text === null) {
+          const finish = response.choices[0]?.finish_reason ?? "unknown";
+          options.onError?.({
+            reason: "empty_completion",
+            message: `OpenAI returned no content (finish_reason=${finish}, model=${this.model})`,
+            attempts: attempt + 1,
+          });
+        }
         // Fire-and-forget usage persistence for /ops/ai-spend.
         if (options.usageContext) {
           const usage = response.usage;
@@ -183,6 +191,7 @@ export class OpenAIProvider implements AIProvider {
         const is5xx = typeof status === "number" && status >= 500 && status < 600;
         if (!is429 && !is5xx) {
           logger.error("OpenAI generateText failed (non-retryable)", { error: msg });
+          options.onError?.({ reason: "non_retryable", message: msg, attempts: attempt + 1 });
           return null;
         }
         if (attempt === MAX_ATTEMPTS - 1) break;
@@ -197,9 +206,13 @@ export class OpenAIProvider implements AIProvider {
         await sleep(backoff + 250); // small jitter over the exact retry-after
       }
     }
-    logger.error("OpenAI generateText failed after retries", {
-      error: lastErr instanceof Error ? lastErr.message : String(lastErr),
-    });
+    const lastMsg = lastErr instanceof Error ? lastErr.message : String(lastErr);
+    logger.error("OpenAI generateText failed after retries", { error: lastMsg });
+    const status = (lastErr as { status?: number } | null)?.status;
+    const reason = status === 429 || /\b429\b/.test(lastMsg)
+      ? "rate_limit_exhausted"
+      : "server_error_exhausted";
+    options.onError?.({ reason, message: lastMsg, attempts: MAX_ATTEMPTS });
     return null;
   }
 }

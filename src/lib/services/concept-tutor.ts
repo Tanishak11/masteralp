@@ -1,7 +1,14 @@
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
-import { getAIProvider } from "@/lib/ai/provider";
+import { getAIProvider, getActiveConfig } from "@/lib/ai/provider";
 import { retrieveChunks, buildSourceContext } from "@/lib/services/retrieval";
+
+// Diagnostic payload is included in tutor responses only when this is set,
+// so we can inspect prod-only failures without leaking provider errors to
+// regular students.
+function diagnosticEnabled(): boolean {
+  return process.env.TUTOR_DIAGNOSTIC === "1" || process.env.NODE_ENV !== "production";
+}
 
 // ── Concept-aware AI tutor ──────────────────────────────────────────────
 //
@@ -40,6 +47,15 @@ export interface TutorAnswer {
   answer: string;
   citations: TutorCitation[];
   suggestedTopic: string | null; // inferred topic for "Try a practice question"
+  /** Diagnostic payload exposed only when TUTOR_DIAGNOSTIC=1 or in non-prod.
+   *  Lets the operator see WHY a fallback fired (provider error reason +
+   *  message) without redeploying. Never include in normal student UI. */
+  _debug?: {
+    providerError?: { reason: string; message: string; attempts: number };
+    sourceContextChars: number;
+    citationCount: number;
+    model: string | null;
+  };
 }
 
 export async function askTutor(opts: TutorAskOptions): Promise<TutorAnswer> {
@@ -141,25 +157,57 @@ GROUND RULES:
   ];
 
   let answer: string;
+  let providerError: { reason: string; message: string; attempts: number } | undefined;
   try {
     const raw = await getAIProvider().generateText({
       messages,
       maxTokens: 600,
       temperature: 0.3,
+      onError: (info) => { providerError = info; },
     });
-    answer = raw?.trim() || fallbackAnswer(opts.question, conceptName, sourceContext);
+    if (raw && raw.trim()) {
+      answer = raw.trim();
+    } else {
+      // Either generateText returned null (provider error captured above) or
+      // the model returned whitespace. Log enough context to debug from
+      // Cloud Run logs without needing the diagnostic env flag flipped.
+      logger.error("Tutor LLM returned empty answer; falling back", {
+        courseId: opts.courseId,
+        studentId: opts.studentId,
+        conceptId: opts.conceptId ?? null,
+        sourceContextChars: sourceContext.length,
+        citationCount: citations.length,
+        providerError: providerError ?? null,
+      });
+      answer = fallbackAnswer(opts.question, conceptName, sourceContext);
+    }
   } catch (err) {
     logger.error("Tutor generation failed", {
       error: err instanceof Error ? err.message : String(err),
+      courseId: opts.courseId,
     });
+    providerError = {
+      reason: "thrown_exception",
+      message: err instanceof Error ? err.message : String(err),
+      attempts: 0,
+    };
     answer = fallbackAnswer(opts.question, conceptName, sourceContext);
   }
 
-  return {
+  const result: TutorAnswer = {
     answer,
     citations,
     suggestedTopic: conceptName,
   };
+  if (diagnosticEnabled()) {
+    result._debug = {
+      providerError,
+      sourceContextChars: sourceContext.length,
+      citationCount: citations.length,
+      model: getActiveConfig()?.model ?? null,
+    };
+  }
+  return result;
 }
 
 function fallbackAnswer(
