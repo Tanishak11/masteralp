@@ -47,6 +47,21 @@ export const createInterventionSchema = z.object({
 
 export const joinCourseSchema = z.object({
   code: z.string().min(4, "Code must be at least 4 characters").max(10),
+  // Optional unless the course is gated; the join route enforces presence
+  // when needed and returns 400 STUDENT_ID_REQUIRED if a gated course was
+  // posted to without one. Stored after normalization (trim + uppercase).
+  studentId: z.string().trim().min(1).max(32).optional(),
+  // Only set on the second submit when the student has confirmed their ID
+  // is correct despite not being on the roster. Causes a PENDING_REVIEW
+  // enrollment to be created instead of returning ID_NOT_ON_ROSTER.
+  requestReview: z.boolean().optional().default(false),
+});
+
+export const rosterUploadSchema = z.object({
+  studentIds: z
+    .array(z.string().trim().min(1).max(32))
+    .min(1, "Provide at least one student ID")
+    .max(1000, "Max 1000 IDs per upload"),
 });
 
 export const bulkEnrollSchema = z.object({

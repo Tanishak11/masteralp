@@ -2,9 +2,10 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAuth, isErrorResponse, apiError } from "@/lib/api-utils";
 import { z } from "zod/v4";
+import { EnrollmentStatus } from "@/generated/prisma/enums";
 
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ courseId: string }> }
 ) {
   const authResult = await requireAuth();
@@ -13,13 +14,27 @@ export async function GET(
 
   const { courseId } = await params;
 
+  // Optional ?status= filter. Defaults to APPROVED to preserve historical
+  // behavior — every existing caller (gradebook, analytics, dashboard, etc.)
+  // expects only confirmed students. Pass status=PENDING_REVIEW to fetch
+  // the new "awaiting professor review" panel; status=ALL for everything.
+  const statusParam = new URL(req.url).searchParams.get("status");
+  const statusFilter: { status?: EnrollmentStatus } =
+    statusParam === "ALL"
+      ? {}
+      : statusParam === "PENDING_REVIEW"
+        ? { status: EnrollmentStatus.PENDING_REVIEW }
+        : statusParam === "DENIED"
+          ? { status: EnrollmentStatus.DENIED }
+          : { status: EnrollmentStatus.APPROVED };
+
   const isOwner = await db.course.findFirst({
     where: { id: courseId, professorId: userId },
     select: { id: true },
   });
   if (!isOwner) {
     const enrollment = await db.enrollment.findFirst({
-      where: { courseId, studentId: userId! },
+      where: { courseId, studentId: userId!, status: EnrollmentStatus.APPROVED },
     });
     if (!enrollment) {
       return apiError("Course not found", 404);
@@ -27,10 +42,10 @@ export async function GET(
   }
 
   const enrollments = await db.enrollment.findMany({
-    where: { courseId },
+    where: { courseId, ...statusFilter },
     include: {
       student: {
-        select: { id: true, name: true, email: true },
+        select: { id: true, name: true, email: true, studentId: true },
       },
     },
     orderBy: { enrolledAt: "desc" },

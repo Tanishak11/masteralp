@@ -18,7 +18,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { Plus, Users, Loader2, AlertTriangle, ArrowRight, Upload, Search, AlertCircle, RefreshCcw, FileSpreadsheet } from "lucide-react";
+import { Plus, Users, Loader2, AlertTriangle, ArrowRight, Upload, Search, AlertCircle, RefreshCcw, FileSpreadsheet, ShieldCheck, Hourglass, X, CheckCircle2, XCircle, IdCard } from "lucide-react";
 import { toast } from "sonner";
 
 interface MasteryInfo {
@@ -31,10 +31,28 @@ interface MasteryInfo {
 
 interface Enrollment {
   id: string;
-  student: { id: string; name: string; email: string };
+  student: { id: string; name: string; email: string; studentId?: string | null };
   enrolledAt: string;
   mastery?: MasteryInfo;
   attemptAvg?: number | null;
+}
+
+interface PendingEnrollment {
+  id: string;
+  enrolledAt: string;
+  student: { id: string; name: string; email: string; studentId?: string | null };
+}
+
+interface RosterEntry {
+  id: string;
+  studentId: string;
+  createdAt: string;
+}
+
+interface RosterResponse {
+  entries: RosterEntry[];
+  totalCount: number;
+  isGated: boolean;
 }
 
 export default function CourseStudentsPage() {
@@ -47,6 +65,13 @@ export default function CourseStudentsPage() {
   const [bulkEmails, setBulkEmails] = useState("");
   const [bulkAdding, setBulkAdding] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
+
+  // Roster (gated-enrollment SJSU IDs) state
+  const [showRoster, setShowRoster] = useState(false);
+  const [rosterIdsText, setRosterIdsText] = useState("");
+  const [rosterUploading, setRosterUploading] = useState(false);
+  // Track in-flight approve/deny per enrollment so the buttons can spinner.
+  const [actingOn, setActingOn] = useState<string | null>(null);
 
   const { data: enrollments = [], isLoading: loading, isError, refetch } = useQuery<Enrollment[]>({
     queryKey: ["course-students", courseId],
@@ -94,6 +119,123 @@ export default function CourseStudentsPage() {
       }));
     },
   });
+
+  // Pending-review enrollments — students who joined a gated course with an
+  // unrecognized student ID and chose "request manual review".
+  const { data: pending = [] } = useQuery<PendingEnrollment[]>({
+    queryKey: ["course-students-pending", courseId],
+    queryFn: async () => {
+      const res = await fetch(
+        `/api/courses/${courseId}/students?status=PENDING_REVIEW`,
+      );
+      if (!res.ok) throw new Error("Failed to load pending requests");
+      const data = await res.json();
+      return data.enrollments ?? [];
+    },
+  });
+
+  // Approved-IDs roster — empty list = course is wide-open, any non-empty
+  // list = gated, requires matching ID at /student/join.
+  const { data: roster } = useQuery<RosterResponse>({
+    queryKey: ["course-roster", courseId],
+    queryFn: async () => {
+      const res = await fetch(`/api/courses/${courseId}/roster`);
+      if (!res.ok) throw new Error("Failed to load roster");
+      return res.json();
+    },
+  });
+
+  async function handleApprove(enrollmentId: string) {
+    setActingOn(enrollmentId);
+    try {
+      const res = await fetch(
+        `/api/courses/${courseId}/enrollments/${enrollmentId}/approve`,
+        { method: "POST" },
+      );
+      if (!res.ok) throw new Error("Failed to approve");
+      toast.success("Student enrolled");
+      queryClient.invalidateQueries({ queryKey: ["course-students-pending", courseId] });
+      queryClient.invalidateQueries({ queryKey: ["course-students", courseId] });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to approve");
+    } finally {
+      setActingOn(null);
+    }
+  }
+
+  async function handleDeny(enrollmentId: string) {
+    setActingOn(enrollmentId);
+    try {
+      const res = await fetch(
+        `/api/courses/${courseId}/enrollments/${enrollmentId}/deny`,
+        { method: "POST" },
+      );
+      if (!res.ok) throw new Error("Failed to deny");
+      toast.success("Request denied");
+      queryClient.invalidateQueries({ queryKey: ["course-students-pending", courseId] });
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to deny");
+    } finally {
+      setActingOn(null);
+    }
+  }
+
+  async function handleRosterUpload(e: React.FormEvent) {
+    e.preventDefault();
+    setRosterUploading(true);
+    try {
+      const ids = Array.from(
+        new Set(
+          rosterIdsText
+            .split(/[\n,;]+/)
+            .map((s) => s.trim())
+            .filter(Boolean),
+        ),
+      );
+      if (ids.length === 0) {
+        toast.error("Paste at least one student ID");
+        return;
+      }
+      const res = await fetch(`/api/courses/${courseId}/roster`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studentIds: ids }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Roster upload failed");
+      }
+      const result = await res.json();
+      const parts = [`${result.added} added`];
+      if (result.skipped > 0) parts.push(`${result.skipped} duplicates skipped`);
+      if (result.autoApproved > 0)
+        parts.push(`${result.autoApproved} pending requests auto-approved`);
+      toast.success(parts.join(" • "));
+      setRosterIdsText("");
+      setShowRoster(false);
+      queryClient.invalidateQueries({ queryKey: ["course-roster", courseId] });
+      if (result.autoApproved > 0) {
+        queryClient.invalidateQueries({ queryKey: ["course-students-pending", courseId] });
+        queryClient.invalidateQueries({ queryKey: ["course-students", courseId] });
+      }
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed");
+    } finally {
+      setRosterUploading(false);
+    }
+  }
+
+  async function handleRosterDelete(entryId: string) {
+    const res = await fetch(`/api/courses/${courseId}/roster/${entryId}`, {
+      method: "DELETE",
+    });
+    if (res.ok) {
+      toast.success("ID removed");
+      queryClient.invalidateQueries({ queryKey: ["course-roster", courseId] });
+    } else {
+      toast.error("Failed to remove ID");
+    }
+  }
 
   async function handleEnroll(e: React.FormEvent) {
     e.preventDefault();
@@ -188,6 +330,8 @@ export default function CourseStudentsPage() {
     );
   }
 
+  const isGated = (roster?.totalCount ?? 0) > 0;
+
   return (
     <>
       <div className="flex items-center justify-between mb-6">
@@ -208,6 +352,136 @@ export default function CourseStudentsPage() {
           </Button>
         </div>
       </div>
+
+      {/* ─── Pending review panel (only when there's pending) ─────────── */}
+      {pending.length > 0 && (
+        <Card className="mb-4 border-amber-300/60 bg-amber-50/30 dark:bg-amber-950/10">
+          <CardContent className="py-4">
+            <div className="flex items-center gap-2 mb-3">
+              <Hourglass className="h-4 w-4 text-amber-700" />
+              <h3 className="text-sm font-semibold">
+                {pending.length} request{pending.length !== 1 ? "s" : ""} awaiting your review
+              </h3>
+            </div>
+            <p className="text-xs text-muted-foreground mb-3">
+              These students entered a student ID that wasn&apos;t on the
+              roster, then asked for manual review. Approve to enroll them.
+            </p>
+            <div className="space-y-2">
+              {pending.map((p) => (
+                <div
+                  key={p.id}
+                  className="flex items-center gap-3 rounded-md border bg-background px-3 py-2"
+                >
+                  <Avatar className="h-8 w-8">
+                    <AvatarFallback className="text-xs">
+                      {p.student.name
+                        .split(" ")
+                        .map((n) => n[0])
+                        .join("")
+                        .toUpperCase()
+                        .slice(0, 2)}
+                    </AvatarFallback>
+                  </Avatar>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">{p.student.name}</p>
+                    <p className="text-xs text-muted-foreground truncate">
+                      {p.student.email}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0 text-xs">
+                    <IdCard className="h-3.5 w-3.5 text-muted-foreground" />
+                    <span className="font-mono">
+                      {p.student.studentId ?? "—"}
+                    </span>
+                  </div>
+                  <div className="flex gap-1 shrink-0">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="h-8 px-2 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-800"
+                      disabled={actingOn === p.id}
+                      onClick={() => handleApprove(p.id)}
+                    >
+                      {actingOn === p.id ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <>
+                          <CheckCircle2 className="h-3.5 w-3.5 mr-1" />
+                          Approve
+                        </>
+                      )}
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-8 px-2 text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      disabled={actingOn === p.id}
+                      onClick={() => handleDeny(p.id)}
+                    >
+                      <XCircle className="h-3.5 w-3.5 mr-1" />
+                      Deny
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+
+      {/* ─── Roster (approved IDs) panel ───────────────────────────────── */}
+      <Card className="mb-4">
+        <CardContent className="py-4">
+          <div className="flex items-center justify-between gap-3 mb-2">
+            <div className="flex items-center gap-2">
+              <ShieldCheck
+                className={`h-4 w-4 ${isGated ? "text-emerald-700" : "text-muted-foreground"}`}
+              />
+              <h3 className="text-sm font-semibold">
+                Approved student IDs
+              </h3>
+              <Badge
+                variant={isGated ? "default" : "secondary"}
+                className="text-[11px]"
+              >
+                {isGated
+                  ? `${roster?.totalCount} on roster — gating ON`
+                  : "0 on roster — gating OFF"}
+              </Badge>
+            </div>
+            <Button size="sm" variant="outline" onClick={() => setShowRoster(true)}>
+              <Upload className="mr-2 h-3.5 w-3.5" />
+              Upload IDs
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground mb-3">
+            {isGated
+              ? "Students must enter a student ID matching this list to join. Mismatches can request manual review."
+              : "Upload student IDs to require ID verification at join time. Until then, anyone with the join code can enroll."}
+          </p>
+          {roster && roster.entries.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto">
+              {roster.entries.map((entry) => (
+                <span
+                  key={entry.id}
+                  className="inline-flex items-center gap-1 rounded-md border bg-muted/40 px-2 py-0.5 text-xs font-mono"
+                >
+                  {entry.studentId}
+                  <button
+                    type="button"
+                    onClick={() => handleRosterDelete(entry.id)}
+                    className="text-muted-foreground hover:text-destructive ml-0.5"
+                    aria-label={`Remove ${entry.studentId}`}
+                  >
+                    <X className="h-3 w-3" />
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+        </CardContent>
+      </Card>
 
       {enrollments.length > 5 && (
         <div className="relative mb-4">
@@ -426,6 +700,91 @@ export default function CourseStudentsPage() {
               <Button type="submit" disabled={bulkAdding}>
                 {bulkAdding ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
                 Enroll all
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={showRoster} onOpenChange={setShowRoster}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Upload approved student IDs</DialogTitle>
+            <DialogDescription>
+              Paste one student ID per line, or upload a CSV. The course
+              becomes &quot;gated&quot; once any IDs are uploaded — students
+              joining must enter a matching ID.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleRosterUpload} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="roster-ids-csv" className="cursor-pointer">
+                <span className="inline-flex items-center gap-2 rounded-md border border-dashed border-border bg-muted/30 px-3 py-2 text-sm hover:bg-muted/50 transition-colors">
+                  <FileSpreadsheet className="h-4 w-4 text-muted-foreground" />
+                  Upload IDs.csv
+                </span>
+              </Label>
+              <input
+                id="roster-ids-csv"
+                type="file"
+                accept=".csv,text/csv,text/plain"
+                className="sr-only"
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  const reader = new FileReader();
+                  reader.onload = () => {
+                    // Take the first non-empty cell of every row. Handles
+                    // both single-column ID lists and SIS exports where
+                    // the ID is the first column.
+                    const text = String(reader.result ?? "");
+                    const ids = text
+                      .split(/\r?\n/)
+                      .map((line) => {
+                        const cells = line.split(",").map((c) =>
+                          c.trim().replace(/^"|"$/g, ""),
+                        );
+                        return cells.find((c) => c.length > 0) ?? "";
+                      })
+                      .filter(Boolean);
+                    if (ids.length === 0) {
+                      toast.error("No IDs found in CSV");
+                      return;
+                    }
+                    setRosterIdsText(
+                      rosterIdsText.trim()
+                        ? `${rosterIdsText.trim()}\n${ids.join("\n")}`
+                        : ids.join("\n"),
+                    );
+                    toast.success(`Loaded ${ids.length} ID${ids.length !== 1 ? "s" : ""} from CSV`);
+                  };
+                  reader.readAsText(file);
+                  e.target.value = "";
+                }}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>Student IDs</Label>
+              <Textarea
+                value={rosterIdsText}
+                onChange={(e) => setRosterIdsText(e.target.value)}
+                placeholder={"012345001\n012345002\n012345003"}
+                rows={8}
+                className="font-mono"
+              />
+              <p className="text-xs text-muted-foreground">
+                IDs are normalized (trimmed + uppercased) and de-duplicated. Any
+                pending review requests matching a newly-uploaded ID are
+                auto-approved.
+              </p>
+            </div>
+            <div className="flex justify-end gap-3">
+              <Button variant="ghost" type="button" onClick={() => setShowRoster(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={rosterUploading}>
+                {rosterUploading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                Upload
               </Button>
             </div>
           </form>

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { requireAuth, isErrorResponse, apiError } from "@/lib/api-utils";
+import { APPROVED_ONLY } from "@/lib/enrollment-filters";
 
 export async function GET(
   _req: Request,
@@ -19,8 +20,13 @@ export async function GET(
   if (!assessment) {
     return apiError("Assessment not found", 404);
   }
+  // Filter to APPROVED — pending/denied enrollments must NOT see exam content.
   const enrollment = await db.enrollment.findFirst({
-    where: { courseId: assessment.courseId, studentId: userId! },
+    where: {
+      courseId: assessment.courseId,
+      studentId: userId!,
+      ...APPROVED_ONLY,
+    },
   });
   if (!enrollment) {
     return apiError("Not enrolled in this course", 403);

@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { NextResponse } from "next/server";
 
 import { requireAuth, isErrorResponse } from "@/lib/api-utils";
+import { APPROVED_ONLY } from "@/lib/enrollment-filters";
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ courseId: string }> }
@@ -23,7 +24,9 @@ export async function GET(
 
   const [enrollments, assessments, attempts] = await Promise.all([
     db.enrollment.findMany({
-      where: { courseId },
+      // Filter to APPROVED — pending/denied students must NOT appear in
+      // the gradebook (and would have no graded attempts anyway).
+      where: { courseId, ...APPROVED_ONLY },
       include: { student: { select: { id: true, name: true, email: true } } },
       orderBy: { student: { name: "asc" } },
     }),

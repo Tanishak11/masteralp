@@ -355,6 +355,12 @@ model User {
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
+  /// External institutional ID (e.g. SJSU 9-digit student ID). Stored as
+  /// free string — no format validation, since SJSU IDs vary in edge
+  /// cases and we don't want to reject legitimate students at exam time.
+  /// Captured at gated-course join time, not at signup.
+  studentId String?
+
   // Subscription / billing — no card data ever stored here.
   paymentStatus         PaymentStatus @default(UNPAID)
   stripeCustomerId      String?       @unique
@@ -421,9 +427,12 @@ model User {
   flashcardReviews    FlashcardReview[]
   workedExamples      WorkedExample[]
 
+  rosterEntriesAdded CourseRosterEntry[] @relation("RosterEntryAdder")
+
   @@index([universityId])
   @@index([role])
   @@index([approvalStatus, role])
+  @@index([studentId])
   @@map("users")
 }
 
@@ -448,7 +457,7 @@ model Course {
   /// Optional free-text label identifying this course as a pilot
   /// (e.g. "SJSU CS 47 Spring 2026"). Null for non-pilot courses. Used by
   /// /ops/pilots to roll up pilot health across tenants.
-  pilotLabel  String?
+  pilotLabel String?
 
   enrollments        Enrollment[]
   topics             Topic[]
@@ -472,6 +481,11 @@ model Course {
 
   aiUsageEvents AIUsageEvent[]
 
+  /// SJSU-style gated enrollment: when one or more roster entries exist,
+  /// the course is "gated" and join requires a matching student ID.
+  /// Empty roster = wide-open join (current default behavior).
+  rosterEntries CourseRosterEntry[]
+
   @@unique([code, term, universityId])
   @@index([professorId])
   @@index([universityId])
@@ -479,18 +493,54 @@ model Course {
   @@map("courses")
 }
 
+/// Status of an Enrollment row. APPROVED is the default for backward
+/// compatibility — every pre-existing row is grandfathered. PENDING_REVIEW
+/// is created when a student joins a gated course with an ID NOT on the
+/// roster but explicitly requests manual review. DENIED is set by the
+/// professor on the pending-review UI; the row is kept (not deleted) so
+/// the unique (courseId, studentId) slot stays occupied and prevents
+/// re-spam from the same student.
+enum EnrollmentStatus {
+  APPROVED
+  PENDING_REVIEW
+  DENIED
+}
+
 model Enrollment {
-  id         String   @id @default(cuid())
+  id         String           @id @default(cuid())
   courseId   String
   studentId  String
-  enrolledAt DateTime @default(now())
+  enrolledAt DateTime         @default(now())
+  status     EnrollmentStatus @default(APPROVED)
 
   course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
   student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@unique([courseId, studentId])
   @@index([studentId])
+  @@index([courseId, status])
   @@map("enrollments")
+}
+
+/// Approved external student IDs for a gated course. The professor uploads
+/// these (e.g. SJSU 9-digit IDs) and at join time we check that the
+/// student-supplied ID matches a row here. The mere presence of any rows
+/// for a course enables gating; deletion of all rows reverts the course
+/// to wide-open join. Hard-delete only — removing a roster entry does NOT
+/// kick already-enrolled students out.
+model CourseRosterEntry {
+  id        String   @id @default(cuid())
+  courseId  String
+  studentId String
+  addedById String
+  createdAt DateTime @default(now())
+
+  course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  addedBy User   @relation("RosterEntryAdder", fields: [addedById], references: [id])
+
+  @@unique([courseId, studentId])
+  @@index([courseId])
+  @@map("course_roster_entries")
 }
 
 // ─── COURSE TAXONOMY ─────────────────────────────────────────────────────────
@@ -501,11 +551,11 @@ model Topic {
   name      String
   sortOrder Int    @default(0)
 
-  course            Course                 @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  questions         QuestionTopic[]
-  mastery           TopicMastery[]
-  syllabusLessons   SyllabusLessonTopic[]
-  syllabusKeyDates  SyllabusKeyDateTopic[]
+  course           Course                 @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  questions        QuestionTopic[]
+  mastery          TopicMastery[]
+  syllabusLessons  SyllabusLessonTopic[]
+  syllabusKeyDates SyllabusKeyDateTopic[]
 
   @@unique([courseId, name])
   @@map("topics")
@@ -517,13 +567,13 @@ model Concept {
   name      String
   sortOrder Int    @default(0)
 
-  course            Course                    @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  questions         QuestionConcept[]
-  mastery           ConceptMastery[]
-  syllabusLessons   SyllabusLessonConcept[]
-  syllabusKeyDates  SyllabusKeyDateConcept[]
-  flashcards        Flashcard[]
-  workedExamples    WorkedExample[]
+  course           Course                   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  questions        QuestionConcept[]
+  mastery          ConceptMastery[]
+  syllabusLessons  SyllabusLessonConcept[]
+  syllabusKeyDates SyllabusKeyDateConcept[]
+  flashcards       Flashcard[]
+  workedExamples   WorkedExample[]
 
   /// Prerequisite graph — concepts this one depends on, and concepts that
   /// depend on this one. Used to enforce pedagogical sequencing so we don't
@@ -569,8 +619,8 @@ model FlashcardReview {
   flashcardId    String
   studentId      String
   easeFactor     Float     @default(2.5) // 1.3..3.0, SM-2 easiness
-  intervalDays   Int       @default(0)   // days until next review
-  repetitions    Int       @default(0)   // successful-streak count
+  intervalDays   Int       @default(0) // days until next review
+  repetitions    Int       @default(0) // successful-streak count
   dueAt          DateTime
   lastReviewedAt DateTime?
   lastGrade      Int? // 0=Again 1=Hard 2=Good 3=Easy
@@ -587,14 +637,14 @@ model FlashcardReview {
 /// per student; regenerable via POST. Steps stored as JSON so we can show
 /// hint + reveal independently without a second table.
 model WorkedExample {
-  id        String   @id @default(cuid())
-  conceptId String
-  studentId String
-  problem   String
-  steps     Json // [{ hint, reveal }]
-  finalAnswer  String?
-  whyItWorks   String?
-  createdAt DateTime @default(now())
+  id          String   @id @default(cuid())
+  conceptId   String
+  studentId   String
+  problem     String
+  steps       Json // [{ hint, reveal }]
+  finalAnswer String?
+  whyItWorks  String?
+  createdAt   DateTime @default(now())
 
   concept Concept @relation(fields: [conceptId], references: [id], onDelete: Cascade)
   student User    @relation(fields: [studentId], references: [id], onDelete: Cascade)
@@ -1564,10 +1614,14 @@ model StudyMission {
   status            MissionStatus @default(PENDING)
   assignedBy        String?
   completedAt       DateTime?
-  /** For spaced-repetition REVIEW missions: when the review is due.
-   *  Missions with scheduledAt > now() are hidden from the active queue. */
+  /**
+   * For spaced-repetition REVIEW missions: when the review is due.
+   * Missions with scheduledAt > now() are hidden from the active queue.
+   */
   scheduledAt       DateTime?
-  /** Denormalized topic name for quick display + dedup checks. */
+  /**
+   * Denormalized topic name for quick display + dedup checks.
+   */
   topicName         String?
   createdAt         DateTime      @default(now())
 
@@ -2071,7 +2125,7 @@ model MicroLessonView {
 model StudySession {
   id                 String           @id @default(cuid())
   studentId          String
-  courseId            String
+  courseId           String
   conceptId          String?
   topicId            String?
   topicName          String
@@ -2149,47 +2203,47 @@ model SessionQuestion {
 /// daily-composer current-week boost — unreviewed syllabi don't affect
 /// student-facing mission selection.
 model Syllabus {
-  id                 String              @id @default(cuid())
-  courseId           String              @unique
-  title              String
-  description        String?
-  termStartDate      DateTime
-  termEndDate        DateTime
+  id               String              @id @default(cuid())
+  courseId         String              @unique
+  title            String
+  description      String?
+  termStartDate    DateTime
+  termEndDate      DateTime
   /// 0=Sun..6=Sat; used to align calendar weeks with the institution's schedule.
-  weekStartsOn       Int                 @default(1)
+  weekStartsOn     Int                 @default(1)
   /// IANA timezone for day-boundary math. Defaults to Pacific for the
   /// Stanford pilot; should be set from the University row later.
-  timeZone           String              @default("America/Los_Angeles")
-  sourceType         SyllabusSourceType
-  sourceMaterialId   String?
+  timeZone         String              @default("America/Los_Angeles")
+  sourceType       SyllabusSourceType
+  sourceMaterialId String?
   /// Snapshot of the text we fed the LLM. Kept so `/reparse` is deterministic
   /// against the same source even after the Material is deleted or re-OCRed.
-  sourceRawText      String?             @db.Text
-  parseStatus        SyllabusParseStatus @default(PENDING)
-  parseError         String?
-  parseVersion       Int                 @default(0)
-  parseModel         String?
+  sourceRawText    String?             @db.Text
+  parseStatus      SyllabusParseStatus @default(PENDING)
+  parseError       String?
+  parseVersion     Int                 @default(0)
+  parseModel       String?
   /// Professor flipped the reviewed-and-good switch. Gates mastery coupling.
-  isPublished        Boolean             @default(false)
+  isPublished      Boolean             @default(false)
   /// Course-level grade composition, e.g. [{category:"Midterms", weight:0.40, notes?}, ...].
   /// Null when the syllabus doesn't include an explicit weight table.
-  gradeBreakdown     Json?
+  gradeBreakdown   Json?
   /// Phase A course-level parser extras: officeHours (array of {person, time, location}),
   /// gradingPolicy ({latePolicy?, regradePolicy?, curveMode}). Single JSON column
   /// keeps the migration minimal; Phase B will normalize if the UI demands it.
-  metadata           Json?
+  metadata         Json?
   /// Phase A quality report from the parser (coverage ratio, sparse weeks, etc.).
   /// Written on every parse/reparse so the professor-review UI can visualise
   /// where extraction fell short.
-  parseQuality       Json?
+  parseQuality     Json?
   /// Phase A: true when the parser had to run a second-pass enrichment call.
   /// Used by the UI to push the professor toward review.
-  enrichmentUsed     Boolean             @default(false)
-  createdAt          DateTime            @default(now())
-  updatedAt          DateTime            @updatedAt
+  enrichmentUsed   Boolean             @default(false)
+  createdAt        DateTime            @default(now())
+  updatedAt        DateTime            @updatedAt
 
-  course         Course              @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  sourceMaterial Material?           @relation("SyllabusSourceMaterial", fields: [sourceMaterialId], references: [id], onDelete: SetNull)
+  course         Course            @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  sourceMaterial Material?         @relation("SyllabusSourceMaterial", fields: [sourceMaterialId], references: [id], onDelete: SetNull)
   weeks          SyllabusWeek[]
   lessons        SyllabusLesson[]
   keyDates       SyllabusKeyDate[]
@@ -2199,24 +2253,24 @@ model Syllabus {
 }
 
 model SyllabusWeek {
-  id          String   @id @default(cuid())
-  syllabusId  String
+  id         String   @id @default(cuid())
+  syllabusId String
   /// 1-indexed, stable even if dates shift.
-  weekNumber  Int
-  startDate   DateTime
-  endDate     DateTime
-  title       String?
-  theme       String?
-  isBreak     Boolean  @default(false)
-  sortOrder   Int      @default(0)
-  notesMd     String?  @db.Text
+  weekNumber Int
+  startDate  DateTime
+  endDate    DateTime
+  title      String?
+  theme      String?
+  isBreak    Boolean  @default(false)
+  sortOrder  Int      @default(0)
+  notesMd    String?  @db.Text
   /// Phase A week-level parser extras: textbookChapters (string[]),
   /// estimatedStudentHours (int). JSON for now, normalized in Phase B.
-  metadata    Json?
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
-  syllabus Syllabus         @relation(fields: [syllabusId], references: [id], onDelete: Cascade)
+  syllabus Syllabus          @relation(fields: [syllabusId], references: [id], onDelete: Cascade)
   lessons  SyllabusLesson[]
   keyDates SyllabusKeyDate[]
 
@@ -2226,33 +2280,33 @@ model SyllabusWeek {
 }
 
 model SyllabusLesson {
-  id                  String             @id @default(cuid())
-  syllabusId          String
-  weekId              String
+  id                 String             @id @default(cuid())
+  syllabusId         String
+  weekId             String
   /// 1-indexed within week (1, 2, 3…).
-  lessonNumber        Int
+  lessonNumber       Int
   /// Cumulative lecture number over the whole term, e.g. "Lecture 17". Optional.
-  globalLessonNumber  Int?
-  kind                SyllabusLessonKind @default(LECTURE)
-  title               String
-  summary             String?
-  scheduledAt         DateTime?
-  durationMinutes     Int?
-  sortOrder           Int                @default(0)
-  notesMd             String?            @db.Text
+  globalLessonNumber Int?
+  kind               SyllabusLessonKind @default(LECTURE)
+  title              String
+  summary            String?
+  scheduledAt        DateTime?
+  durationMinutes    Int?
+  sortOrder          Int                @default(0)
+  notesMd            String?            @db.Text
   /// Phase A lesson-level parser extras: readings (array of {source, chapters?,
   /// pages?, priority}), learningOutcomes (string[]), prerequisiteConcepts (string[]).
   /// JSON for now; Phase B will normalize readings into a dedicated table.
-  metadata            Json?
-  createdAt           DateTime           @default(now())
-  updatedAt           DateTime           @updatedAt
+  metadata           Json?
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
 
-  syllabus   Syllabus                     @relation(fields: [syllabusId], references: [id], onDelete: Cascade)
-  week       SyllabusWeek                 @relation(fields: [weekId], references: [id], onDelete: Cascade)
+  syllabus   Syllabus                  @relation(fields: [syllabusId], references: [id], onDelete: Cascade)
+  week       SyllabusWeek              @relation(fields: [weekId], references: [id], onDelete: Cascade)
   topics     SyllabusLessonTopic[]
   concepts   SyllabusLessonConcept[]
   objectives SyllabusLessonObjective[]
-  materials  Material[]                   @relation("MaterialSyllabusLesson")
+  materials  Material[]                @relation("MaterialSyllabusLesson")
 
   @@unique([weekId, lessonNumber])
   @@index([syllabusId, scheduledAt])
@@ -2371,9 +2425,9 @@ model SyllabusKeyDate {
   createdAt      DateTime            @default(now())
   updatedAt      DateTime            @updatedAt
 
-  syllabus   Syllabus      @relation(fields: [syllabusId], references: [id], onDelete: Cascade)
-  week       SyllabusWeek? @relation(fields: [weekId], references: [id], onDelete: SetNull)
-  assessment Assessment?   @relation(fields: [assessmentId], references: [id], onDelete: SetNull)
+  syllabus   Syllabus                 @relation(fields: [syllabusId], references: [id], onDelete: Cascade)
+  week       SyllabusWeek?            @relation(fields: [weekId], references: [id], onDelete: SetNull)
+  assessment Assessment?              @relation(fields: [assessmentId], references: [id], onDelete: SetNull)
   topics     SyllabusKeyDateTopic[]
   concepts   SyllabusKeyDateConcept[]
 

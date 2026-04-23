@@ -2,6 +2,7 @@ import { db } from "@/lib/db";
 import { NextResponse } from "next/server";
 
 import { requireAuth, isErrorResponse } from "@/lib/api-utils";
+import { APPROVED_ONLY } from "@/lib/enrollment-filters";
 export async function GET(
   _req: Request,
   { params }: { params: Promise<{ courseId: string }> }
@@ -12,8 +13,10 @@ export async function GET(
 
   const { courseId } = await params;
 
+  // Filter to APPROVED — pending/denied enrollments must NOT show up on
+  // the leaderboard (and would have no scored attempts anyway).
   const enrollments = await db.enrollment.findMany({
-    where: { courseId },
+    where: { courseId, ...APPROVED_ONLY },
     select: {
       studentId: true,
       student: { select: { id: true, name: true } },
