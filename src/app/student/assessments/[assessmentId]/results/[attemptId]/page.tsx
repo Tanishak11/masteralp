@@ -5,7 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
-import { Button } from "@/components/ui/button";
+import { buttonVariants } from "@/components/ui/button-variants";
 import {
   CheckCircle2,
   XCircle,
@@ -334,14 +334,13 @@ export default async function ResultsPage({
           )}
 
           <div className="flex gap-3 mb-8">
-            <Button asChild>
-              <Link
-                href={`/student/assessments/${assessmentId}/study-plan/${attemptId}`}
-              >
-                <BookOpen className="mr-2 h-4 w-4" />
-                View Study Plan
-              </Link>
-            </Button>
+            <Link
+              href={`/student/assessments/${assessmentId}/study-plan/${attemptId}`}
+              className={buttonVariants()}
+            >
+              <BookOpen className="mr-2 h-4 w-4" />
+              View Study Plan
+            </Link>
           </div>
         </>
       )}
