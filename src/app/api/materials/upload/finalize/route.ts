@@ -36,6 +36,9 @@ interface FinalizeRequest {
   fileSize: number;
   folderId?: string | null;
   courseId?: string | null;
+  /** Optional. When false, the material is excluded from every
+   *  student-facing AI retrieval path. Defaults to true. */
+  studentUse?: boolean;
 }
 
 export async function POST(req: Request) {
@@ -59,6 +62,7 @@ export async function POST(req: Request) {
     fileSize,
     folderId,
     courseId,
+    studentUse,
   } = body;
 
   if (
@@ -133,6 +137,9 @@ export async function POST(req: Request) {
         fileSize,
         storagePath: path,
         processingStatus: "PENDING",
+        // Explicit false disables student-side AI use; anything else
+        // (undefined included) defaults to true via the DB default.
+        studentUse: studentUse === false ? false : true,
       },
     });
 

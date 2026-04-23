@@ -6,7 +6,7 @@ import Link from "next/link";
 import {
   MoreVertical, Brain, Clock, BookOpen, Target, Sparkles, GraduationCap,
   Loader2, CheckCircle2, AlertCircle, Trash2, Pencil, RefreshCcw,
-  BarChart3, Layers, Zap,
+  BarChart3, Layers, Zap, EyeOff, Eye,
 } from "lucide-react";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
@@ -50,9 +50,14 @@ interface MaterialIntelligenceCardProps {
   basePath?: string;
   readOnly?: boolean;
   compact?: boolean;
+  /** Whether the professor has opted this material into student-side AI.
+   *  Defaults to true. When false, the card shows a "Hidden from student AI"
+   *  indicator and the menu offers a one-click toggle back on. */
+  studentUse?: boolean;
   onRename?: (id: string) => void;
   onDelete?: (id: string) => void;
   onReprocess?: (id: string) => void;
+  onToggleStudentUse?: (id: string, next: boolean) => void;
 }
 
 const TYPE_LABELS: Record<string, { label: string; color: string }> = {
@@ -88,8 +93,9 @@ export function MaterialIntelligenceCard({
   estimatedStudyMins, qualityScore, moduleOrUnit, chapterRef,
   recommendedUses = [], processingStatus, analysisStatus,
   createdAt, owner, insight, topics = [], concepts = [],
-  folder, _count, relevanceScore, basePath = "/student/materials",
-  readOnly, compact, onRename, onDelete, onReprocess,
+  folder, _count, relevanceScore, basePath = "/professor/materials",
+  readOnly, compact, studentUse = true,
+  onRename, onDelete, onReprocess, onToggleStudentUse,
 }: MaterialIntelligenceCardProps) {
   const isReady = processingStatus === "READY";
   const isFailed = processingStatus === "FAILED";
@@ -169,6 +175,15 @@ export function MaterialIntelligenceCard({
           {relevanceScore != null && relevanceScore > 0 && (
             <Badge variant="secondary" className="gap-1 text-[10px] font-normal text-info bg-info/10 dark:text-blue-400 dark:bg-blue-950/30">
               <Zap className="h-3 w-3" /> Relevant
+            </Badge>
+          )}
+          {!studentUse && (
+            <Badge
+              variant="secondary"
+              className="gap-1 text-[10px] font-normal text-muted-foreground bg-muted"
+              title="This material is excluded from the student tutor, study plans, and micro-lessons."
+            >
+              <EyeOff className="h-3 w-3" /> Hidden from student AI
             </Badge>
           )}
         </div>
@@ -264,6 +279,15 @@ export function MaterialIntelligenceCard({
             {(isFailed || isReady) && (
               <DropdownMenuItem onClick={() => onReprocess?.(id)}>
                 <RefreshCcw className="mr-2 h-4 w-4" />Reprocess
+              </DropdownMenuItem>
+            )}
+            {onToggleStudentUse && (
+              <DropdownMenuItem onClick={() => onToggleStudentUse(id, !studentUse)}>
+                {studentUse ? (
+                  <><EyeOff className="mr-2 h-4 w-4" />Hide from student AI</>
+                ) : (
+                  <><Eye className="mr-2 h-4 w-4" />Allow in student AI</>
+                )}
               </DropdownMenuItem>
             )}
             <DropdownMenuSeparator />

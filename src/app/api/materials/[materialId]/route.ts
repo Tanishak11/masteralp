@@ -64,6 +64,11 @@ export async function PATCH(
   if (body.tags !== undefined) {
     updates.tags = body.tags;
   }
+  if (typeof body.studentUse === "boolean") {
+    // Professors toggle this after upload to exclude a material from
+    // student-side AI retrieval without having to re-upload it.
+    updates.studentUse = body.studentUse;
+  }
 
   if (body.action === "reprocess") {
     await reprocessMaterial(materialId, userId);

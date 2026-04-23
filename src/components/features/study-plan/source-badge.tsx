@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { FileText, GraduationCap, Sparkles } from "lucide-react";
 
@@ -9,9 +8,9 @@ interface SourceBadgeProps {
   title: string;
   detail?: string;
   className?: string;
-  /** When present, the badge becomes an anchor that deep-links to the
-   *  exact chunk in the student's materials page. Enables "click this
-   *  reference to read the section that grounds your mission". */
+  /** Historically enabled a click-through to the student material page.
+   *  Accepted for callsite compatibility but intentionally ignored: students
+   *  no longer have a material detail view. */
   materialId?: string;
   chunkId?: string;
   matchReason?: string;
@@ -29,46 +28,11 @@ export function SourceBadge({
   title,
   detail,
   className,
-  materialId,
-  chunkId,
   matchReason,
 }: SourceBadgeProps) {
   const config = TYPE_CONFIG[type];
   const Icon = config.icon;
-
-  const content = (
-    <>
-      <Icon className="h-3 w-3" />
-      <span className="font-medium">{title}</span>
-      {detail && <span className="opacity-70">· {detail}</span>}
-    </>
-  );
-
-  const isClickable = !!materialId;
-  const href = materialId
-    ? chunkId
-      ? `/student/materials/${materialId}?chunk=${chunkId}`
-      : `/student/materials/${materialId}`
-    : null;
-
   const tooltip = matchReason ? `Why: ${matchReason}` : undefined;
-
-  if (isClickable && href) {
-    return (
-      <Link
-        href={href}
-        title={tooltip}
-        className={cn(
-          "inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs transition-colors",
-          config.accent,
-          "hover:opacity-90 hover:underline",
-          className
-        )}
-      >
-        {content}
-      </Link>
-    );
-  }
 
   return (
     <span
@@ -79,7 +43,9 @@ export function SourceBadge({
         className
       )}
     >
-      {content}
+      <Icon className="h-3 w-3" />
+      <span className="font-medium">{title}</span>
+      {detail && <span className="opacity-70">· {detail}</span>}
     </span>
   );
 }

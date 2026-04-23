@@ -231,6 +231,7 @@ enum LearningEventType {
   USER_ARCHIVED
   USER_RESTORED
   USER_DELETED
+  USER_PURGED
   USER_STAFF_GRANTED
   USER_STAFF_REVOKED
   CLASS_REVIEW_GENERATED
@@ -1205,6 +1206,12 @@ model Material {
   /// existing materials without lesson tagging continue to work unchanged.
   syllabusLessonId String?
 
+  /// When false, this material is excluded from every student-facing AI
+  /// retrieval path (tutor, micro-lessons, study-plan grounding). Professor
+  /// tooling continues to read the material normally. Default true to keep
+  /// existing materials behaving exactly as before.
+  studentUse Boolean @default(true)
+
   user               User                     @relation(fields: [userId], references: [id], onDelete: Cascade)
   folder             MaterialFolder?          @relation(fields: [folderId], references: [id], onDelete: SetNull)
   chunks             MaterialChunk[]
@@ -1233,6 +1240,7 @@ model Material {
   @@index([materialType])
   @@index([moduleOrUnit])
   @@index([syllabusLessonId])
+  @@index([studentUse])
   @@map("materials")
 }
 

@@ -14,10 +14,14 @@ export async function generateMicroLesson(
   lessonType: string = "CONCEPT_BREAKDOWN",
   context?: { missedQuestion?: string; weaknessNote?: string }
 ): Promise<MicroLessonContent> {
+  // Only pull from materials the professor has allowed to flow into
+  // student-side AI. `audience: "student"` below enforces the same rule
+  // inside retrieveChunks — this is belt-and-suspenders.
   const materials = await db.material.findMany({
     where: {
       courseId,
       processingStatus: "READY",
+      studentUse: true,
     },
     select: { id: true, title: true, userId: true },
     take: 20,
@@ -25,19 +29,31 @@ export async function generateMicroLesson(
 
   const materialIds = materials.map((m) => m.id);
   let sourceContext = "";
-  const sourceRefs: string[] = [];
+  // Citations are stored as { topic, snippet } so the student UI can render
+  // a topic label with the grounding passage on click. The stored column
+  // (micro_lessons.sourceReferences) is a JSON type so we don't need a
+  // migration for the shape change; legacy string[] data still renders.
+  const sourceRefs: { topic: string; snippet: string }[] = [];
 
   if (materialIds.length > 0) {
     const chunks = await retrieveChunks({
       materialIds,
       query: topicName,
+      topicHints: [topicName],
       topK: 10,
       userId: studentId,
       allowedUserIds: materials.map((m) => m.userId),
+      audience: "student",
     });
     sourceContext = buildSourceContext(chunks, 4000);
+    const seen = new Set<string>();
     for (const c of chunks) {
-      sourceRefs.push(c.materialTitle);
+      const topic = c.matchedTopic ?? topicName;
+      const snippet = c.text.slice(0, 240);
+      const key = `${topic}::${snippet.slice(0, 40)}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      sourceRefs.push({ topic, snippet });
     }
   }
 
@@ -110,7 +126,7 @@ ${sourceContext ? `\nSOURCE MATERIALS:\n${sourceContext}` : "\nNo source materia
     return {
       ...parsed,
       lessonType,
-      sourceReferences: [...new Set(sourceRefs)],
+      sourceReferences: sourceRefs,
     };
   } catch (err) {
     logger.error("Micro-lesson generation failed", { error: err instanceof Error ? err.message : String(err) });
@@ -121,7 +137,7 @@ ${sourceContext ? `\nSOURCE MATERIALS:\n${sourceContext}` : "\nNo source materia
 function buildFallbackMicroLesson(
   topicName: string,
   lessonType: string,
-  sourceRefs: string[]
+  sourceRefs: { topic: string; snippet: string }[]
 ): MicroLessonContent {
   return {
     title: `Quick Learn: ${topicName}`,

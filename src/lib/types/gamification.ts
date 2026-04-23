@@ -235,7 +235,10 @@ export interface MicroLessonContent {
     correctIndex: number;
     explanation: string;
   } | null;
-  sourceReferences: string[];
+  /** Snippet-backed citations shown to students. Stored as JSON in
+   *  `micro_lessons.sourceReferences`; legacy rows contain plain title
+   *  strings (no snippet), so the rendering layer accepts both shapes. */
+  sourceReferences: Array<string | { topic: string; snippet: string }>;
   lessonType: string;
   difficulty: string;
 }

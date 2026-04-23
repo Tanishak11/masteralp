@@ -16,7 +16,6 @@ import {
   MessageSquare,
   Settings,
   UserPlus,
-  FileText,
   Sparkles,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -51,8 +50,7 @@ const navGroups = [
   {
     label: "Resources",
     items: [
-      { name: "Materials", href: "/student/materials", icon: FileText, shortcut: "5" },
-      { name: "Progress", href: "/student/progress", icon: TrendingUp, shortcut: "6" },
+      { name: "Progress", href: "/student/progress", icon: TrendingUp, shortcut: "5" },
       { name: "Messages", href: "/student/messages", icon: MessageSquare, badgeKey: "messages" as const },
     ],
   },

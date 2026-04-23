@@ -111,14 +111,10 @@ export async function GET(req: Request) {
       }
     }
   } else if (role === "STUDENT") {
-    const enrollments = await db.enrollment.findMany({
-      where: { studentId: userId },
-      select: { courseId: true, course: { select: { professorId: true } } },
-    });
-    const courseIds = enrollments.map((e) => e.courseId);
-    const professorIds = [...new Set(enrollments.map((e) => e.course.professorId))];
-
-    const [courses, assessments, materials] = await Promise.all([
+    // Students no longer have a material browse surface, so search stops
+    // surfacing material results for them. Professor materials still power
+    // AI features (tutor, micro-lessons) — just not as clickable links.
+    const [courses, assessments] = await Promise.all([
       db.course.findMany({
         where: {
           enrollments: { some: { studentId: userId } },
@@ -139,19 +135,6 @@ export async function GET(req: Request) {
         select: { id: true, title: true, course: { select: { code: true } } },
         take: 5,
       }),
-      db.material.findMany({
-        where: {
-          processingStatus: "READY",
-          OR: [
-            { userId: userId, title: { contains: q, mode: "insensitive" } },
-            { userId: userId, materialTopics: { some: { name: { contains: q, mode: "insensitive" } } } },
-            { userId: { in: professorIds }, courseId: { in: courseIds }, title: { contains: q, mode: "insensitive" } },
-            { userId: { in: professorIds }, courseId: { in: courseIds }, materialTopics: { some: { name: { contains: q, mode: "insensitive" } } } },
-          ],
-        },
-        select: { id: true, title: true, materialType: true, insight: { select: { contentCategory: true } } },
-        take: 5,
-      }),
     ]);
 
     for (const c of courses) {
@@ -159,9 +142,6 @@ export async function GET(req: Request) {
     }
     for (const a of assessments) {
       results.push({ type: "assessment", id: a.id, title: a.title, subtitle: a.course.code, href: `/student/assessments/${a.id}` });
-    }
-    for (const m of materials) {
-      results.push({ type: "material", id: m.id, title: m.title, subtitle: m.insight?.contentCategory ?? m.materialType, href: `/student/materials/${m.id}` });
     }
   }
 

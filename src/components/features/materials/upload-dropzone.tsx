@@ -35,6 +35,10 @@ export function UploadDropzone({ folderId, courseId, onUploadComplete, compact }
   const [files, setFiles] = useState<UploadFile[]>([]);
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  // When checked, the material is uploaded with `studentUse=false`, which
+  // keeps it out of every student-facing AI retrieval path (tutor, micro-
+  // lessons, study-plan grounding). Professor-side generators still read it.
+  const [excludeFromStudentAI, setExcludeFromStudentAI] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const addFiles = useCallback((newFiles: FileList | File[]) => {
@@ -168,6 +172,7 @@ export function UploadDropzone({ folderId, courseId, onUploadComplete, compact }
           fd.append("files", uf.file);
           if (folderId) fd.append("folderId", folderId);
           if (courseId) fd.append("courseId", courseId);
+          if (excludeFromStudentAI) fd.append("studentUse", "false");
           const legacyRes = await fetch("/api/materials/upload", {
             method: "POST",
             body: fd,
@@ -207,6 +212,7 @@ export function UploadDropzone({ folderId, courseId, onUploadComplete, compact }
               fileSize: uf.file.size,
               folderId: folderId ?? null,
               courseId: courseId ?? null,
+              studentUse: !excludeFromStudentAI,
             }),
           }
         );
@@ -244,7 +250,7 @@ export function UploadDropzone({ folderId, courseId, onUploadComplete, compact }
     }
 
     setIsUploading(false);
-  }, [files, folderId, courseId, onUploadComplete]);
+  }, [files, folderId, courseId, excludeFromStudentAI, onUploadComplete]);
 
   const handleDragOver = useCallback((e: React.DragEvent) => {
     e.preventDefault();
@@ -336,6 +342,23 @@ export function UploadDropzone({ folderId, courseId, onUploadComplete, compact }
 
       {files.length > 0 && (
         <div className="space-y-2">
+          <label className="flex items-start gap-2 rounded-lg border bg-muted/30 px-3 py-2.5 text-xs cursor-pointer select-none hover:bg-muted/50 transition-colors">
+            <input
+              type="checkbox"
+              checked={excludeFromStudentAI}
+              onChange={(e) => setExcludeFromStudentAI(e.target.checked)}
+              className="mt-0.5 h-3.5 w-3.5 shrink-0"
+            />
+            <span className="leading-relaxed">
+              <span className="font-medium text-foreground">
+                Don&rsquo;t use for student-side AI
+              </span>
+              <span className="block text-muted-foreground">
+                Keep out of the student tutor, study plans, and micro-lessons.
+                You can still use it in your own generators.
+              </span>
+            </span>
+          </label>
           <div className="flex items-center justify-between">
             <p className="text-sm font-medium">
               {files.length} file{files.length !== 1 ? "s" : ""}

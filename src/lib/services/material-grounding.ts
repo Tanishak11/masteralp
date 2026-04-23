@@ -69,6 +69,11 @@ export interface ResolveOptions {
   perTopicLimit?: number;
   /** Optional text snippet length (default 240). */
   snippetLength?: number;
+  /** When "student", exclude materials whose professor has toggled
+   *  `studentUse=false`. Defaults to "professor" so existing professor-side
+   *  generators (assessment, syllabus, study-plan preview) still see every
+   *  material. Student-facing callers MUST pass "student". */
+  audience?: "student" | "professor";
 }
 
 export interface TopicResolution {
@@ -95,6 +100,7 @@ export async function resolveAnchorsForTopics(
   const snippetLen = opts.snippetLength ?? 240;
 
   // Default: all READY materials the caller can see for the course.
+  const audience = opts.audience ?? "professor";
   let materialIds = opts.materialIds ?? [];
   if (materialIds.length === 0 && opts.courseId) {
     const allowedOwners = opts.allowedUserIds ?? [opts.userId];
@@ -103,10 +109,20 @@ export async function resolveAnchorsForTopics(
         courseId: opts.courseId,
         userId: { in: allowedOwners },
         processingStatus: "READY",
+        ...(audience === "student" ? { studentUse: true } : {}),
       },
       select: { id: true },
     });
     materialIds = mats.map((m) => m.id);
+  } else if (materialIds.length > 0 && audience === "student") {
+    // Caller passed an explicit materialIds list — still enforce the
+    // student-side opt-out so we never ground a student-facing anchor on a
+    // material the professor has marked internal-only.
+    const allowed = await db.material.findMany({
+      where: { id: { in: materialIds }, studentUse: true },
+      select: { id: true },
+    });
+    materialIds = allowed.map((m) => m.id);
   }
 
   if (materialIds.length === 0) {
@@ -302,6 +318,7 @@ export async function resolveAnchorsForTopics(
         userId: opts.userId,
         allowedUserIds: opts.allowedUserIds,
         includeUnmatched: false,
+        audience,
       });
 
       for (const rc of retrieved) {

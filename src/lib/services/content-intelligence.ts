@@ -42,6 +42,9 @@ export interface ExploreItem {
   folder: { name: string; color: string | null } | null;
   _count: { chunks: number; generatedContents: number };
   relevanceScore?: number;
+  /** Whether student-side AI may retrieve this material. Shown as an
+   *  indicator on the professor materials card. */
+  studentUse: boolean;
 }
 
 export interface ExploreFacets {
@@ -184,6 +187,7 @@ export async function exploreMaterials(
     concepts: m.materialConcepts,
     folder: m.folder,
     _count: m._count,
+    studentUse: m.studentUse,
   }));
 
   if (options.recommendedUse) {
@@ -309,6 +313,7 @@ export async function getStudentRecommendations(
     concepts: m.materialConcepts,
     folder: m.folder,
     _count: m._count,
+    studentUse: m.studentUse,
     relevanceScore: relevance,
   });
 
@@ -453,11 +458,19 @@ async function getAccessibleMaterialIds(userId: string, role: string, courseId?:
   const courseIds = enrollments.map((e) => e.courseId);
   const professorIds = [...new Set(enrollments.map((e) => e.course.professorId))];
 
+  // Students only see professor materials that the professor has opted-in
+  // for student-side use. Their own uploads stay visible regardless of the
+  // flag (not that the browse surface exposes them after this refactor, but
+  // back-end callers that still use this helper behave sensibly).
   const materials = await db.material.findMany({
     where: {
       OR: [
         { userId },
-        { userId: { in: professorIds }, courseId: { in: courseIds } },
+        {
+          userId: { in: professorIds },
+          courseId: { in: courseIds },
+          studentUse: true,
+        },
       ],
     },
     select: { id: true },

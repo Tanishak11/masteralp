@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
-import { Loader2, Mail, ArrowLeft } from "lucide-react";
+import { Loader2, Mail, ArrowLeft, TicketPercent } from "lucide-react";
 import { AuthShell } from "@/components/auth/auth-shell";
 
 export default function RegisterPage() {
@@ -15,6 +15,8 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [role, setRole] = useState<"PROFESSOR" | "STUDENT">("PROFESSOR");
+  const [promoCode, setPromoCode] = useState("");
+  const [showPromo, setShowPromo] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [registered, setRegistered] = useState(false);
@@ -27,10 +29,19 @@ export default function RegisterPage() {
     setError("");
 
     try {
+      const body: {
+        name: string;
+        email: string;
+        password: string;
+        role: "PROFESSOR" | "STUDENT";
+        promoCode?: string;
+      } = { name, email, password, role };
+      if (promoCode.trim()) body.promoCode = promoCode.trim();
+
       const res = await fetch("/api/auth/register", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ name, email, password, role }),
+        body: JSON.stringify(body),
       });
 
       if (!res.ok) {
@@ -247,6 +258,38 @@ export default function RegisterPage() {
                 className="h-11"
               />
             </div>
+
+            {/* Promo code: hidden by default. Shows only when explicitly
+              expanded so non-pilot users never see it. Pilot students get
+              the link in their join instructions; entering the matching
+              code at signup grants paymentStatus=EXEMPT (server-side check
+              against PILOT_PROMO_CODE env), bypassing Stripe entirely. */}
+            {showPromo ? (
+              <div className="space-y-2">
+                <Label htmlFor="promo">Promo code</Label>
+                <Input
+                  id="promo"
+                  placeholder="Enter your code"
+                  value={promoCode}
+                  onChange={(e) => setPromoCode(e.target.value.toUpperCase())}
+                  maxLength={40}
+                  className="h-11 font-mono uppercase"
+                  autoFocus
+                />
+                <p className="text-xs text-muted-foreground">
+                  If your code is recognized, billing is skipped.
+                </p>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setShowPromo(true)}
+                className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground transition-colors"
+              >
+                <TicketPercent className="h-3.5 w-3.5" />
+                Have a promo code?
+              </button>
+            )}
 
             <Button type="submit" className="w-full h-11" disabled={loading}>
               {loading ? (

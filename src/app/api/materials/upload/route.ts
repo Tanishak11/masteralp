@@ -15,6 +15,10 @@ export async function POST(req: Request) {
     const files = formData.getAll("files") as File[];
     const folderId = formData.get("folderId") as string | null;
     const courseId = formData.get("courseId") as string | null;
+    // When the professor opts a batch out, the client sends "false" in the
+    // studentUse field. Any other value — including omission — defaults to
+    // true so legacy clients keep current behavior.
+    const studentUse = formData.get("studentUse") !== "false";
 
     if (!files || files.length === 0) {
       return NextResponse.json({ error: "No files provided" }, { status: 400 });
@@ -64,6 +68,7 @@ export async function POST(req: Request) {
           fileSize: file.size,
           storagePath: relativePath,
           processingStatus: "PENDING",
+          studentUse,
         },
       });
 

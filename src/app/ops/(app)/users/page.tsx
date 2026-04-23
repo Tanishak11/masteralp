@@ -236,6 +236,7 @@ export default async function OpsUsersPage({
                           role: u.role,
                         }}
                         disabledReason={disabledReason}
+                        callerRole={session?.user?.role}
                       />
                     )}
                   </li>

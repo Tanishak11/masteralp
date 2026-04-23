@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import {
   Send,
   Sparkles,
@@ -27,9 +26,7 @@ import { toast } from "sonner";
 type Role = "user" | "assistant";
 
 interface Citation {
-  materialId: string;
-  materialTitle: string;
-  chunkIndex: number;
+  topic: string;
   snippet: string;
 }
 
@@ -61,7 +58,6 @@ export function TutorChat({
   onStartSession,
   className,
 }: TutorChatProps) {
-  const router = useRouter();
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [sending, setSending] = useState(false);
@@ -216,9 +212,6 @@ export function TutorChat({
             key={i}
             message={m}
             onStartSession={onStartSession}
-            onOpenMaterial={(materialId) =>
-              router.push(`/student/materials/${materialId}`)
-            }
           />
         ))}
 
@@ -275,13 +268,12 @@ export function TutorChat({
 function MessageBubble({
   message,
   onStartSession,
-  onOpenMaterial,
 }: {
   message: Message;
   onStartSession?: (topic: string) => void;
-  onOpenMaterial: (materialId: string) => void;
 }) {
   const isUser = message.role === "user";
+  const [expandedCitation, setExpandedCitation] = useState<number | null>(null);
 
   return (
     <div className={cn("flex gap-3", isUser && "flex-row-reverse")}>
@@ -309,24 +301,38 @@ function MessageBubble({
           {message.content}
         </div>
 
-        {/* Citations */}
+        {/* Citations — topic header + snippet on click. No outbound links
+            to a material page: students don't have one. */}
         {!isUser && message.citations && message.citations.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            <span className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider mr-1">
-              Sources:
-            </span>
-            {message.citations.map((c, i) => (
-              <button
-                key={i}
-                type="button"
-                onClick={() => onOpenMaterial(c.materialId)}
-                title={c.snippet}
-                className="inline-flex items-center gap-1 rounded-md border bg-background px-2 py-0.5 text-[11px] hover:bg-muted transition-colors"
-              >
-                <FileText className="h-3 w-3" />
-                <span className="truncate max-w-[200px]">{c.materialTitle}</span>
-              </button>
-            ))}
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap gap-1.5 items-center">
+              <span className="text-[11px] text-muted-foreground font-medium uppercase tracking-wider mr-1">
+                Sources:
+              </span>
+              {message.citations.map((c, i) => {
+                const isOpen = expandedCitation === i;
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    onClick={() => setExpandedCitation(isOpen ? null : i)}
+                    aria-expanded={isOpen}
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-md border bg-background px-2 py-0.5 text-[11px] transition-colors hover:bg-muted",
+                      isOpen && "bg-muted"
+                    )}
+                  >
+                    <FileText className="h-3 w-3" />
+                    <span className="truncate max-w-[200px]">{c.topic}</span>
+                  </button>
+                );
+              })}
+            </div>
+            {expandedCitation !== null && message.citations[expandedCitation] && (
+              <div className="rounded-md border bg-muted/40 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground whitespace-pre-wrap">
+                {message.citations[expandedCitation].snippet}
+              </div>
+            )}
           </div>
         )}
 

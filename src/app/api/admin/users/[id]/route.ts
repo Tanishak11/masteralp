@@ -10,11 +10,11 @@ import {
 } from "@/lib/api-utils";
 
 // ───────────────────────────────────────────────────────────────────────────
-//  DELETE /api/admin/users/[id]?mode=archive|permanent
+//  DELETE /api/admin/users/[id]?mode=archive|permanent|purge
 //  POST   /api/admin/users/[id]          (body: { action: "restore" })
 //
 //  Callable by UNIVERSITY_ADMIN (within their tenant) or MASTERALP_STAFF
-//  (cross-tenant, can delete admins). Two delete modes:
+//  (cross-tenant, can delete admins). Three delete modes:
 //
 //   - archive  (default): soft-delete. Sets users.deletedAt = now() and
 //                         blocks sign-in via authorize() in lib/auth.ts.
@@ -26,6 +26,13 @@ import {
 //                         and this route returns a 409 with a list of
 //                         what's blocking so the admin can archive
 //                         instead.
+//   - purge    (staff):   cascade-delete. Wipes every row the user owns
+//                         (courses they teach and everything beneath,
+//                         every student record keyed on them, etc.) in
+//                         a single transaction, then deletes the user.
+//                         Reserved for MASTERALP_STAFF — this is how we
+//                         force through the blockers that "permanent"
+//                         reports.
 //
 //  Guards:
 //   - Nobody can delete themselves.
@@ -33,9 +40,10 @@ import {
 //     MASTERALP_STAFF bypasses this check (that's the whole point of /ops).
 //   - Neither UNIVERSITY_ADMIN nor MASTERALP_STAFF can delete MASTERALP_STAFF
 //     via this route — staff lifecycle is managed from /ops/team.
+//   - Only MASTERALP_STAFF can invoke mode=purge.
 // ───────────────────────────────────────────────────────────────────────────
 
-type Mode = "archive" | "permanent";
+type Mode = "archive" | "permanent" | "purge";
 
 export async function DELETE(
   req: Request,
@@ -53,7 +61,12 @@ export async function DELETE(
 
   const url = new URL(req.url);
   const rawMode = url.searchParams.get("mode");
-  const mode: Mode = rawMode === "permanent" ? "permanent" : "archive";
+  const mode: Mode =
+    rawMode === "permanent"
+      ? "permanent"
+      : rawMode === "purge"
+        ? "purge"
+        : "archive";
 
   if (id === userId) {
     return apiError("You cannot delete your own account.", 400);
@@ -132,6 +145,164 @@ export async function DELETE(
       },
     });
     return NextResponse.json({ ok: true, mode: "archive", user: updated });
+  }
+
+  // ── Purge (cascade hard delete) ─────────────────────────────────────────
+  // Force-delete the user AND every row they own, even if those rows would
+  // normally block a plain db.user.delete(). Wrapped in a transaction so the
+  // user either vanishes cleanly or nothing changes.
+  //
+  // Step 1: delete every Course they teach — its children
+  //   (Enrollment, Assessment, AssessmentAttempt, Topic, Concept, Chapter,
+  //    CourseMaterial, QuestionBank, Syllabus, etc.) cascade from Course.
+  // Step 2: deleteMany on every non-cascading User back-relation enumerated
+  //   from prisma/schema.prisma — 26 tables keyed on studentId / teacherId /
+  //   generatedBy / approvedById / addedById.
+  // Step 3: db.user.delete — SetNull relations (BugReport, AIUsageEvent) and
+  //   the remaining Cascade relations (Material, MaterialFolder, etc.) clean
+  //   up automatically.
+  if (mode === "purge") {
+    if (callerRole !== "MASTERALP_STAFF") {
+      return apiError(
+        "Purge is reserved for MasterAlp staff. Use archive instead.",
+        403,
+      );
+    }
+    try {
+      const deletedCounts = await db.$transaction(
+        async (tx) => {
+          // ── Courses they teach (cascades the rest of the course graph) ──
+          const courses = await tx.course.deleteMany({
+            where: { professorId: id },
+          });
+
+          // ── Direct blockers, student-keyed ───────────────────────────────
+          const [
+            attempts,
+            diagnostics,
+            remediations,
+            gradeRecoveries,
+            conceptMastery,
+            topicMastery,
+            studyPlans,
+            streaks,
+            xpEvents,
+            studentXp,
+            badges,
+            practiceResponses,
+            calibrationScores,
+            topicReadiness,
+            overallReadiness,
+            gamificationStreaks,
+            questProgress,
+            bossRoundAttempts,
+            microLessonViews,
+            studySessions,
+          ] = await Promise.all([
+            tx.assessmentAttempt.deleteMany({ where: { studentId: id } }),
+            tx.diagnosticProfile.deleteMany({ where: { studentId: id } }),
+            tx.remediationPlan.deleteMany({ where: { studentId: id } }),
+            tx.gradeRecoveryRecord.deleteMany({ where: { studentId: id } }),
+            tx.conceptMastery.deleteMany({ where: { studentId: id } }),
+            tx.topicMastery.deleteMany({ where: { studentId: id } }),
+            tx.studyPlan.deleteMany({ where: { studentId: id } }),
+            tx.studentStreak.deleteMany({ where: { studentId: id } }),
+            tx.xpEvent.deleteMany({ where: { studentId: id } }),
+            tx.studentXp.deleteMany({ where: { studentId: id } }),
+            tx.studentBadge.deleteMany({ where: { studentId: id } }),
+            tx.practiceResponse.deleteMany({ where: { studentId: id } }),
+            tx.calibrationScore.deleteMany({ where: { studentId: id } }),
+            tx.topicReadiness.deleteMany({ where: { studentId: id } }),
+            tx.overallReadiness.deleteMany({ where: { studentId: id } }),
+            tx.gamificationStreak.deleteMany({ where: { studentId: id } }),
+            tx.questProgress.deleteMany({ where: { studentId: id } }),
+            tx.bossRoundAttempt.deleteMany({ where: { studentId: id } }),
+            tx.microLessonView.deleteMany({ where: { studentId: id } }),
+            tx.studySession.deleteMany({ where: { studentId: id } }),
+          ]);
+
+          // ── Intervention has two FKs to User ─────────────────────────────
+          const interventions = await tx.intervention.deleteMany({
+            where: { OR: [{ teacherId: id }, { studentId: id }] },
+          });
+
+          // ── Professor/staff-keyed records ────────────────────────────────
+          const [classReviews, retakes, rosterEntries] = await Promise.all([
+            tx.assessmentClassReview.deleteMany({ where: { generatedBy: id } }),
+            tx.retakeVersion.deleteMany({ where: { approvedById: id } }),
+            tx.courseRosterEntry.deleteMany({ where: { addedById: id } }),
+          ]);
+
+          // ── Finally, the user — cascade + SetNull relations self-clean ──
+          await tx.user.delete({ where: { id } });
+
+          return {
+            courses: courses.count,
+            attempts: attempts.count,
+            diagnostics: diagnostics.count,
+            remediations: remediations.count,
+            gradeRecoveries: gradeRecoveries.count,
+            conceptMastery: conceptMastery.count,
+            topicMastery: topicMastery.count,
+            studyPlans: studyPlans.count,
+            streaks: streaks.count,
+            xpEvents: xpEvents.count,
+            studentXp: studentXp.count,
+            badges: badges.count,
+            practiceResponses: practiceResponses.count,
+            calibrationScores: calibrationScores.count,
+            topicReadiness: topicReadiness.count,
+            overallReadiness: overallReadiness.count,
+            gamificationStreaks: gamificationStreaks.count,
+            questProgress: questProgress.count,
+            bossRoundAttempts: bossRoundAttempts.count,
+            microLessonViews: microLessonViews.count,
+            studySessions: studySessions.count,
+            interventions: interventions.count,
+            classReviews: classReviews.count,
+            retakes: retakes.count,
+            rosterEntries: rosterEntries.count,
+          };
+        },
+        {
+          timeout: 30_000,
+          maxWait: 10_000,
+        },
+      );
+
+      logger.warn("admin purged user", {
+        actorId: userId,
+        actorRole: callerRole,
+        targetId: target.id,
+        targetEmail: target.email,
+        targetRole: target.role,
+        deletedCounts,
+      });
+      await logEvent({
+        type: "USER_PURGED",
+        userId,
+        payload: {
+          targetId: target.id,
+          targetEmail: target.email,
+          targetRole: target.role,
+          targetUniversityId: target.universityId,
+          deletedCounts,
+        },
+      });
+      return NextResponse.json({ ok: true, mode: "purge", deletedCounts });
+    } catch (err) {
+      logger.error("admin user purge failed", {
+        actorId: userId,
+        targetId: target.id,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return apiError(
+        err instanceof Error
+          ? `Purge failed: ${err.message}`
+          : "Purge failed",
+        500,
+      );
+    }
   }
 
   // ── Permanent (hard delete) ─────────────────────────────────────────────

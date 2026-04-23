@@ -770,7 +770,11 @@ export default function CourseStudentsPage() {
                 onChange={(e) => setRosterIdsText(e.target.value)}
                 placeholder={"012345001\n012345002\n012345003"}
                 rows={8}
-                className="font-mono"
+                // Override the Textarea component's field-sizing-content
+                // (which auto-grows past the viewport) with a hard cap +
+                // internal scroll so the Upload button stays clickable
+                // when the professor pastes 30+ IDs.
+                className="font-mono !max-h-48 overflow-y-auto"
               />
               <p className="text-xs text-muted-foreground">
                 IDs are normalized (trimmed + uppercased) and de-duplicated. Any

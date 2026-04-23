@@ -39,6 +39,11 @@ export interface RetrievedChunk {
   semanticLabel?: string | null;
   /** Importance of the nearest linked topic entry, if any. */
   topicImportance?: "HIGH" | "MEDIUM" | "LOW" | null;
+  /** Name of the topic or concept that caused this chunk to rank. Used by the
+   *  student-facing citation UI to display a topic label (e.g. "Supply and
+   *  Demand") in place of the raw material title. Null when the chunk was
+   *  selected purely on text signal with no topic/concept hit. */
+  matchedTopic?: string | null;
 }
 
 export interface RetrievalOptions {
@@ -61,6 +66,11 @@ export interface RetrievalOptions {
    *  but callers doing targeted retrieval should pass false so unrelated
    *  chunks never pollute the LLM prompt. */
   includeUnmatched?: boolean;
+  /** Who this retrieval is for. "student" paths exclude materials whose
+   *  professor has toggled `studentUse=false`; "professor" paths (default)
+   *  include every material the caller can read. Pass "student" from every
+   *  student-facing feature (tutor, micro-lessons, student-side grounding). */
+  audience?: "student" | "professor";
 }
 
 // ── Public API ─────────────────────────────────────────────────────────────
@@ -76,6 +86,7 @@ export async function retrieveChunks(options: RetrievalOptions): Promise<Retriev
     userId,
     allowedUserIds,
     includeUnmatched = true,
+    audience = "professor",
   } = options;
 
   if (materialIds.length === 0) return [];
@@ -91,6 +102,9 @@ export async function retrieveChunks(options: RetrievalOptions): Promise<Retriev
       id: { in: materialIds },
       ...userFilter,
       processingStatus: "READY",
+      // Honor the professor's per-material opt-out on every student-facing
+      // retrieval. Professor-side callers see all materials unchanged.
+      ...(audience === "student" ? { studentUse: true } : {}),
     },
     select: {
       id: true,
@@ -330,6 +344,16 @@ export async function retrieveChunks(options: RetrievalOptions): Promise<Retriev
       }
     }
 
+    // Surface the strongest topic (or concept) that caused this chunk to
+    // rank, so student-facing citation UIs can label the snippet with the
+    // topic rather than the raw material title.
+    const matchedTopic =
+      topicBumps && topicBumps.length > 0
+        ? topicBumps[0].topic
+        : conceptBumps && conceptBumps.length > 0
+          ? conceptBumps[0].concept
+          : null;
+
     scored.push({
       id: chunk.id,
       materialId: chunk.materialId,
@@ -344,6 +368,7 @@ export async function retrieveChunks(options: RetrievalOptions): Promise<Retriev
       semanticLabel: chunk.semanticLabel,
       topicImportance:
         (topicBumps?.[0]?.importance as "HIGH" | "MEDIUM" | "LOW" | undefined) ?? null,
+      matchedTopic,
     });
   }
 

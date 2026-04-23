@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { Archive, Trash2, Loader2, AlertTriangle } from "lucide-react";
+import { Archive, Trash2, Loader2, AlertTriangle, Flame } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -27,28 +27,35 @@ interface Props {
   /// Disabled when the row is the admin viewing the page, or another admin.
   /// Passing `disabledReason` surfaces the tooltip instead of rendering no-op.
   disabledReason?: string;
+  /// Role of the admin *performing* the action. Purge escalation is only shown
+  /// to MASTERALP_STAFF — UNIVERSITY_ADMIN stays on archive + permanent.
+  callerRole?: string;
 }
 
-type Mode = "choose" | "archive" | "permanent";
+type Mode = "choose" | "archive" | "permanent" | "purge";
 
-export function DeleteUserDialog({ user, disabledReason }: Props) {
+export function DeleteUserDialog({ user, disabledReason, callerRole }: Props) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState<Mode>("choose");
   const [confirmEmail, setConfirmEmail] = useState("");
+  const [confirmWord, setConfirmWord] = useState("");
   const [working, setWorking] = useState(false);
   const [blockers, setBlockers] = useState<Record<string, number> | null>(null);
 
   function reset() {
     setMode("choose");
     setConfirmEmail("");
+    setConfirmWord("");
     setBlockers(null);
     setWorking(false);
   }
 
-  async function runDelete(targetMode: "archive" | "permanent") {
+  async function runDelete(targetMode: "archive" | "permanent" | "purge") {
     setWorking(true);
-    setBlockers(null);
+    // Don't clear blockers on purge — we want to keep showing the counts
+    // we're about to nuke, so the admin sees exactly what they confirmed.
+    if (targetMode !== "purge") setBlockers(null);
     try {
       const res = await fetch(
         `/api/admin/users/${user.id}?mode=${targetMode}`,
@@ -70,7 +77,11 @@ export function DeleteUserDialog({ user, disabledReason }: Props) {
         throw new Error(message);
       }
       toast.success(
-        targetMode === "archive" ? "User archived" : "User permanently deleted"
+        targetMode === "archive"
+          ? "User archived"
+          : targetMode === "permanent"
+            ? "User permanently deleted"
+            : "User and all related data purged"
       );
       setOpen(false);
       reset();
@@ -83,6 +94,9 @@ export function DeleteUserDialog({ user, disabledReason }: Props) {
   }
 
   const confirmMatches = confirmEmail.trim() === user.email;
+  const purgeConfirmMatches =
+    confirmMatches && confirmWord.trim().toUpperCase() === "PURGE";
+  const canOfferPurge = callerRole === "MASTERALP_STAFF";
 
   return (
     <>
@@ -112,7 +126,11 @@ export function DeleteUserDialog({ user, disabledReason }: Props) {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>
-              {mode === "permanent" ? "Permanently delete user" : "Delete user"}
+              {mode === "purge"
+                ? "Purge user and all related data"
+                : mode === "permanent"
+                  ? "Permanently delete user"
+                  : "Delete user"}
             </DialogTitle>
             <DialogDescription>
               {user.name ? `${user.name} · ` : ""}
@@ -219,9 +237,101 @@ export function DeleteUserDialog({ user, disabledReason }: Props) {
                       </li>
                     ))}
                   </ul>
-                  <p className="mt-2">Archive instead, or remove that data first.</p>
+                  {canOfferPurge ? (
+                    <div className="mt-3 border-t border-warning/40 pt-3 space-y-2">
+                      <p className="text-muted-foreground">
+                        Force through by purging the user AND all their
+                        related data (courses they teach, every enrollment,
+                        every attempt, etc.). Cannot be undone.
+                      </p>
+                      <Button
+                        type="button"
+                        variant="destructive"
+                        size="sm"
+                        className="w-full bg-red-700 hover:bg-red-800"
+                        onClick={() => {
+                          setMode("purge");
+                          setConfirmEmail("");
+                          setConfirmWord("");
+                        }}
+                      >
+                        <Flame className="mr-1.5 h-3.5 w-3.5" />
+                        Force-purge everything instead
+                      </Button>
+                    </div>
+                  ) : (
+                    <p className="mt-2">Archive instead, or remove that data first.</p>
+                  )}
                 </div>
               )}
+            </div>
+          )}
+
+          {mode === "purge" && (
+            <div className="space-y-3">
+              <div className="flex items-start gap-2 rounded-md border border-red-500/40 bg-red-500/10 p-3 text-sm dark:bg-red-500/5">
+                <Flame className="mt-0.5 h-4 w-4 shrink-0 text-red-600 dark:text-red-400" />
+                <div>
+                  <p className="font-semibold text-red-700 dark:text-red-400">
+                    Nuclear option. Everything below gets wiped.
+                  </p>
+                  <p className="text-muted-foreground mt-0.5">
+                    The user, every course they teach, every enrollment,
+                    every student attempt, every mastery record — all of
+                    it, gone. This is for removing users we should never
+                    have let in.
+                  </p>
+                </div>
+              </div>
+
+              {blockers && Object.keys(blockers).length > 0 && (
+                <div className="rounded-md border border-red-500/30 bg-red-500/5 p-3 text-xs">
+                  <p className="font-medium mb-1 text-red-700 dark:text-red-400">
+                    Will destroy:
+                  </p>
+                  <ul className="space-y-0.5 text-muted-foreground">
+                    {Object.entries(blockers).map(([label, count]) => (
+                      <li key={label}>
+                        <span className="font-mono">{label}</span>: {count}
+                      </li>
+                    ))}
+                    <li>
+                      <span className="font-mono">user</span>: 1
+                    </li>
+                  </ul>
+                </div>
+              )}
+
+              <div className="space-y-1.5">
+                <Label htmlFor="confirm-email-purge" className="text-xs">
+                  Type <span className="font-mono">{user.email}</span>
+                </Label>
+                <Input
+                  id="confirm-email-purge"
+                  value={confirmEmail}
+                  onChange={(e) => setConfirmEmail(e.target.value)}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder={user.email}
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label htmlFor="confirm-word-purge" className="text-xs">
+                  Then type <span className="font-mono">PURGE</span> to
+                  unlock the button
+                </Label>
+                <Input
+                  id="confirm-word-purge"
+                  value={confirmWord}
+                  onChange={(e) => setConfirmWord(e.target.value)}
+                  autoComplete="off"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  placeholder="PURGE"
+                />
+              </div>
             </div>
           )}
 
@@ -238,7 +348,16 @@ export function DeleteUserDialog({ user, disabledReason }: Props) {
               <>
                 <Button
                   variant="outline"
-                  onClick={() => setMode("choose")}
+                  onClick={() => {
+                    // From purge, step back to permanent (where blockers are
+                    // still visible). From permanent/archive, back to choose.
+                    if (mode === "purge") {
+                      setMode("permanent");
+                      setConfirmWord("");
+                    } else {
+                      setMode("choose");
+                    }
+                  }}
                   disabled={working}
                 >
                   Back
@@ -261,7 +380,7 @@ export function DeleteUserDialog({ user, disabledReason }: Props) {
                       </>
                     )}
                   </Button>
-                ) : (
+                ) : mode === "permanent" ? (
                   <Button
                     variant="destructive"
                     onClick={() => runDelete("permanent")}
@@ -276,6 +395,25 @@ export function DeleteUserDialog({ user, disabledReason }: Props) {
                       <>
                         <Trash2 className="mr-1.5 h-3.5 w-3.5" />
                         Permanently delete
+                      </>
+                    )}
+                  </Button>
+                ) : (
+                  <Button
+                    variant="destructive"
+                    className="bg-red-700 hover:bg-red-800"
+                    onClick={() => runDelete("purge")}
+                    disabled={working || !purgeConfirmMatches}
+                  >
+                    {working ? (
+                      <>
+                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                        Purging…
+                      </>
+                    ) : (
+                      <>
+                        <Flame className="mr-1.5 h-3.5 w-3.5" />
+                        Purge everything
                       </>
                     )}
                   </Button>

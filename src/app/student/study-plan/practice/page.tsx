@@ -30,7 +30,9 @@ interface MicroLessonData {
   commonMistake: string | null;
   recap: string;
   conceptCheck: { prompt: string; options: string[]; correctIndex: number; explanation: string } | null;
-  sourceReferences: string[];
+  // Legacy rows persisted plain title strings; newer rows store
+  // { topic, snippet }. Accept both shapes to match MicroLessonCard.
+  sourceReferences: Array<string | { topic: string; snippet: string }>;
   topicName: string;
   difficulty: string;
   lessonType: string;

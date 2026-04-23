@@ -57,6 +57,7 @@ interface ExploreItem {
   concepts: { name: string; category: string | null }[];
   folder: { name: string; color: string | null } | null;
   _count: { chunks: number; generatedContents: number };
+  studentUse: boolean;
 }
 
 interface ExploreFacets {
@@ -197,6 +198,29 @@ export default function ProfessorMaterialsPage() {
       body: JSON.stringify({ action: "reprocess" }),
     });
     if (res.ok) { toast.success("Reprocessing started"); fetchMaterials(); }
+  };
+
+  const handleToggleStudentUse = async (id: string, next: boolean) => {
+    // Optimistic update so the card flips immediately; re-fetch below
+    // reconciles if the server rejects it for some reason.
+    setMaterials((prev) =>
+      prev.map((m) => (m.id === id ? { ...m, studentUse: next } : m))
+    );
+    const res = await fetch(`/api/materials/${id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ studentUse: next }),
+    });
+    if (res.ok) {
+      toast.success(
+        next
+          ? "Material will be used by student-side AI"
+          : "Material hidden from student-side AI"
+      );
+    } else {
+      toast.error("Could not update. Refreshing.");
+      fetchMaterials();
+    }
   };
 
   const handleFilterChange = (key: string, value: string | undefined) => {
@@ -361,6 +385,7 @@ export default function ProfessorMaterialsPage() {
                       onRename={(id) => { const mat = materials.find((x) => x.id === id); if (mat) { setRenameValue(mat.title); setRenameDialog({ id, title: mat.title }); } }}
                       onDelete={(id) => setDeleteConfirm(id)}
                       onReprocess={handleReprocess}
+                      onToggleStudentUse={handleToggleStudentUse}
                     />
                   ))
                 )}

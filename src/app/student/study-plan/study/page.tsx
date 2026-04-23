@@ -77,15 +77,8 @@ export default function StudyPage() {
       <div className="py-20 text-center space-y-3">
         <BookOpen className="h-8 w-8 text-muted-foreground mx-auto" />
         <p className="text-sm text-muted-foreground">
-          Upload course materials to unlock the study tab.
+          Your study tab unlocks once your professor uploads course materials.
         </p>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => router.push("/student/materials")}
-        >
-          Upload materials
-        </Button>
       </div>
     );
   }

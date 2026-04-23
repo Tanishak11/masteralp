@@ -1,7 +1,6 @@
 "use client";
 
 import { useRouter, useSearchParams } from "next/navigation";
-import Link from "next/link";
 import { motion } from "framer-motion";
 import { useStudyPlan } from "@/hooks/use-study-plan";
 import { useWeeklyStudyPlan } from "@/hooks/use-weekly-study-plan";
@@ -528,16 +527,12 @@ function EmptyState() {
       <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary/10">
         <BookOpen className="h-8 w-8 text-primary" />
       </div>
-      <h2 className="text-xl font-bold">Upload course materials</h2>
+      <h2 className="text-xl font-bold">Waiting on course materials</h2>
       <p className="text-sm text-muted-foreground max-w-sm leading-relaxed">
-        MasterAlp builds your Mastery Path from your course materials — syllabi,
-        slides, notes. Upload at least one to get started.
+        MasterAlp builds your Mastery Path from the materials your professor
+        uploads. Your study plan will appear here once they&rsquo;ve added at
+        least one.
       </p>
-      <Button asChild>
-        <Link href="/student/materials">
-          Upload materials <ArrowRight className="ml-1.5 h-4 w-4" />
-        </Link>
-      </Button>
     </div>
   );
 }

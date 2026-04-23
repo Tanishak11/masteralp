@@ -37,9 +37,12 @@ export interface TutorAskOptions {
 }
 
 export interface TutorCitation {
-  materialId: string;
-  materialTitle: string;
-  chunkIndex: number;
+  /** Topic or concept the snippet relates to. Shown as the citation header
+   *  to students. Falls back to "Course Material" when retrieval didn't
+   *  surface a specific topic match. */
+  topic: string;
+  /** Short text excerpt from the grounding chunk — shown when the student
+   *  expands the citation. */
   snippet: string;
 }
 
@@ -97,8 +100,16 @@ export async function askTutor(opts: TutorAskOptions): Promise<TutorAnswer> {
     }
   }
 
+  // Exclude materials the professor has opted out of student-side AI use.
+  // Defense in depth: `retrieveChunks` below re-applies the same filter via
+  // `audience: "student"`, but filtering here keeps the downstream material
+  // list honest for any future caller that reads it directly.
   const materials = await db.material.findMany({
-    where: { courseId: opts.courseId, processingStatus: "READY" },
+    where: {
+      courseId: opts.courseId,
+      processingStatus: "READY",
+      studentUse: true,
+    },
     select: { id: true, userId: true },
     take: 30,
   });
@@ -115,13 +126,17 @@ export async function askTutor(opts: TutorAskOptions): Promise<TutorAnswer> {
       topK: 6,
       userId: opts.studentId,
       allowedUserIds: materials.map((m) => m.userId),
+      audience: "student",
     });
     sourceContext = buildSourceContext(chunks, 3500);
     for (const c of chunks.slice(0, 4)) {
+      // Topic label priority: concept the student is scoped to → topic/
+      // concept that matched during retrieval → generic fallback. We
+      // deliberately do NOT return materialId/materialTitle to the client
+      // so the student UI cannot deep-link to the material detail page.
+      const topic = conceptName ?? c.matchedTopic ?? "Course Material";
       citations.push({
-        materialId: c.materialId,
-        materialTitle: c.materialTitle,
-        chunkIndex: c.chunkIndex,
+        topic,
         snippet: c.text.slice(0, 240),
       });
     }

@@ -376,20 +376,13 @@ export default async function StudentDashboard() {
                 <FileText className="h-5 w-5 text-info" />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-sm font-medium">Materials</p>
+                <p className="text-sm font-medium">Course materials</p>
                 <p className="text-xs text-muted-foreground">
                   {materialCount === 0
-                    ? "Upload materials to generate study plans and quizzes"
-                    : `${readyMaterialCount} material${readyMaterialCount !== 1 ? "s" : ""} ready`}
+                    ? "Your professor hasn't uploaded course materials yet — the AI tutor and study plans will unlock once they do."
+                    : `${readyMaterialCount} material${readyMaterialCount !== 1 ? "s" : ""} powering your tutor and study plan`}
                 </p>
               </div>
-              <Link
-                href="/student/materials"
-                className="inline-flex items-center gap-1 text-sm font-medium text-primary hover:underline shrink-0"
-              >
-                {materialCount === 0 ? "Upload" : "View"}
-                <ArrowRight className="h-4 w-4" />
-              </Link>
             </div>
           </CardContent>
         </Card>

@@ -15,7 +15,23 @@ const registerSchema = z.object({
   email: z.email(),
   password: z.string().min(8, "Password must be at least 8 characters"),
   role: z.enum(["PROFESSOR", "STUDENT"]),
+  // Optional pilot promo code. When it matches PILOT_PROMO_CODE the user
+  // is created with paymentStatus=EXEMPT (same effect as @demo.edu auto-
+  // exempt path). Lets us onboard the SJSU pilot without anyone touching
+  // a credit card. Code lives in env so it's rotatable without a deploy.
+  promoCode: z.string().trim().min(1).max(40).optional(),
 });
+
+/** True iff the supplied code matches the configured pilot promo code.
+ *  PILOT_PROMO_CODE empty/unset → never matches (feature is disabled).
+ *  Comparison is case-insensitive on both sides so "monkey", "MONKEY",
+ *  and "Monkey" all work. */
+function isValidPromoCode(supplied: string | undefined): boolean {
+  if (!supplied) return false;
+  const expected = process.env.PILOT_PROMO_CODE?.trim();
+  if (!expected) return false;
+  return supplied.trim().toUpperCase() === expected.toUpperCase();
+}
 
 const BASE_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
 const VERIFY_TOKEN_EXPIRY_MS = 24 * 60 * 60 * 1000; // 24 hours
@@ -36,7 +52,8 @@ export async function POST(req: Request) {
       );
     }
 
-    const { name, email, password, role } = parsed.data;
+    const { name, email, password, role, promoCode } = parsed.data;
+    const promoApplied = isValidPromoCode(promoCode);
 
     const exists = await db.user.findUnique({ where: { email } });
     if (exists) {
@@ -73,16 +90,23 @@ export async function POST(req: Request) {
       emailVerificationExpires: verificationExpires,
     };
 
-    // Demo-domain emails (e.g. @demo.edu) bypass the paywall entirely —
-    // seeded accounts for the pilot don't go through Stripe.
-    const paymentStatus = isDemoEmail(email) ? "EXEMPT" : "UNPAID";
+    // Demo-domain emails (@demo.edu) and valid pilot-promo-code users
+    // bypass the paywall entirely — neither path goes through Stripe.
+    // The promo code is intended for short-lived trials (e.g. CS 47 exam
+    // pilot 2026-04-23); rotate or unset PILOT_PROMO_CODE on Cloud Run to
+    // disable.
+    const paymentStatus =
+      isDemoEmail(email) || promoApplied ? "EXEMPT" : "UNPAID";
 
     // Professors require admin approval before they can access the platform.
     // Students are auto-approved (no gate applies to them today). Demo-domain
-    // professors (@demo.edu) auto-approve too, so seeded pilot accounts and
-    // any instructor MasterAlp has already onboarded skip the queue.
+    // professors (@demo.edu) and promo-code professors auto-approve too —
+    // the promo code implies trusted-pilot status, otherwise it'd defeat
+    // the pilot setup if the professor was held in the approval queue.
     const approvalStatus =
-      role === "PROFESSOR" && !isDemoEmail(email) ? "PENDING" : "APPROVED";
+      role === "PROFESSOR" && !isDemoEmail(email) && !promoApplied
+        ? "PENDING"
+        : "APPROVED";
 
     const user = await db.user.create({
       data: {
@@ -96,6 +120,14 @@ export async function POST(req: Request) {
         approvalStatus,
       },
     });
+
+    if (promoApplied) {
+      logger.info("Pilot promo code applied at signup", {
+        userId: user.id,
+        email: user.email,
+        role: user.role,
+      });
+    }
 
     try {
       const verifyUrl = `${BASE_URL}/verify-email?token=${verificationToken}`;

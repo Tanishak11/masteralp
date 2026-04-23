@@ -35,7 +35,10 @@ interface MicroLessonData {
     correctIndex: number;
     explanation: string;
   } | null;
-  sourceReferences: string[];
+  /** Legacy rows persisted plain title strings; newer rows store
+   *  { topic, snippet }. Accept both shapes so existing micro-lessons still
+   *  render without a back-fill migration. */
+  sourceReferences: Array<string | { topic: string; snippet: string }>;
   topicName: string;
   difficulty: string;
   lessonType: string;
@@ -176,10 +179,7 @@ export function MicroLessonCard({
             </div>
 
             {lesson.sourceReferences.length > 0 && (
-              <div className="flex items-center gap-1.5 text-[10px] text-muted-foreground">
-                <FileText className="h-3 w-3" />
-                Based on: {lesson.sourceReferences.slice(0, 2).join(", ")}
-              </div>
+              <MicroLessonCitations refs={lesson.sourceReferences} />
             )}
 
             <div className="flex gap-2 flex-wrap">
@@ -317,6 +317,59 @@ export function MicroLessonCard({
         )}
       </CardContent>
     </Card>
+  );
+}
+
+// Renders citation chips labeled by topic. Clicking a chip reveals the
+// grounding snippet. Legacy rows with plain title strings fall through to a
+// title-only chip with no expandable body.
+function MicroLessonCitations({
+  refs,
+}: {
+  refs: Array<string | { topic: string; snippet: string }>;
+}) {
+  const [open, setOpen] = useState<number | null>(null);
+  return (
+    <div className="space-y-1.5">
+      <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-muted-foreground">
+        <FileText className="h-3 w-3" />
+        <span>Based on:</span>
+        {refs.slice(0, 4).map((ref, i) => {
+          const topic = typeof ref === "string" ? ref : ref.topic;
+          const hasSnippet = typeof ref !== "string" && !!ref.snippet;
+          const isOpen = open === i;
+          if (!hasSnippet) {
+            return (
+              <span
+                key={i}
+                className="inline-flex items-center rounded-md border bg-background px-1.5 py-0.5"
+              >
+                {topic}
+              </span>
+            );
+          }
+          return (
+            <button
+              key={i}
+              type="button"
+              onClick={() => setOpen(isOpen ? null : i)}
+              aria-expanded={isOpen}
+              className={cn(
+                "inline-flex items-center rounded-md border bg-background px-1.5 py-0.5 transition-colors hover:bg-muted",
+                isOpen && "bg-muted"
+              )}
+            >
+              {topic}
+            </button>
+          );
+        })}
+      </div>
+      {open !== null && typeof refs[open] === "object" && (
+        <div className="rounded-md border bg-muted/40 px-3 py-2 text-[11px] leading-relaxed text-muted-foreground whitespace-pre-wrap">
+          {(refs[open] as { topic: string; snippet: string }).snippet}
+        </div>
+      )}
+    </div>
   );
 }
 
