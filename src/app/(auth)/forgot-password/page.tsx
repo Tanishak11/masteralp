@@ -5,8 +5,16 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { GraduationCap, Loader2, ArrowLeft, Mail } from "lucide-react";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Loader2, ArrowLeft, Mail } from "lucide-react";
+import { AuthShell } from "@/components/auth/auth-shell";
+import { PadlockIllustration } from "@/components/auth/illustrations";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -32,101 +40,104 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div className="min-h-screen flex bg-background">
-      <div className="hidden lg:flex lg:w-1/2 bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950 relative overflow-hidden items-center justify-center">
-        <div className="relative z-10 px-16 max-w-lg">
-          <div className="flex items-center gap-3 mb-10">
-            <div className="h-10 w-10 rounded-xl bg-white/10 backdrop-blur flex items-center justify-center ring-1 ring-white/20">
-              <GraduationCap className="h-5 w-5 text-white" />
-            </div>
-            <span className="text-2xl font-semibold text-white tracking-tight">MasterAlp</span>
-          </div>
-          <h1 className="text-4xl font-bold text-white mb-4 leading-[1.15] tracking-tight">
-            Forgot your password?
-            <br />
-            <span className="text-white/50">No worries.</span>
-          </h1>
-          <p className="text-slate-400 text-lg leading-relaxed">
-            Enter your email address and we&apos;ll send you a link to reset your password.
-          </p>
-        </div>
-        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-teal-900/25 via-transparent to-transparent" />
-        <div className="absolute bottom-0 left-0 right-0 h-px bg-gradient-to-r from-transparent via-slate-700/50 to-transparent" />
-      </div>
-
-      <div className="flex-1 flex items-center justify-center p-8">
-        <div className="w-full max-w-[380px]">
-          <div className="lg:hidden flex items-center mb-8">
-            <img src="/logo-horizontal.png" alt="MasterAlp" className="h-24 w-auto" />
-          </div>
-
-          <Card className="border-0 shadow-none">
-            <CardHeader className="px-0 pb-6">
-              <CardTitle className="text-2xl font-semibold tracking-tight">Reset password</CardTitle>
-              <CardDescription>
-                Enter your email to receive a reset link
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="px-0">
-              {sent ? (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-center">
-                    <div className="h-12 w-12 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
-                      <Mail className="h-6 w-6 text-green-600" />
-                    </div>
-                  </div>
-                  <div className="text-center">
-                    <p className="text-sm font-medium">Check your email</p>
-                    <p className="text-sm text-muted-foreground mt-1">
-                      If an account exists for <span className="font-medium">{email}</span>, you&apos;ll receive a password reset link shortly.
-                    </p>
-                  </div>
-                  <Button variant="outline" className="w-full" asChild>
-                    <Link href="/login">
-                      <ArrowLeft className="mr-2 h-4 w-4" />
-                      Back to sign in
-                    </Link>
-                  </Button>
+    <AuthShell
+      heroTitle="Forgot your password?"
+      heroSubtitle="No worries."
+      heroDescription="Enter your email address and we'll send you a link to reset your password."
+      illustration={<PadlockIllustration />}
+    >
+      <Card className="border-0 shadow-none bg-transparent">
+        <CardHeader className="px-0 pb-6 text-center space-y-2">
+          <CardTitle className="text-2xl font-bold tracking-tight">
+            Forgot password?
+          </CardTitle>
+          <CardDescription className="text-base">
+            No worries! Enter your email and we&apos;ll send you a link to reset
+            it.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="px-0">
+          {sent ? (
+            <div className="space-y-4">
+              <div className="flex items-center justify-center">
+                <div className="h-14 w-14 rounded-full bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
+                  <Mail className="h-7 w-7 text-green-600" />
                 </div>
-              ) : (
-                <form onSubmit={handleSubmit} className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="email">Email</Label>
-                    <Input
-                      id="email"
-                      type="email"
-                      placeholder="you@university.edu"
-                      value={email}
-                      onChange={(e) => setEmail(e.target.value)}
-                      required
-                      autoFocus
-                      className="h-11"
-                    />
-                  </div>
+              </div>
+              <div className="text-center">
+                <p className="text-base font-semibold">Check your email</p>
+                <p className="text-sm text-muted-foreground mt-1">
+                  If an account exists for{" "}
+                  <span className="font-medium">{email}</span>, you&apos;ll
+                  receive a password reset link shortly.
+                </p>
+              </div>
+              <Button variant="outline" className="w-full h-11" asChild>
+                <Link href="/login">
+                  <ArrowLeft className="mr-2 h-4 w-4" />
+                  Back to login
+                </Link>
+              </Button>
+            </div>
+          ) : (
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="email" className="text-sm font-medium">
+                  Email address
+                </Label>
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder="Enter your email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                  autoFocus
+                  className="h-11"
+                />
+              </div>
 
-                  <Button type="submit" className="w-full h-11" disabled={loading}>
-                    {loading ? (
-                      <>
-                        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-                        Sending&hellip;
-                      </>
-                    ) : (
-                      "Send reset link"
-                    )}
-                  </Button>
+              <Button
+                type="submit"
+                className="w-full h-11 brand-gradient border-0 shadow-lg shadow-teal-500/20"
+                disabled={loading}
+              >
+                {loading ? (
+                  <>
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    Sending&hellip;
+                  </>
+                ) : (
+                  "Send Reset Link"
+                )}
+              </Button>
 
-                  <div className="text-center">
-                    <Link href="/login" className="text-sm text-muted-foreground hover:text-primary transition-colors">
-                      <ArrowLeft className="inline mr-1 h-3 w-3" />
-                      Back to sign in
-                    </Link>
-                  </div>
-                </form>
-              )}
-            </CardContent>
-          </Card>
-        </div>
-      </div>
-    </div>
+              <div className="text-center">
+                <Link
+                  href="/login"
+                  className="text-sm text-primary font-medium hover:underline inline-flex items-center gap-1"
+                >
+                  <ArrowLeft className="h-3 w-3" />
+                  Back to login
+                </Link>
+              </div>
+            </form>
+          )}
+
+          <div className="mt-8 rounded-xl border border-border/60 bg-muted/40 p-4 space-y-2">
+            <p className="text-sm font-semibold">Need help?</p>
+            <p className="text-xs text-muted-foreground leading-relaxed">
+              If you&apos;re having trouble, our support team is here for you.
+            </p>
+            <a
+              href="mailto:support@masteralp.com"
+              className="text-xs text-primary font-medium hover:underline"
+            >
+              Contact Support
+            </a>
+          </div>
+        </CardContent>
+      </Card>
+    </AuthShell>
   );
 }

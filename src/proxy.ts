@@ -24,7 +24,18 @@ export default auth((req) => {
     pathname === "/verify-email";
   // Dedicated staff login lives separately from the customer /login.
   const isOpsAuthPage = pathname === "/ops/login";
-  const isPublicPage = pathname === "/" || isAuthPage || isOpsAuthPage;
+  // Marketing surfaces — unauthenticated visitors must be able to reach
+  // these to learn about the product before signing up.
+  const isMarketingPage =
+    pathname === "/features" ||
+    pathname === "/for-professors" ||
+    pathname === "/for-students" ||
+    pathname === "/pricing" ||
+    pathname === "/security" ||
+    pathname === "/contact" ||
+    pathname === "/offline";
+  const isPublicPage =
+    pathname === "/" || isAuthPage || isOpsAuthPage || isMarketingPage;
   const isOnboarding = pathname === "/onboarding";
   const isApiRoute = pathname.startsWith("/api");
 

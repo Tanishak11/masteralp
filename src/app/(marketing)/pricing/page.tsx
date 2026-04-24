@@ -1,101 +1,136 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
-import { Check, ArrowRight, Sparkles } from "lucide-react";
-import type { Metadata } from "next";
+import { Check, ArrowRight, Sparkles, ChevronDown } from "lucide-react";
 import { PLANS as PLAN_DATA } from "@/lib/plans";
-
-export const metadata: Metadata = {
-  title: "Pricing — MasterAlp",
-  description:
-    "Simple monthly pricing for students and professors. Custom deployments for institutions.",
-};
-
-const PLANS = [
-  {
-    ...PLAN_DATA.Student,
-    cta: { label: "Start learning", href: "/register" },
-    ctaVariant: "outline" as const,
-    highlight: false,
-  },
-  {
-    ...PLAN_DATA.Professor,
-    cta: { label: "Subscribe", href: "/register" },
-    ctaVariant: "default" as const,
-    highlight: true,
-  },
-  {
-    ...PLAN_DATA.Institution,
-    cta: { label: "Talk to sales", href: "/contact" },
-    ctaVariant: "outline" as const,
-    highlight: false,
-  },
-];
 
 const FAQS = [
   {
-    q: "Do students and professors pay the same rate?",
-    a: "Yes. Both are $20/month — students subscribe on their own, professors either self-subscribe or get covered by an institution plan.",
+    q: "What is MasterAlp?",
+    a: "MasterAlp is an adaptive, confidence-aware learning platform built for higher education. It helps students master concepts through personalized study plans, and gives professors real-time insight into class understanding.",
+  },
+  {
+    q: "How does the adaptive learning work?",
+    a: "Every answer carries a confidence rating. Our engine detects misconceptions, knowledge gaps, and calibration drift, then continuously personalizes your path to focus on what you need next.",
+  },
+  {
+    q: "Can I try MasterAlp for free?",
+    a: "Yes — create a free account and explore the core experience. Upgrade when you're ready to unlock your role's full toolkit. Cancel anytime.",
+  },
+  {
+    q: "Do you offer institutional pricing?",
+    a: "Absolutely. Institutions get bulk-seat pricing, dedicated onboarding, custom pilots, and a success manager. Visit our Contact page to start a conversation.",
   },
   {
     q: "What about teaching assistants and admins?",
-    a: "Free. TA and university-admin accounts aren't charged and are exempt from the paywall.",
-  },
-  {
-    q: "Can I cancel anytime?",
-    a: "Yes — cancel from the Stripe customer portal and your subscription ends at the close of the current billing cycle. You keep access until then.",
+    a: "TA and university-admin accounts aren't charged and are paywall-exempt.",
   },
   {
     q: "Is my course data used to train AI models?",
-    a: "Never. MasterAlp does not train models on your data. AI calls go to your chosen provider and are not retained by MasterAlp beyond the time needed to generate the response. See our Security page for details.",
-  },
-  {
-    q: "What happens to my data if I cancel?",
-    a: "Your courses, materials, and student data are exportable as JSON or CSV at any time. After cancellation, your data is retained for 30 days and then permanently deleted unless you request earlier deletion.",
+    a: "Never. MasterAlp does not train models on your data. See our Security page for full details.",
   },
 ];
 
 export default function PricingPage() {
+  const [cycle, setCycle] = useState<"monthly" | "annual">("monthly");
+
+  const plans = [
+    {
+      ...PLAN_DATA.Student,
+      badge: null,
+      price: cycle === "monthly" ? PLAN_DATA.Student.price : "$192",
+      priceSuffix:
+        cycle === "monthly" ? "per student / month" : "per student / year",
+      cta: { label: "Get Started", href: "/register" },
+      highlight: false,
+    },
+    {
+      ...PLAN_DATA.Professor,
+      badge: "Most Popular",
+      price: cycle === "monthly" ? PLAN_DATA.Professor.price : "$192",
+      priceSuffix:
+        cycle === "monthly" ? "per professor / month" : "per professor / year",
+      cta: { label: "Get Started", href: "/register" },
+      highlight: true,
+    },
+    {
+      ...PLAN_DATA.Institution,
+      badge: null,
+      price: "Custom",
+      priceSuffix: "for departments & schools",
+      cta: { label: "Contact Sales", href: "/contact" },
+      highlight: false,
+    },
+  ];
+
   return (
     <>
-      {/* Hero */}
-      <section className="max-w-6xl mx-auto px-6 pt-20 pb-12 text-center">
-        <div className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-muted/50 px-3 py-1 text-sm text-muted-foreground mb-6">
-          <Sparkles className="h-3.5 w-3.5" />
-          Simple, transparent pricing
+      {/* HERO */}
+      <section className="relative overflow-hidden">
+        <div className="absolute inset-0 -z-10 bg-gradient-to-b from-teal-50/40 via-background to-background dark:from-teal-950/20" />
+        <div className="max-w-7xl mx-auto px-6 pt-20 pb-10 text-center">
+          <p className="text-sm font-semibold text-primary mb-4">
+            Transparent pricing for every learner.
+          </p>
+          <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.05] mb-6 text-balance">
+            Simple pricing.
+            <br />
+            <span className="text-primary">Powerful results.</span>
+          </h1>
+          <p className="text-lg text-muted-foreground max-w-2xl mx-auto leading-relaxed mb-10">
+            Choose the plan that&apos;s right for you.
+          </p>
+
+          {/* Monthly / Annual toggle (visual) */}
+          <div className="inline-flex items-center rounded-full border border-border bg-card p-1 text-sm">
+            {(["monthly", "annual"] as const).map((c) => (
+              <button
+                key={c}
+                onClick={() => setCycle(c)}
+                className={cn(
+                  "px-5 py-1.5 rounded-full font-medium transition-all",
+                  cycle === c
+                    ? "bg-primary text-primary-foreground shadow-sm"
+                    : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                {c === "monthly" ? "Monthly" : "Annual (Save 20%)"}
+              </button>
+            ))}
+          </div>
         </div>
-        <h1 className="text-5xl font-bold tracking-tight leading-[1.1] mb-6">
-          Pricing that respects
-          <br />
-          <span className="text-muted-foreground/60">teachers and students.</span>
-        </h1>
-        <p className="text-lg text-muted-foreground max-w-2xl mx-auto leading-relaxed">
-          Students and professors: $20/month. Institutions: let&rsquo;s talk.
-          No hidden fees, no surprise upgrades.
-        </p>
       </section>
 
-      {/* Pricing tiers */}
-      <section className="max-w-6xl mx-auto px-6 pb-20">
+      {/* PRICING TIERS */}
+      <section className="max-w-7xl mx-auto px-6 pb-20">
         <div className="grid md:grid-cols-3 gap-6">
-          {PLANS.map((plan) => (
+          {plans.map((plan) => (
             <div
               key={plan.name}
               className={cn(
-                "rounded-2xl border bg-background p-8 flex flex-col",
+                "relative rounded-2xl border bg-card p-7 flex flex-col transition-all",
                 plan.highlight
-                  ? "border-primary/40 ring-1 ring-primary/20 shadow-lg shadow-primary/5"
-                  : "border-border/60",
+                  ? "border-primary/40 ring-2 ring-primary/15 shadow-xl shadow-primary/10 md:-translate-y-2"
+                  : "border-border/60 hover:shadow-lg hover:-translate-y-0.5",
               )}
             >
-              {plan.highlight && (
-                <div className="inline-flex items-center gap-1 self-start rounded-full bg-primary/10 text-primary px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider mb-4">
-                  Most popular
+              {plan.badge && (
+                <div className="absolute -top-3 left-1/2 -translate-x-1/2">
+                  <span className="inline-flex items-center gap-1 rounded-full brand-gradient px-3 py-1 text-[10px] font-semibold uppercase tracking-wider text-white shadow-md">
+                    <Sparkles className="h-3 w-3" />
+                    {plan.badge}
+                  </span>
                 </div>
               )}
-              <div className="mb-6">
-                <h2 className="text-xl font-semibold tracking-tight mb-1">{plan.name}</h2>
-                <p className="text-sm text-muted-foreground leading-relaxed">
+
+              <div className="mb-5">
+                <h2 className="text-lg font-bold tracking-tight mb-1">
+                  {plan.name}
+                </h2>
+                <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">
                   {plan.tagline}
                 </p>
               </div>
@@ -105,25 +140,39 @@ export default function PricingPage() {
                   <span className="text-4xl font-bold tracking-tight tabular-nums">
                     {plan.price}
                   </span>
+                  {plan.price.startsWith("$") && (
+                    <span className="text-sm text-muted-foreground">
+                      /{cycle === "monthly" ? "mo" : "yr"}
+                    </span>
+                  )}
                 </div>
-                <p className="text-xs text-muted-foreground mt-1">{plan.priceSuffix}</p>
+                <p className="text-[11px] text-muted-foreground mt-1">
+                  {plan.priceSuffix}
+                </p>
               </div>
 
               <Link
                 href={plan.cta.href}
                 className={cn(
-                  buttonVariants({ variant: plan.ctaVariant, size: "lg" }),
-                  "w-full mb-8",
+                  buttonVariants({
+                    variant: plan.highlight ? "default" : "outline",
+                    size: "lg",
+                  }),
+                  "w-full mb-6",
+                  plan.highlight &&
+                    "brand-gradient border-0 shadow-lg shadow-teal-500/20",
                 )}
               >
                 {plan.cta.label}
-                <ArrowRight className="ml-2 h-4 w-4" />
               </Link>
 
-              <ul className="space-y-3 flex-1">
+              <ul className="space-y-2.5 flex-1">
                 {plan.features.map((feature) => (
-                  <li key={feature} className="flex items-start gap-2.5 text-sm">
-                    <Check className="h-4 w-4 text-success mt-0.5 shrink-0" />
+                  <li
+                    key={feature}
+                    className="flex items-start gap-2.5 text-sm"
+                  >
+                    <Check className="h-4 w-4 text-primary mt-0.5 shrink-0" />
                     <span className="leading-snug">{feature}</span>
                   </li>
                 ))}
@@ -131,41 +180,72 @@ export default function PricingPage() {
             </div>
           ))}
         </div>
+
+        <p className="text-xs text-center text-muted-foreground mt-10">
+          All plans include a 14-day money-back guarantee.
+        </p>
       </section>
 
       {/* FAQ */}
-      <section className="max-w-3xl mx-auto px-6 py-20">
-        <h2 className="text-2xl font-bold tracking-tight mb-10 text-center">
-          Frequently asked questions
-        </h2>
-        <ul className="space-y-6">
-          {FAQS.map((faq) => (
-            <li key={faq.q} className="border-b border-border/60 pb-6 last:border-0">
-              <h3 className="text-base font-semibold mb-2">{faq.q}</h3>
-              <p className="text-sm text-muted-foreground leading-relaxed">{faq.a}</p>
-            </li>
-          ))}
-        </ul>
+      <section className="border-t border-border/60 bg-muted/30">
+        <div className="max-w-3xl mx-auto px-6 py-20">
+          <h2 className="text-2xl md:text-3xl font-bold tracking-tight mb-10 text-center">
+            Frequently asked questions
+          </h2>
+          <ul className="space-y-3">
+            {FAQS.map((faq, i) => (
+              <FAQItem key={i} q={faq.q} a={faq.a} />
+            ))}
+          </ul>
+        </div>
       </section>
 
-      {/* Final CTA */}
-      <section className="border-t border-border/60 bg-muted/30">
-        <div className="max-w-6xl mx-auto px-6 py-20 text-center">
-          <h2 className="text-3xl font-bold tracking-tight mb-4">
+      {/* FINAL CTA */}
+      <section className="border-t border-border/60">
+        <div className="max-w-7xl mx-auto px-6 py-20 text-center">
+          <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-4">
             Still have questions?
           </h2>
           <p className="text-muted-foreground mb-8 max-w-lg mx-auto">
-            Our team is happy to walk you through MasterAlp, discuss institution
-            pricing, or set up a tailored demo for your department.
+            Our team is happy to walk you through MasterAlp or discuss
+            institution pricing.
           </p>
           <Link
             href="/contact"
-            className={cn(buttonVariants({ size: "lg" }), "h-12 px-8")}
+            className={cn(
+              buttonVariants({ size: "lg" }),
+              "brand-gradient h-12 px-8 border-0 shadow-lg shadow-teal-500/20",
+            )}
           >
             Talk to sales <ArrowRight className="ml-2 h-4 w-4" />
           </Link>
         </div>
       </section>
     </>
+  );
+}
+
+function FAQItem({ q, a }: { q: string; a: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <li className="rounded-xl border border-border/60 bg-card">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="w-full flex items-center justify-between gap-4 p-5 text-left"
+      >
+        <span className="text-sm font-semibold">{q}</span>
+        <ChevronDown
+          className={cn(
+            "h-4 w-4 text-muted-foreground shrink-0 transition-transform",
+            open && "rotate-180",
+          )}
+        />
+      </button>
+      {open && (
+        <div className="px-5 pb-5 text-sm text-muted-foreground leading-relaxed">
+          {a}
+        </div>
+      )}
+    </li>
   );
 }

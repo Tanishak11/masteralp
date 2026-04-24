@@ -449,6 +449,79 @@
   .state-atrisk     { color: var(--state-atrisk);     background: color-mix(in oklab, var(--state-atrisk) 10%, transparent); }
   .state-locked     { color: var(--state-locked); }
   .state-ai         { color: var(--state-ai);         background: color-mix(in oklab, var(--state-ai) 10%, transparent); }
+
+  /* ── Redesign helpers (MasterAlp mockup) ── */
+
+  /* Dark slate gradient used for hero panels on auth + landing */
+  .gradient-hero-dark {
+    background:
+      radial-gradient(ellipse at top right, rgb(7 62 73 / 0.45), transparent 55%),
+      radial-gradient(ellipse at bottom left, rgb(0 45 98 / 0.35), transparent 60%),
+      linear-gradient(135deg, #00152F 0%, #001F46 50%, #00152F 100%);
+  }
+
+  /* Soft blue/teal wash used on feature cards and hero right-rail */
+  .gradient-card-soft {
+    background: linear-gradient(135deg, #EAF2FF 0%, #E8F8FB 100%);
+    border: 1px solid rgb(23 162 184 / 0.15);
+  }
+  .dark .gradient-card-soft {
+    background: linear-gradient(135deg, rgb(0 71 171 / 0.18) 0%, rgb(23 162 184 / 0.12) 100%);
+    border-color: rgb(23 162 184 / 0.25);
+  }
+
+  /* Radial glow backdrop for isometric illustrations */
+  .isometric-blob {
+    position: relative;
+  }
+  .isometric-blob::before {
+    content: "";
+    position: absolute;
+    inset: -20%;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(circle at 30% 30%, rgb(23 162 184 / 0.22), transparent 55%),
+      radial-gradient(circle at 70% 70%, rgb(0 71 171 / 0.18), transparent 55%);
+    filter: blur(32px);
+  }
+  .isometric-blob > * {
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Decorative confetti for billing success */
+  .confetti-burst {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+  }
+  .confetti-burst::before,
+  .confetti-burst::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background-image:
+      radial-gradient(circle at 10% 20%, #17A2B8 0 4px, transparent 4px),
+      radial-gradient(circle at 85% 15%, #F59E0B 0 3px, transparent 3px),
+      radial-gradient(circle at 20% 80%, #0047AB 0 3px, transparent 3px),
+      radial-gradient(circle at 75% 85%, #DC2626 0 4px, transparent 4px),
+      radial-gradient(circle at 50% 10%, #16A34A 0 3px, transparent 3px),
+      radial-gradient(circle at 95% 55%, #A855F7 0 3px, transparent 3px),
+      radial-gradient(circle at 5% 55%, #F59E0B 0 3px, transparent 3px);
+    background-size: 100% 100%;
+    background-repeat: no-repeat;
+    opacity: 0.75;
+  }
+  .confetti-burst::after {
+    animation: confetti-float 4s ease-in-out infinite;
+    filter: blur(0.5px);
+  }
+  @keyframes confetti-float {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    50% { transform: translateY(-6px) rotate(2deg); }
+  }
 }
 
 @keyframes masteralp-up {

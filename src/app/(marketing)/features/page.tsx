@@ -1,314 +1,259 @@
+"use client";
+
+import { useState } from "react";
 import Link from "next/link";
 import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 import {
-  ArrowRight,
   Brain,
-  Target,
-  Network,
-  Layers,
   BookOpen,
+  Target,
   Sparkles,
-  Users,
   BarChart3,
-  Shield,
-  RefreshCcw,
-  ClipboardList,
-  Lightbulb,
-  AlertTriangle,
-  GraduationCap,
+  ShieldCheck,
+  ArrowRight,
+  CheckCircle2,
 } from "lucide-react";
-import type { Metadata } from "next";
 
-export const metadata: Metadata = {
-  title: "Features — MasterAlp",
-  description:
-    "Explore MasterAlp's adaptive learning engine: confidence-aware grading, misconception taxonomy, materials knowledge graph, and adaptive plans.",
+const TABS = ["All Features", "For Students", "For Professors", "Platform"] as const;
+type Tab = (typeof TABS)[number];
+
+type Feature = {
+  icon: React.ComponentType<{ className?: string }>;
+  tab: Exclude<Tab, "All Features">;
+  title: string;
+  body: string;
+  bullets: string[];
 };
 
-const FLAGSHIP_FEATURES = [
+const FEATURES: Feature[] = [
   {
-    id: "confidence",
-    icon: Target,
-    tone: "primary" as const,
-    title: "Confidence-aware grading",
-    summary:
-      "Every answer carries a confidence rating. MasterAlp separates careless slips from real misconceptions and coaches the student in real time after each response.",
-    bullets: [
-      "Five-level confidence input on every assessment question",
-      "Automatic detection of overconfident-and-wrong vs. underconfident-and-right",
-      "Inline calibration feedback panel after each practice response",
-      "Recent calibration trend tracking (improving / declining / stable)",
-      "Lifetime calibration score per course, per student",
-    ],
-  },
-  {
-    id: "misconceptions",
     icon: Brain,
-    tone: "warning" as const,
-    title: "Misconception taxonomy",
-    summary:
-      "Wrong answers are auto-classified by error type. The next practice question targets the actual mistake — not just the topic.",
-    bullets: [
-      "Seven-category taxonomy: conceptual, procedural, computational, careless, terminology, prerequisite gap, uncategorised",
-      "Heuristic classifier runs on every wrong response — no AI cost per request",
-      "Pluggable AI labeller can replace heuristics for higher fidelity",
-      "Dominant pattern detection (frequency × recency)",
-      "AI question generation prompt receives error patterns and dedicates 30% of new questions to corrective practice",
-    ],
-  },
-  {
-    id: "materials",
-    icon: Network,
-    tone: "info" as const,
-    title: "Materials knowledge graph",
-    summary:
-      "Upload PDFs, slides, or notes — MasterAlp extracts structured intelligence and wires it into your course curriculum with full provenance.",
-    bullets: [
-      "PDF, DOCX, TXT, Markdown extraction",
-      "Section-aware semantic chunking",
-      "AI extraction of topics, concepts, formulas, learning objectives, recommended uses",
-      "Auto-linking to course Topic / Concept tables with EXACT / FUZZY / MANUAL provenance",
-      "One-click manual relink UI for unlinked items",
-      "Bidirectional Question ↔ Material ↔ Assessment ↔ StudyPlan traceability",
-      "Material usage view: 'this material powers N assessments and M study plans'",
-    ],
-  },
-  {
-    id: "adaptive",
-    icon: Layers,
-    tone: "success" as const,
-    title: "Plans that adapt to the student",
-    summary:
-      "Study plans regenerate after every assessment, mission, and mastery shift. The plan is never out of date.",
-    bullets: [
-      "Automatic stale-marker on assessment grading and mission completion",
-      "Background regeneration with student-facing 'plan refreshing' banner",
-      "Recency decay in mission ranking (60+ day signals down-weighted to 0.65×)",
-      "5-section narrative layout: hero, weekly trail, learning pulse, pattern insights, quick wins",
-      "Pattern insights synthesised from real student data, not generic advice",
-    ],
-  },
-];
-
-const SUPPORTING_FEATURES = [
-  {
-    icon: ClipboardList,
-    title: "Assessment generation",
-    body: "Generate quizzes, exams, and benchmark assessments from uploaded materials with AI. Specify topics, difficulty, and question types. Every question can trace back to its source.",
-  },
-  {
-    icon: RefreshCcw,
-    title: "Structured retakes",
-    body: "Comparable retake versions generated from your question bank or AI. Professor-controlled recovery policies define what students must do to earn a retake.",
-  },
-  {
-    icon: AlertTriangle,
-    title: "Early warning system",
-    body: "Automatic detection of at-risk students based on misconception clusters, declining mastery, and confidence drift. Send one-click interventions.",
-  },
-  {
-    icon: BarChart3,
-    title: "Class analytics",
-    body: "Per-concept mastery heatmaps, confidence calibration distributions, weak-topic identification, and remediation effectiveness tracking.",
+    tab: "For Students",
+    title: "Adaptive Learning Engine",
+    body: "Adjusts to each learner's knowledge and confidence in real time.",
+    bullets: ["Confidence-aware scoring", "Dynamic difficulty", "Misconception tracking"],
   },
   {
     icon: BookOpen,
-    title: "Adaptive practice lab",
-    body: "Targeted exercises and AI mini-lessons for weak topics. Practice difficulty adapts to student performance. Boss rounds for retake prep.",
+    tab: "For Students",
+    title: "Personalized Study Plans",
+    body: "AI-powered study plans that optimize your time and improve outcomes.",
+    bullets: ["Daily plan updates", "Weekly goal setting", "Focus-area recommendations"],
   },
   {
-    icon: Lightbulb,
-    title: "AI mini-lessons",
-    body: "On-demand 5-minute lessons grounded in uploaded materials. Hook, teaching beats, analogy, common mistake, recap, concept check.",
-  },
-  {
-    icon: Users,
-    title: "Roster + course management",
-    body: "Course join codes, manual enrollment, Canvas LMS roster sync, bulk operations. Multi-tenant University → Course → Enrollment hierarchy.",
-  },
-  {
-    icon: GraduationCap,
-    title: "Onboarding wizard",
-    body: "First-run setup for both professors and students. Captures preferences, course interests, and learning goals to tailor the experience.",
+    icon: Target,
+    tab: "For Students",
+    title: "Mastery-Based Progress",
+    body: "Move forward when you're ready — not just after a fixed content window.",
+    bullets: ["Mastery thresholds", "Retention checks", "Calibration coaching"],
   },
   {
     icon: Sparkles,
-    title: "Gamification (optional)",
-    body: "XP, levels, badges, streaks, daily quests. Designed to motivate without being childish — and easily turned off if you prefer pure academic framing.",
+    tab: "For Professors",
+    title: "Smart Practice",
+    body: "Target weak areas with intelligent question selection and AI-generated drills.",
+    bullets: ["Auto-generated questions", "Topic targeting", "Handwritten upload grading"],
+  },
+  {
+    icon: BarChart3,
+    tab: "For Professors",
+    title: "Real-Time Analytics",
+    body: "Actionable insight for learners and educators — updated instantly.",
+    bullets: ["Class-wide mastery", "At-risk alerts", "Confidence distribution"],
+  },
+  {
+    icon: ShieldCheck,
+    tab: "Platform",
+    title: "Seamless Integrations",
+    body: "Works with your LMS and favorite tools, with enterprise-grade security.",
+    bullets: ["Canvas LMS", "SSO (SAML/OIDC)", "SOC 2 · FERPA · GDPR"],
   },
 ];
 
 export default function FeaturesPage() {
+  const [tab, setTab] = useState<Tab>("All Features");
+  const [selectedIdx, setSelectedIdx] = useState(0);
+
+  const visible = FEATURES.filter((f) =>
+    tab === "All Features" ? true : f.tab === tab,
+  );
+
+  const selected = visible[selectedIdx] ?? visible[0];
+
   return (
     <>
-      {/* Hero */}
-      <section className="max-w-6xl mx-auto px-6 pt-20 pb-16 text-center">
-        <div className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-muted/50 px-3 py-1 text-sm text-muted-foreground mb-6">
-          <Sparkles className="h-3.5 w-3.5" />
-          Every feature in MasterAlp
-        </div>
-        <h1 className="text-5xl font-bold tracking-tight leading-[1.1] mb-6">
-          The full adaptive
-          <br />
-          <span className="text-muted-foreground/60">learning toolkit.</span>
-        </h1>
-        <p className="text-lg text-muted-foreground max-w-2xl mx-auto leading-relaxed">
-          MasterAlp isn&rsquo;t a single feature dressed up as a product. It&rsquo;s
-          an integrated learning engine where every piece compounds the others.
-        </p>
-      </section>
+      {/* HERO */}
+      <section className="relative overflow-hidden gradient-hero-dark">
+        <div className="relative z-10 max-w-7xl mx-auto px-6 pt-24 pb-16 text-center text-white">
+          <p className="text-sm font-semibold text-teal-300 mb-3">
+            Built for every learner.
+          </p>
+          <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.05] mb-6 text-balance">
+            Powerful features.
+            <br />
+            <span className="text-teal-300">Personalized learning.</span>
+          </h1>
+          <p className="text-lg text-white/75 max-w-2xl mx-auto leading-relaxed mb-10">
+            Everything you need to teach, learn, and master — all in one
+            intelligent platform.
+          </p>
 
-      {/* Flagship features — deep dive */}
-      <section className="max-w-6xl mx-auto px-6 pb-20">
-        <div className="space-y-16">
-          {FLAGSHIP_FEATURES.map((feature, idx) => {
-            const Icon = feature.icon;
-            const toneClass = {
-              primary: { bg: "bg-primary/10", text: "text-primary", border: "border-primary/20" },
-              warning: { bg: "bg-warning/10", text: "text-warning", border: "border-warning/20" },
-              info: { bg: "bg-info/10", text: "text-info", border: "border-info/20" },
-              success: { bg: "bg-success/10", text: "text-success", border: "border-success/20" },
-            }[feature.tone];
-
-            return (
-              <div
-                key={feature.id}
-                className="grid md:grid-cols-12 gap-8 items-start scroll-mt-24"
-                id={feature.id}
-              >
-                <div className="md:col-span-5">
-                  <div
-                    className={cn(
-                      "h-12 w-12 rounded-xl flex items-center justify-center mb-5",
-                      toneClass.bg,
-                    )}
-                  >
-                    <Icon className={cn("h-6 w-6", toneClass.text)} />
-                  </div>
-                  <h2 className="text-2xl font-semibold tracking-tight mb-3">
-                    {feature.title}
-                  </h2>
-                  <p className="text-sm text-muted-foreground leading-relaxed">
-                    {feature.summary}
-                  </p>
-                </div>
-                <div className="md:col-span-7">
-                  <div
-                    className={cn(
-                      "rounded-2xl border bg-background p-6",
-                      toneClass.border,
-                    )}
-                  >
-                    <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-4">
-                      What&rsquo;s included
-                    </p>
-                    <ul className="space-y-3">
-                      {feature.bullets.map((b) => (
-                        <li key={b} className="flex items-start gap-2.5 text-sm">
-                          <span
-                            className={cn(
-                              "mt-1.5 h-1 w-1 rounded-full shrink-0",
-                              toneClass.text.replace("text-", "bg-"),
-                            )}
-                          />
-                          <span className="leading-relaxed">{b}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  </div>
-                </div>
-                {idx < FLAGSHIP_FEATURES.length - 1 && (
-                  <div className="md:col-span-12 border-b border-border/60" />
+          <div className="inline-flex flex-wrap items-center justify-center gap-1 rounded-full bg-white/10 backdrop-blur border border-white/20 p-1">
+            {TABS.map((t) => (
+              <button
+                key={t}
+                onClick={() => {
+                  setTab(t);
+                  setSelectedIdx(0);
+                }}
+                className={cn(
+                  "px-4 py-1.5 rounded-full text-sm font-medium transition-all",
+                  tab === t
+                    ? "bg-white text-slate-900 shadow"
+                    : "text-white/70 hover:text-white",
                 )}
-              </div>
-            );
-          })}
+              >
+                {t}
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 
-      {/* Supporting features grid */}
-      <section className="border-t border-border/60 bg-muted/30">
-        <div className="max-w-6xl mx-auto px-6 py-20">
-          <div className="text-center mb-12">
-            <h2 className="text-2xl font-bold tracking-tight mb-3">
-              Plus everything else you&rsquo;d expect
-            </h2>
-            <p className="text-muted-foreground max-w-xl mx-auto">
-              The supporting toolkit that makes MasterAlp a complete teaching
-              platform — not just a research project.
-            </p>
-          </div>
-          <div className="grid md:grid-cols-3 gap-6">
-            {SUPPORTING_FEATURES.map((f) => {
-              const Icon = f.icon;
+      {/* TWO-COLUMN FEATURE EXPLORER */}
+      <section className="max-w-7xl mx-auto px-6 py-20">
+        <div className="grid lg:grid-cols-[1.1fr_1fr] gap-10 items-start">
+          <ul className="space-y-2">
+            {visible.map((f, i) => {
+              const isActive = i === selectedIdx;
               return (
-                <div
-                  key={f.title}
-                  className="rounded-xl border border-border/60 bg-background p-6"
-                >
-                  <div className="h-9 w-9 rounded-lg bg-muted flex items-center justify-center mb-4">
-                    <Icon className="h-4 w-4 text-muted-foreground" />
-                  </div>
-                  <h3 className="text-base font-semibold mb-2">{f.title}</h3>
-                  <p className="text-sm text-muted-foreground leading-relaxed">
-                    {f.body}
-                  </p>
-                </div>
+                <li key={f.title}>
+                  <button
+                    onClick={() => setSelectedIdx(i)}
+                    className={cn(
+                      "w-full text-left rounded-2xl border p-5 transition-all",
+                      isActive
+                        ? "border-primary/40 bg-primary/[0.04] shadow-md shadow-primary/5"
+                        : "border-border/60 bg-card hover:border-border",
+                    )}
+                  >
+                    <div className="flex items-start gap-4">
+                      <div
+                        className={cn(
+                          "h-11 w-11 rounded-xl flex items-center justify-center shrink-0",
+                          isActive
+                            ? "bg-gradient-to-br from-teal-400 to-blue-500"
+                            : "bg-muted",
+                        )}
+                      >
+                        <f.icon
+                          className={cn(
+                            "h-5 w-5",
+                            isActive ? "text-white" : "text-muted-foreground",
+                          )}
+                        />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <p className="text-base font-semibold mb-0.5">
+                          {f.title}
+                        </p>
+                        <p className="text-sm text-muted-foreground leading-relaxed">
+                          {f.body}
+                        </p>
+                      </div>
+                    </div>
+                  </button>
+                </li>
               );
             })}
+          </ul>
+
+          <div className="lg:sticky lg:top-20 isometric-blob">
+            <div className="relative rounded-2xl border border-border bg-card shadow-xl shadow-teal-500/10 p-6 space-y-5">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-bold">
+                    {selected?.title ?? "Study Plan"}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Confidence-aware insights
+                  </p>
+                </div>
+                <div className="h-10 w-10 rounded-lg bg-gradient-to-br from-teal-400 to-blue-500 flex items-center justify-center text-white">
+                  {selected ? (
+                    <selected.icon className="h-5 w-5" />
+                  ) : (
+                    <Sparkles className="h-5 w-5" />
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-border/60 bg-muted/30 p-4">
+                <div className="flex items-center justify-between mb-2">
+                  <p className="text-xs font-semibold">Weekly plan</p>
+                  <span className="text-[10px] text-muted-foreground">
+                    Mon → Sun
+                  </span>
+                </div>
+                <div className="grid grid-cols-7 gap-1.5">
+                  {[82, 74, 91, 65, 88, 42, 70].map((v, i) => (
+                    <div key={i} className="flex flex-col items-center gap-1">
+                      <div className="h-20 w-full rounded-md bg-muted relative overflow-hidden">
+                        <div
+                          className="absolute inset-x-0 bottom-0 rounded-md bg-gradient-to-t from-teal-400 to-blue-500"
+                          style={{ height: `${v}%` }}
+                        />
+                      </div>
+                      <span className="text-[9px] text-muted-foreground">
+                        {["M", "T", "W", "T", "F", "S", "S"][i]}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              <ul className="space-y-2">
+                {(selected?.bullets ?? []).map((b) => (
+                  <li key={b} className="flex items-start gap-2 text-sm">
+                    <CheckCircle2 className="h-4 w-4 text-primary mt-0.5 shrink-0" />
+                    <span>{b}</span>
+                  </li>
+                ))}
+              </ul>
+
+              <div className="rounded-xl bg-gradient-to-br from-teal-50 to-blue-50 dark:from-teal-950/30 dark:to-blue-950/30 p-4 flex items-center gap-3">
+                <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
+                  <Sparkles className="h-4 w-4 text-primary" />
+                </div>
+                <p className="text-xs leading-snug">
+                  <span className="font-semibold">Focus today:</span> 3 concepts
+                  surfaced from yesterday&apos;s session.
+                </p>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
-      {/* Trust strip */}
-      <section className="border-t border-border/60">
-        <div className="max-w-6xl mx-auto px-6 py-16">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 text-center">
-            <div>
-              <Shield className="h-5 w-5 mx-auto mb-2 text-muted-foreground" />
-              <p className="text-sm font-semibold">FERPA compliant</p>
-              <p className="text-xs text-muted-foreground mt-1">By design</p>
-            </div>
-            <div>
-              <Brain className="h-5 w-5 mx-auto mb-2 text-muted-foreground" />
-              <p className="text-sm font-semibold">Bring your own AI</p>
-              <p className="text-xs text-muted-foreground mt-1">
-                OpenAI, Anthropic, Gemini, or custom
-              </p>
-            </div>
-            <div>
-              <Network className="h-5 w-5 mx-auto mb-2 text-muted-foreground" />
-              <p className="text-sm font-semibold">Canvas LMS ready</p>
-              <p className="text-xs text-muted-foreground mt-1">
-                OAuth roster sync + grade passback
-              </p>
-            </div>
-            <div>
-              <BarChart3 className="h-5 w-5 mx-auto mb-2 text-muted-foreground" />
-              <p className="text-sm font-semibold">Real-time analytics</p>
-              <p className="text-xs text-muted-foreground mt-1">No nightly batch</p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* CTA */}
+      {/* FINAL CTA */}
       <section className="border-t border-border/60 bg-muted/30">
-        <div className="max-w-6xl mx-auto px-6 py-20 text-center">
-          <h2 className="text-3xl font-bold tracking-tight mb-4">
-            See it for yourself
+        <div className="max-w-7xl mx-auto px-6 py-20 text-center">
+          <h2 className="text-3xl md:text-4xl font-bold tracking-tight mb-4 text-balance">
+            Ready to experience the difference?
           </h2>
           <p className="text-muted-foreground mb-8 max-w-lg mx-auto">
-            Bring your course content and watch the engine learn with you.
-            $20/month, cancel anytime.
+            Create a free account and see how adaptive learning feels.
           </p>
-          <div className="flex flex-col sm:flex-row justify-center gap-4">
+          <div className="flex flex-col sm:flex-row justify-center gap-3">
             <Link
               href="/register"
-              className={cn(buttonVariants({ size: "lg" }), "h-12 px-8")}
+              className={cn(
+                buttonVariants({ size: "lg" }),
+                "brand-gradient h-12 px-8 border-0 shadow-lg shadow-teal-500/20",
+              )}
             >
-              Get started <ArrowRight className="ml-2 h-4 w-4" />
+              Get Started Free <ArrowRight className="ml-2 h-4 w-4" />
             </Link>
             <Link
               href="/pricing"
@@ -317,7 +262,7 @@ export default function FeaturesPage() {
                 "h-12 px-8",
               )}
             >
-              See pricing
+              See Pricing
             </Link>
           </div>
         </div>

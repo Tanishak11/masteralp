@@ -6,9 +6,9 @@ import { buttonVariants } from "@/components/ui/button-variants";
 import { cn } from "@/lib/utils";
 
 const NAV_ITEMS = [
-  { href: "/features", label: "Features" },
-  { href: "/for-professors", label: "For professors" },
-  { href: "/for-students", label: "For students" },
+  { href: "/features", label: "Product" },
+  { href: "/for-professors", label: "For Professors" },
+  { href: "/for-students", label: "For Students" },
   { href: "/pricing", label: "Pricing" },
   { href: "/security", label: "Security" },
 ];
@@ -19,18 +19,22 @@ export function MarketingLayout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen bg-background flex flex-col">
       <header className="border-b border-border/60 sticky top-0 z-50 bg-background/80 backdrop-blur-lg">
-        <div className="max-w-6xl mx-auto px-6 h-20 flex items-center justify-between">
-          <Link href="/" className="flex items-center shrink-0">
-            <img
-              src="/logo-horizontal.png"
-              alt="MasterAlp"
-              width={600}
-              height={327}
-              className="h-14 w-auto"
-            />
+        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
+          <Link href="/" className="flex items-center gap-2.5 shrink-0 group">
+            <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-teal-400 to-blue-500 flex items-center justify-center shadow-md shadow-teal-500/25 transition-transform group-hover:scale-105">
+              <span className="text-white text-base font-bold tracking-tight">
+                M
+              </span>
+            </div>
+            <div className="hidden sm:block leading-none">
+              <div className="text-lg font-bold tracking-tight">MasterAlp</div>
+              <div className="text-[10px] text-muted-foreground mt-0.5">
+                Adaptive Learning Platform
+              </div>
+            </div>
           </Link>
 
-          <nav className="hidden md:flex items-center gap-1">
+          <nav className="hidden md:flex items-center gap-0.5">
             {NAV_ITEMS.map((item) => {
               const isActive = pathname === item.href;
               return (
@@ -38,7 +42,7 @@ export function MarketingLayout({ children }: { children: React.ReactNode }) {
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    "px-3 py-1.5 rounded-md text-sm font-medium transition-colors",
+                    "px-3 py-1.5 rounded-full text-sm font-medium transition-colors",
                     isActive
                       ? "text-foreground bg-muted"
                       : "text-muted-foreground hover:text-foreground hover:bg-muted/50",
@@ -53,22 +57,28 @@ export function MarketingLayout({ children }: { children: React.ReactNode }) {
           <div className="flex items-center gap-2">
             <Link
               href="/login"
-              className={cn(buttonVariants({ variant: "ghost", size: "sm" }))}
+              className={cn(
+                buttonVariants({ variant: "ghost", size: "sm" }),
+                "hidden sm:inline-flex",
+              )}
             >
-              Sign in
+              Log in
             </Link>
             <Link
               href="/register"
-              className={cn(buttonVariants({ size: "sm" }))}
+              className={cn(
+                buttonVariants({ size: "sm" }),
+                "brand-gradient border-0 shadow-md shadow-teal-500/20",
+              )}
             >
-              Get started
+              Get Started
             </Link>
           </div>
         </div>
 
         {/* Mobile nav */}
         <nav className="md:hidden border-t border-border/60 overflow-x-auto">
-          <div className="max-w-6xl mx-auto px-6 flex items-center gap-1 py-2">
+          <div className="max-w-7xl mx-auto px-6 flex items-center gap-1 py-2">
             {NAV_ITEMS.map((item) => {
               const isActive = pathname === item.href;
               return (
@@ -76,7 +86,7 @@ export function MarketingLayout({ children }: { children: React.ReactNode }) {
                   key={item.href}
                   href={item.href}
                   className={cn(
-                    "px-3 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors",
+                    "px-3 py-1 rounded-full text-xs font-medium whitespace-nowrap transition-colors",
                     isActive
                       ? "text-foreground bg-muted"
                       : "text-muted-foreground hover:text-foreground",
@@ -92,13 +102,21 @@ export function MarketingLayout({ children }: { children: React.ReactNode }) {
 
       <main className="flex-1">{children}</main>
 
-      <footer className="border-t border-border/60 bg-muted/20 mt-20">
-        <div className="max-w-6xl mx-auto px-6 py-12">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-8 mb-10">
-            <div>
-              <img src="/logo-horizontal.png" alt="MasterAlp" className="h-14 w-auto mb-3" />
-              <p className="text-xs text-muted-foreground leading-relaxed">
-                The adaptive learning engine for higher education.
+      <footer className="border-t border-border/60 bg-muted/20 mt-16">
+        <div className="max-w-7xl mx-auto px-6 py-14">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-10 mb-12">
+            <div className="col-span-2">
+              <Link href="/" className="inline-flex items-center gap-2.5 mb-3">
+                <div className="h-9 w-9 rounded-xl bg-gradient-to-br from-teal-400 to-blue-500 flex items-center justify-center shadow-md shadow-teal-500/25">
+                  <span className="text-white text-base font-bold">M</span>
+                </div>
+                <span className="text-lg font-bold tracking-tight">
+                  MasterAlp
+                </span>
+              </Link>
+              <p className="text-xs text-muted-foreground leading-relaxed max-w-xs">
+                The adaptive learning platform that understands you,
+                personalizes your path, and helps you achieve true mastery.
               </p>
             </div>
 
@@ -137,9 +155,14 @@ export function MarketingLayout({ children }: { children: React.ReactNode }) {
 
           <div className="pt-8 border-t border-border/60 flex flex-col sm:flex-row items-center justify-between gap-3">
             <p className="text-xs text-muted-foreground">
-              &copy; {new Date().getFullYear()} MasterAlp. Adaptive learning for higher education.
+              &copy; {new Date().getFullYear()} MasterAlp. Adaptive learning for
+              higher education.
             </p>
-            <p className="text-xs text-muted-foreground">FERPA-compliant by design</p>
+            <div className="flex items-center gap-4 text-xs text-muted-foreground">
+              <span>FERPA-compliant by design</span>
+              <span className="hidden sm:inline">•</span>
+              <span className="hidden sm:inline">SOC 2 · GDPR · ISO 27001</span>
+            </div>
           </div>
         </div>
       </footer>

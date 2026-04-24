@@ -9,6 +9,7 @@ import { tooManyRequests } from "@/lib/api-utils";
 import { getEmailProvider } from "@/lib/email/provider";
 import { verifyEmailEmail, newProfessorPendingAdminEmail } from "@/lib/email/templates";
 import { isDemoEmail } from "@/lib/stripe";
+import { isValidPromoCode } from "@/lib/promo";
 
 const registerSchema = z.object({
   name: z.string().min(2),
@@ -21,17 +22,6 @@ const registerSchema = z.object({
   // a credit card. Code lives in env so it's rotatable without a deploy.
   promoCode: z.string().trim().min(1).max(40).optional(),
 });
-
-/** True iff the supplied code matches the configured pilot promo code.
- *  PILOT_PROMO_CODE empty/unset → never matches (feature is disabled).
- *  Comparison is case-insensitive on both sides so "monkey", "MONKEY",
- *  and "Monkey" all work. */
-function isValidPromoCode(supplied: string | undefined): boolean {
-  if (!supplied) return false;
-  const expected = process.env.PILOT_PROMO_CODE?.trim();
-  if (!expected) return false;
-  return supplied.trim().toUpperCase() === expected.toUpperCase();
-}
 
 const BASE_URL = process.env.NEXTAUTH_URL || "http://localhost:3000";
 const VERIFY_TOKEN_EXPIRY_MS = 24 * 60 * 60 * 1000; // 24 hours

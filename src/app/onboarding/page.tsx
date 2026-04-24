@@ -14,36 +14,72 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { GraduationCap, ArrowRight, Loader2, BookOpen, Target, Sparkles } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowLeft,
+  Loader2,
+  CheckCircle2,
+  Check,
+} from "lucide-react";
 import { toast } from "sonner";
+import { RocketIllustration } from "@/components/auth/illustrations";
+import { cn } from "@/lib/utils";
 
 type Step = "welcome" | "profile" | "goals" | "ready";
+
+const STEPS: {
+  key: Step;
+  label: string;
+  badge: string;
+}[] = [
+  { key: "welcome", label: "Role & Goals", badge: "1" },
+  { key: "profile", label: "Course Setup", badge: "2" },
+  { key: "goals", label: "Preferences", badge: "3" },
+  { key: "ready", label: "Ready to Go", badge: "4" },
+];
+
+const DAILY_TO_WEEKLY: Record<string, string> = {
+  // daily hour bucket → weekly equivalent (used for /api/user/onboarding payload)
+  "1-2": "5",
+  "3-4": "12",
+  "5-6": "18",
+  "7+": "25",
+};
 
 export default function OnboardingPage() {
   const { data: session, update } = useSession();
   const router = useRouter();
   const [step, setStep] = useState<Step>("welcome");
   const [loading, setLoading] = useState(false);
-  const [profile, setProfile] = useState({
-    preferredName: session?.user?.name?.split(" ")[0] ?? "",
-    studyStyle: "",
-    weeklyGoalHours: "5",
-  });
+  const [preferredName, setPreferredName] = useState(
+    session?.user?.name?.split(" ")[0] ?? "",
+  );
+  const [studyStyle, setStudyStyle] = useState("");
+  const [dailyStudy, setDailyStudy] = useState<"1-2" | "3-4" | "5-6" | "7+">(
+    "3-4",
+  );
+  const [focusAreas, setFocusAreas] = useState<string[]>([]);
 
-  const role = (session?.user as Record<string, unknown> | undefined)?.role as string | undefined;
+  const role = (session?.user as Record<string, unknown> | undefined)?.role as
+    | string
+    | undefined;
+
+  const currentStepIndex = STEPS.findIndex((s) => s.key === step);
 
   async function handleComplete() {
     setLoading(true);
     try {
+      const weeklyGoalHours = DAILY_TO_WEEKLY[dailyStudy] ?? "5";
       const res = await fetch("/api/user/onboarding", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(profile),
+        body: JSON.stringify({
+          preferredName,
+          studyStyle,
+          weeklyGoalHours,
+        }),
       });
       if (!res.ok) {
-        // Stale JWT pointing at a deleted user — clear the session and
-        // send the user to /login so they're not stuck in an onboarding
-        // loop they can never complete.
         if (res.status === 401) {
           const body = await res.json().catch(() => null);
           if (body?.code === "SESSION_USER_DELETED") {
@@ -71,98 +107,182 @@ export default function OnboardingPage() {
     }
   }
 
-  const steps: Step[] = ["welcome", "profile", "goals", "ready"];
-  const currentStepIndex = steps.indexOf(step);
-
   return (
-    <div className="flex min-h-screen items-center justify-center bg-background p-4">
-      <div className="w-full max-w-lg">
-        <div className="mb-8 text-center">
-          <img src="/logo-horizontal.png" alt="MasterAlp" className="mx-auto mb-5 h-28 w-auto" />
-          <h1 className="text-2xl font-semibold tracking-tight">Welcome to MasterAlp</h1>
-          <p className="mt-1.5 text-sm text-muted-foreground">Let&apos;s set you up for success.</p>
+    <div className="flex min-h-screen items-center justify-center bg-background p-4 sm:p-8">
+      <div className="w-full max-w-3xl">
+        {/* Brand mark */}
+        <div className="mb-8 flex justify-center">
+          <div className="flex items-center gap-2.5">
+            <div className="h-10 w-10 rounded-xl bg-gradient-to-br from-teal-400 to-blue-500 flex items-center justify-center shadow-lg shadow-teal-500/30">
+              <span className="text-white text-lg font-bold">M</span>
+            </div>
+            <span className="text-xl font-bold tracking-tight">MasterAlp</span>
+          </div>
         </div>
 
-        <div className="mb-6 flex items-center justify-center gap-2">
-          {steps.map((s, i) => (
-            <div
-              key={s}
-              className={`h-1.5 rounded-full transition-all duration-300 ${
-                currentStepIndex >= i
-                  ? "bg-primary w-10"
-                  : "bg-muted w-8"
-              }`}
-            />
-          ))}
+        {/* Horizontal stepper */}
+        <div className="mb-10">
+          <ol className="flex items-center justify-between gap-2">
+            {STEPS.map((s, i) => {
+              const isActive = s.key === step;
+              const isDone = i < currentStepIndex;
+              return (
+                <li
+                  key={s.key}
+                  className="flex-1 flex items-center gap-2 min-w-0"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div
+                      className={cn(
+                        "h-8 w-8 rounded-full flex items-center justify-center text-xs font-semibold shrink-0 transition-colors",
+                        isActive &&
+                          "bg-primary text-primary-foreground ring-4 ring-primary/15",
+                        isDone && "bg-primary text-primary-foreground",
+                        !isActive &&
+                          !isDone &&
+                          "bg-muted text-muted-foreground",
+                      )}
+                    >
+                      {isDone ? <Check className="h-4 w-4" /> : s.badge}
+                    </div>
+                    <span
+                      className={cn(
+                        "text-xs font-medium truncate",
+                        isActive || isDone
+                          ? "text-foreground"
+                          : "text-muted-foreground",
+                      )}
+                    >
+                      {s.label}
+                    </span>
+                  </div>
+                  {i < STEPS.length - 1 && (
+                    <div
+                      className={cn(
+                        "flex-1 h-px hidden sm:block",
+                        isDone ? "bg-primary" : "bg-border",
+                      )}
+                    />
+                  )}
+                </li>
+              );
+            })}
+          </ol>
         </div>
 
+        {/* Step content */}
         {step === "welcome" && (
-          <Card>
-            <CardContent className="py-8 text-center space-y-4">
-              <div className="mx-auto grid max-w-sm grid-cols-3 gap-4">
-                <div className="flex flex-col items-center gap-2 rounded-xl border p-4">
-                  <Target className="h-6 w-6 text-primary" />
-                  <p className="text-xs font-medium">Identify gaps</p>
-                </div>
-                <div className="flex flex-col items-center gap-2 rounded-xl border p-4">
-                  <BookOpen className="h-6 w-6 text-primary" />
-                  <p className="text-xs font-medium">Guided practice</p>
-                </div>
-                <div className="flex flex-col items-center gap-2 rounded-xl border p-4">
-                  <Sparkles className="h-6 w-6 text-primary" />
-                  <p className="text-xs font-medium">Track mastery</p>
+          <Card className="border-border/60">
+            <CardContent className="py-10 sm:py-12 px-6 sm:px-10">
+              <div className="text-center space-y-3 mb-8">
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
+                  Let&apos;s get started!
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  Tell us what you want to achieve with MasterAlp.
+                </p>
+              </div>
+              <div className="mt-8 space-y-4 max-w-xl mx-auto">
+                <p className="text-sm font-medium">
+                  Your Goals{" "}
+                  <span className="text-muted-foreground font-normal">
+                    (Select up to 3)
+                  </span>
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {[
+                    "Ace Exams",
+                    "Build Concepts",
+                    "Improve Grades",
+                    "Learn New Skills",
+                    "Certification",
+                    "Research",
+                  ].map((goal) => (
+                    <button
+                      key={goal}
+                      type="button"
+                      onClick={() =>
+                        setFocusAreas((cur) =>
+                          cur.includes(goal)
+                            ? cur.filter((g) => g !== goal)
+                            : cur.length >= 3
+                              ? cur
+                              : [...cur, goal],
+                        )
+                      }
+                      className={cn(
+                        "px-4 py-2 rounded-full text-xs font-medium border transition-colors",
+                        focusAreas.includes(goal)
+                          ? "border-primary bg-primary/10 text-primary"
+                          : "border-border bg-background hover:bg-muted/60 text-muted-foreground",
+                      )}
+                    >
+                      {goal}
+                    </button>
+                  ))}
                 </div>
               </div>
-              <p className="text-sm text-muted-foreground max-w-xs mx-auto">
-                MasterAlp helps you understand exactly where you stand and gives you a
-                personalized plan to improve.
-              </p>
-              <Button className="mt-4" onClick={() => setStep("profile")}>
-                Get started
-                <ArrowRight className="ml-2 h-4 w-4" />
-              </Button>
+
+              <div className="mt-10 max-w-xl mx-auto">
+                <Button
+                  className="w-full h-11 brand-gradient border-0 shadow-lg shadow-teal-500/20"
+                  onClick={() => setStep("profile")}
+                >
+                  Continue
+                  <ArrowRight className="ml-2 h-4 w-4" />
+                </Button>
+              </div>
             </CardContent>
           </Card>
         )}
 
         {step === "profile" && (
-          <Card>
-            <CardContent className="py-8 space-y-5">
-              <div>
-                <h2 className="text-lg font-semibold mb-1">Quick intro</h2>
+          <Card className="border-border/60">
+            <CardContent className="py-10 sm:py-12 px-6 sm:px-10 space-y-6 max-w-xl mx-auto">
+              <div className="text-center space-y-2">
+                <h2 className="text-2xl font-bold tracking-tight">
+                  Quick intro
+                </h2>
                 <p className="text-sm text-muted-foreground">
                   We&apos;ll use this to personalize your experience.
                 </p>
               </div>
+
               <div className="space-y-2">
                 <Label htmlFor="name">What should we call you?</Label>
                 <Input
                   id="name"
-                  value={profile.preferredName}
-                  onChange={(e) => setProfile({ ...profile, preferredName: e.target.value })}
+                  value={preferredName}
+                  onChange={(e) => setPreferredName(e.target.value)}
                   placeholder="Your first name"
+                  className="h-11"
                 />
               </div>
-              <div className="space-y-2">
-                <Label>How do you learn best?</Label>
-                <Select
-                  value={profile.studyStyle}
-                  onValueChange={(v) => setProfile({ ...profile, studyStyle: v ?? "" })}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Pick a style" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="visual">Visual (diagrams, charts)</SelectItem>
-                    <SelectItem value="practice">Practice-first (problems)</SelectItem>
-                    <SelectItem value="reading">Reading (text explanations)</SelectItem>
-                    <SelectItem value="mixed">Mixed / No preference</SelectItem>
-                  </SelectContent>
-                </Select>
+
+              <div className="rounded-xl border border-dashed border-border bg-muted/30 p-4 text-center">
+                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-1">
+                  Course setup · optional
+                </p>
+                <p className="text-sm text-muted-foreground">
+                  You&apos;ll be able to add courses and study materials once you
+                  reach your dashboard.
+                </p>
               </div>
-              <div className="flex justify-end">
-                <Button onClick={() => setStep("goals")}>
-                  Next
+
+              <div className="flex justify-between gap-3">
+                <Button
+                  variant="outline"
+                  onClick={() => setStep("welcome")}
+                  className="flex-1 h-11"
+                >
+                  <ArrowLeft className="mr-2 h-4 w-4" />
+                  Back
+                </Button>
+                <Button
+                  className="flex-1 h-11 brand-gradient border-0 shadow-lg shadow-teal-500/20"
+                  onClick={() => setStep("goals")}
+                >
+                  Continue
                   <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
               </div>
@@ -171,37 +291,76 @@ export default function OnboardingPage() {
         )}
 
         {step === "goals" && (
-          <Card>
-            <CardContent className="py-8 space-y-5">
-              <div>
-                <h2 className="text-lg font-semibold mb-1">Study goals</h2>
+          <Card className="border-border/60">
+            <CardContent className="py-10 sm:py-12 px-6 sm:px-10 space-y-6 max-w-xl mx-auto">
+              <div className="text-center space-y-2">
+                <h2 className="text-2xl font-bold tracking-tight">
+                  How do you like to learn?
+                </h2>
                 <p className="text-sm text-muted-foreground">
-                  Set a weekly target to build momentum.
+                  We&apos;ll personalize your experience based on your
+                  preferences.
                 </p>
               </div>
+
               <div className="space-y-2">
-                <Label>Hours per week for this platform</Label>
+                <Label>Daily Study Time</Label>
                 <Select
-                  value={profile.weeklyGoalHours}
-                  onValueChange={(v) => setProfile({ ...profile, weeklyGoalHours: v ?? "5" })}
+                  value={dailyStudy}
+                  onValueChange={(v) =>
+                    setDailyStudy(v as "1-2" | "3-4" | "5-6" | "7+")
+                  }
                 >
-                  <SelectTrigger>
+                  <SelectTrigger className="h-11">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="2">~2 hours (light)</SelectItem>
-                    <SelectItem value="5">~5 hours (moderate)</SelectItem>
-                    <SelectItem value="8">~8 hours (intensive)</SelectItem>
-                    <SelectItem value="12">~12+ hours (serious)</SelectItem>
+                    <SelectItem value="1-2">1–2 hours</SelectItem>
+                    <SelectItem value="3-4">3–4 hours</SelectItem>
+                    <SelectItem value="5-6">5–6 hours</SelectItem>
+                    <SelectItem value="7+">7+ hours</SelectItem>
                   </SelectContent>
                 </Select>
               </div>
-              <div className="flex justify-between">
-                <Button variant="outline" onClick={() => setStep("profile")}>
+
+              <div className="space-y-2">
+                <Label>Learning Style</Label>
+                <Select
+                  value={studyStyle}
+                  onValueChange={(v) => setStudyStyle(v ?? "")}
+                >
+                  <SelectTrigger className="h-11">
+                    <SelectValue placeholder="Pick a style" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="visual">
+                      Visual (diagrams, charts)
+                    </SelectItem>
+                    <SelectItem value="practice">
+                      Practice-first (problems)
+                    </SelectItem>
+                    <SelectItem value="reading">
+                      Reading (text explanations)
+                    </SelectItem>
+                    <SelectItem value="mixed">Mixed / No preference</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="flex justify-between gap-3">
+                <Button
+                  variant="outline"
+                  onClick={() => setStep("profile")}
+                  className="flex-1 h-11"
+                >
+                  <ArrowLeft className="mr-2 h-4 w-4" />
                   Back
                 </Button>
-                <Button onClick={() => setStep("ready")}>
-                  Next
+                <Button
+                  className="flex-1 h-11 brand-gradient border-0 shadow-lg shadow-teal-500/20"
+                  onClick={() => setStep("ready")}
+                >
+                  Continue
                   <ArrowRight className="ml-2 h-4 w-4" />
                 </Button>
               </div>
@@ -210,21 +369,51 @@ export default function OnboardingPage() {
         )}
 
         {step === "ready" && (
-          <Card>
-            <CardContent className="py-8 text-center space-y-4">
-              <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-success/10">
-                <Sparkles className="h-6 w-6 text-success" />
+          <Card className="border-border/60 relative overflow-hidden">
+            <div className="confetti-burst" aria-hidden />
+            <CardContent className="py-10 sm:py-14 px-6 sm:px-10 text-center space-y-5 relative">
+              <div className="flex justify-center">
+                <RocketIllustration />
               </div>
-              <h2 className="text-lg font-semibold">You&apos;re all set, {profile.preferredName}!</h2>
-              <p className="text-sm text-muted-foreground max-w-xs mx-auto">
-                Your profile is ready. After your first assessment, you&apos;ll get a personalized
-                study plan targeting your specific weak areas.
-              </p>
-              <Button onClick={handleComplete} disabled={loading} size="lg">
-                {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Go to dashboard
-                <ArrowRight className="ml-2 h-4 w-4" />
-              </Button>
+              <div className="space-y-2">
+                <h2 className="text-2xl sm:text-3xl font-bold tracking-tight">
+                  You&apos;re all set
+                  {preferredName ? `, ${preferredName}` : ""}!
+                </h2>
+                <p className="text-sm text-muted-foreground max-w-md mx-auto">
+                  Your personalized learning journey starts now.
+                </p>
+              </div>
+
+              <div className="max-w-xs mx-auto space-y-2 text-left">
+                <ReadyRow>Profile Created</ReadyRow>
+                <ReadyRow>Preferences Saved</ReadyRow>
+                <ReadyRow>
+                  {role === "STUDENT"
+                    ? "Study plan primed"
+                    : "Workspace ready"}
+                </ReadyRow>
+              </div>
+
+              <div className="space-y-2 max-w-xs mx-auto pt-2">
+                <Button
+                  onClick={handleComplete}
+                  disabled={loading}
+                  className="w-full h-11 brand-gradient border-0 shadow-lg shadow-teal-500/20"
+                >
+                  {loading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  Go to Dashboard
+                  <ArrowRight className="ml-2 h-4 w-4" />
+                </Button>
+                <button
+                  type="button"
+                  onClick={() => setStep("goals")}
+                  className="w-full text-xs text-muted-foreground hover:text-foreground transition-colors"
+                >
+                  <ArrowLeft className="inline mr-1 h-3 w-3" />
+                  Back to preferences
+                </button>
+              </div>
             </CardContent>
           </Card>
         )}
@@ -232,3 +421,13 @@ export default function OnboardingPage() {
     </div>
   );
 }
+
+function ReadyRow({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="flex items-center gap-2.5 text-sm">
+      <CheckCircle2 className="h-4 w-4 text-green-600 dark:text-green-400 shrink-0" />
+      <span>{children}</span>
+    </div>
+  );
+}
+
