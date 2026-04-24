@@ -34,7 +34,12 @@ export async function requirePaid() {
     where: { id: session.user.id },
     select: { paymentStatus: true },
   });
-  if (!user) redirect("/login");
+  // JWT still valid but the DB row it points at is gone (deleted account,
+  // dev reset, etc.). Sending them to /login would loop: middleware sees
+  // the cookie, bounces back to /dashboard, we land here again. Route
+  // through /logout which actually clears the cookie before landing on
+  // /login.
+  if (!user) redirect("/logout");
 
   if (user.paymentStatus !== "PAID" && user.paymentStatus !== "EXEMPT") {
     redirect("/billing");

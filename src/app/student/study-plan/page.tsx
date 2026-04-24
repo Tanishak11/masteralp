@@ -22,6 +22,7 @@ import { TasksTab } from "@/components/features/study-plan/mastery-path/tasks-ta
 import { TopicsTab } from "@/components/features/study-plan/mastery-path/topics-tab";
 import { PracticeTab } from "@/components/features/study-plan/mastery-path/practice-tab";
 import { AnalyticsTab } from "@/components/features/study-plan/mastery-path/analytics-tab";
+import { TutorTab } from "@/components/features/study-plan/mastery-path/tutor-tab";
 import {
   CourseFilterPills,
   useCourseFilter,
@@ -128,6 +129,7 @@ function MasteryPathView() {
         tasks: <TasksTab />,
         topics: <TopicsTab />,
         practice: <PracticeTab />,
+        tutor: <TutorTab />,
         analytics: <AnalyticsTab />,
       }}
     />

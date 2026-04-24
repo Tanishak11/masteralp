@@ -24,6 +24,11 @@ export default auth((req) => {
     pathname === "/verify-email";
   // Dedicated staff login lives separately from the customer /login.
   const isOpsAuthPage = pathname === "/ops/login";
+  // /logout is the stale-JWT escape hatch: reached from requirePaid /
+  // requireApproved when the session points at a deleted user. Must be
+  // fully public so the middleware doesn't bounce a logged-in-but-
+  // orphaned session away before its client-side signOut runs.
+  const isLogoutPage = pathname === "/logout";
   // Marketing surfaces — unauthenticated visitors must be able to reach
   // these to learn about the product before signing up.
   const isMarketingPage =
@@ -35,7 +40,11 @@ export default auth((req) => {
     pathname === "/contact" ||
     pathname === "/offline";
   const isPublicPage =
-    pathname === "/" || isAuthPage || isOpsAuthPage || isMarketingPage;
+    pathname === "/" ||
+    isAuthPage ||
+    isOpsAuthPage ||
+    isMarketingPage ||
+    isLogoutPage;
   const isOnboarding = pathname === "/onboarding";
   const isApiRoute = pathname.startsWith("/api");
 

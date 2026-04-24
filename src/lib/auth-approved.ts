@@ -37,7 +37,10 @@ export async function requireApproved() {
     where: { id: session.user.id },
     select: { approvalStatus: true },
   });
-  if (!user) redirect("/login");
+  // JWT still valid but the DB row it points at is gone. Redirecting to
+  // /login would loop (middleware bounces logged-in sessions back to
+  // /dashboard). /logout force-clears the cookie first.
+  if (!user) redirect("/logout");
 
   if (user.approvalStatus === "PENDING") {
     redirect("/pending-approval");

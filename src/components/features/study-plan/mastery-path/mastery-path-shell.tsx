@@ -10,6 +10,7 @@ import {
   Layers,
   Dumbbell,
   BarChart3,
+  MessageCircle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -21,6 +22,7 @@ export const MASTERY_TABS = [
   { id: "tasks", label: "Tasks", icon: CheckSquare },
   { id: "topics", label: "Topics", icon: Layers },
   { id: "practice", label: "Practice", icon: Dumbbell },
+  { id: "tutor", label: "AI Tutor", icon: MessageCircle },
   { id: "analytics", label: "Analytics", icon: BarChart3 },
 ] as const;
 
