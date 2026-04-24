@@ -30,8 +30,13 @@ const bodySchema = z.object({
 
 export async function POST(req: Request) {
   try {
+    // Generous per-IP rate limit: unlimited use-count for the pilot
+    // promo, but still shed clear abuse (100+ attempts/min from one IP
+    // is brute-force, not a classroom). Code validity is the real gate
+    // — a valid code flips EXEMPT and is done with, an invalid code
+    // never escalates into anything dangerous.
     const ip = req.headers.get("x-forwarded-for") || "unknown";
-    const { success } = rateLimit(`billing-promo:${ip}`, 10, 60_000);
+    const { success } = rateLimit(`billing-promo:${ip}`, 100, 60_000);
     if (!success) return tooManyRequests();
 
     const session = await auth();
