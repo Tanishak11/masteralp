@@ -1,0 +1,9 @@
+# CODEOWNERS — auto-routes PR review requests.
+# Each rule: pattern <space> @owners
+# Last matching pattern wins. Owners are auto-requested as reviewers when a PR touches matching files.
+#
+# Branch protection requires 1 approval from a CODEOWNER on PRs into `dev` and `main`.
+# As the team grows, scope ownership to specific paths (e.g. `prisma/ @db-team`,
+# `src/app/api/billing/ @billing-team`) instead of the global rule below.
+
+* @karanvazirani5
