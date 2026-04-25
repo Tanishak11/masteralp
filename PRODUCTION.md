@@ -1,5 +1,20 @@
 # MasterAlp — Production Checklist
 
+## Branching & deploy flow
+
+- `dev`  → staging   (`atlas-staging`, `staging.masteralp.com`)
+- `main` → prod      (`atlas`, `masteralp.com`)
+
+Day-to-day: feature branch → PR into `dev` → 1 approval from `@karanvazirani5`
++ green CI → merge → staging auto-deploys. After QA, PR `dev` → `main` to
+ship to prod.
+
+Hotfix path: branch off `main`, PR straight to `main`, then back-merge
+`main` → `dev` to keep dev in sync.
+
+Branch protection rules apply to both branches; admin (Karan) can bypass
+for hotfixes / direct-pushes.
+
 ## Pre-Deploy
 
 - [ ] Set all environment variables in production (see `.env.example`)
@@ -351,25 +366,95 @@ docker run -p 3000:3000 \
 docker compose up
 ```
 
-## GCP Cloud Run
+## GCP Cloud Run — automated pipeline
+
+The standard path is **branch-driven**, not manual. Pushing to `dev` deploys
+to staging; pushing to `main` deploys to prod. You don't run scripts.
+
+```
+                         ┌───────── push to `main` ───────────┐
+                         │                                    │
+PR  ─►  dev branch  ─►   │  GitHub Actions CI                 │
+        (merged via PR)  │  (lint / typecheck / test / build) │
+                         │           │ if green               │
+                         │           ▼                        │
+                         │  deploy.yml (workflow_run)         │
+                         │           │                        │
+                         │           ▼                        │
+                         │  Cloud Build (cloudbuild.yaml)     │
+                         │   ├─ build runtime + migrator      │
+                         │   ├─ run atlas-${env}-migrate Job  │
+                         │   ├─ deploy Cloud Run service      │
+                         │   └─ /api/health gate              │
+                         └────────────────────────────────────┘
+                                          │
+                                          ▼
+                          atlas (prod) or atlas-staging (staging)
+```
+
+**Branch → environment → service → DB:**
+
+| Branch | Env | Cloud Run service | Postgres | Domain |
+|---|---|---|---|---|
+| `dev`  | staging | `atlas-staging` | `atlas_staging` on VM `atlas-db` | `staging.masteralp.com` |
+| `main` | prod    | `atlas`         | (Supabase, until Phase 3 cuts to `atlas_prod`) | `masteralp.com` |
+
+### Manual deploy (rarely needed)
 
 ```bash
-# Deploy using the provided script
-./scripts/deploy-cloud-run.sh [PROJECT_ID] [REGION]
-
-# Or manually:
-gcloud builds submit --tag gcr.io/PROJECT_ID/masteralp .
-gcloud run deploy masteralp \
-  --image gcr.io/PROJECT_ID/masteralp \
-  --region us-central1 \
-  --platform managed \
-  --allow-unauthenticated \
-  --port 3000
-
-# Set up Cloud Scheduler for cron jobs:
-gcloud scheduler jobs create http masteralp-streak-reset \
-  --schedule="0 6 * * *" \
-  --uri="https://YOUR-SERVICE-URL/api/cron/streak-reset" \
-  --http-method=POST \
-  --headers="Authorization=Bearer YOUR_CRON_SECRET"
+# Manual deploy of the current commit to staging (or prod). Goes through
+# the same Cloud Build pipeline, just bypasses the GitHub Actions trigger.
+./scripts/deploy-cloud-run.sh --env=staging
+./scripts/deploy-cloud-run.sh --env=prod
 ```
+
+### Cloud Scheduler
+
+Idempotent setup script — re-run any time without harm.
+
+```bash
+./scripts/setup-cloud-scheduler.sh --env=staging
+./scripts/setup-cloud-scheduler.sh --env=prod
+```
+
+Creates / updates three jobs per env:
+- `<prefix>-streak-reset`        (daily 6am UTC)
+- `<prefix>-assessment-close`    (daily midnight UTC)
+- `<prefix>-weekly-digest`       (Sunday 2pm UTC)
+
+`<prefix>` is `atlas` for prod, `atlas-staging` for staging.
+
+### Rollback
+
+Every deploy tags the image with the commit SHA. To roll back, re-route
+traffic without rebuilding:
+
+```bash
+gcloud run services update-traffic atlas \
+  --to-revisions <previous-revision-name>=100 \
+  --region=us-central1
+```
+
+List revisions with `gcloud run revisions list --service=atlas --region=us-central1`.
+
+### Postgres VM — staging operations
+
+The staging Postgres lives on a private GCE VM (`atlas-db`, `e2-small`,
+no public IP). Reach it through Identity-Aware Proxy:
+
+```bash
+# Open a psql session via IAP-tunneled SSH:
+gcloud compute ssh atlas-db --zone=us-central1-a --tunnel-through-iap \
+  --command="sudo -u postgres psql -d atlas_staging"
+
+# Forward 5432 locally for prisma migrate / GUI clients:
+gcloud compute ssh atlas-db --zone=us-central1-a --tunnel-through-iap \
+  -- -L 15432:localhost:5432 -N
+# then in another terminal:
+DATABASE_URL='postgresql://atlas_staging_app:<pw>@localhost:15432/atlas_staging' \
+  npx prisma studio
+```
+
+Backups run nightly at 03:17 UTC on the VM (`/usr/local/bin/atlas-pg-backup.sh`),
+upload to `gs://masteralp-db-backups/atlas_<env>/<ts>.sql.gz`, and auto-prune
+after 30 days via the bucket's lifecycle policy.

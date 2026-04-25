@@ -187,38 +187,15 @@ scripts/
 └── migrate.sh              # Database migration helper
 ```
 
-## Deploy to Vercel
+## Deploy
 
-### 1. Database (Supabase/Neon)
+Deploys are branch-driven on GCP Cloud Run. Push to `dev` deploys staging,
+push to `main` deploys prod. See [PRODUCTION.md](PRODUCTION.md) for the
+full pipeline diagram, rollback steps, and Postgres VM operations.
 
-Create a project and get the Prisma connection strings:
-
-- **Pooled** → `DATABASE_URL` (port `6543`, includes `pgbouncer=true`)
-- **Direct** → `DIRECT_URL` (port `5432`, for migrations)
-
-Encode special characters in the password (e.g. `*` → `%2A`).
-
-Push schema and seed once:
-```bash
-npx prisma db push
-npm run db:seed
-```
-
-### 2. Vercel Project
-
-1. Import from GitHub at [vercel.com/new](https://vercel.com/new)
-2. Set environment variables:
-
-| Name | Value |
-|------|--------|
-| `DATABASE_URL` | Pooled Postgres URL |
-| `DIRECT_URL` | Direct Postgres URL |
-| `NEXTAUTH_SECRET` | `openssl rand -base64 32` |
-| `NEXTAUTH_URL` | `https://YOUR-PROJECT.vercel.app` |
-| `AUTH_TRUST_HOST` | `true` |
-| `OPENAI_API_KEY` | Optional — enables AI features |
-
-3. Deploy. Confirm `NEXTAUTH_URL` matches the live URL.
+> Vercel is being retired (Phase 4). The `vercel.json` cron block is
+> superseded by Cloud Scheduler; the `.vercel/` directory is build
+> artifacts only and not used by the production pipeline.
 
 ### Docker Production
 
