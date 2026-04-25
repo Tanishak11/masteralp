@@ -1,0 +1,69 @@
+name: Deploy to Cloud Run
+
+# Branch routing:
+#   push to dev  → _ENV=staging → service `atlas-staging`
+#   push to main → _ENV=prod    → service `atlas`
+#
+# Requires CI (`ci.yml`) to have passed for the head commit. We re-check by
+# only firing after the CI workflow completes successfully.
+
+on:
+  workflow_run:
+    workflows: ["CI"]
+    types: [completed]
+    branches: [main, dev]
+
+# Block concurrent deploys to the same env so two rapid merges don't race.
+concurrency:
+  group: deploy-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  id-token: write   # Required for Workload Identity Federation
+
+jobs:
+  deploy:
+    name: Deploy ${{ github.event.workflow_run.head_branch }}
+    if: github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Resolve target env
+        id: env
+        run: |
+          BRANCH="${{ github.event.workflow_run.head_branch }}"
+          if [ "$BRANCH" = "main" ]; then
+            echo "env=prod" >> "$GITHUB_OUTPUT"
+          elif [ "$BRANCH" = "dev" ]; then
+            echo "env=staging" >> "$GITHUB_OUTPUT"
+          else
+            echo "Unsupported branch for deploy: $BRANCH" >&2
+            exit 1
+          fi
+          echo "head_sha=${{ github.event.workflow_run.head_sha }}" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout (head SHA from CI run)
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.env.outputs.head_sha }}
+
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/941106757577/locations/global/workloadIdentityPools/github-actions/providers/github
+          service_account: github-actions-deployer@just-metric-477023-v9.iam.gserviceaccount.com
+
+      - name: Set up gcloud
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Submit Cloud Build (env=${{ steps.env.outputs.env }})
+        run: |
+          set -e
+          gcloud builds submit \
+            --config=cloudbuild.yaml \
+            --substitutions=_ENV=${{ steps.env.outputs.env }},COMMIT_SHA=${{ steps.env.outputs.head_sha }} \
+            --region=us-central1 \
+            --project=just-metric-477023-v9 \
+            .
