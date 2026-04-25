@@ -1,0 +1,235 @@
+/* Print stylesheet for docs/DEVELOPER_ONBOARDING.pdf
+ * Used by `scripts/build-onboarding-pdf.sh` (pandoc → weasyprint).
+ * Goals: legible at 11pt, code blocks readable, tables tidy, page-aware. */
+
+@page {
+  size: letter;
+  margin: 0.7in 0.8in 0.8in 0.8in;
+  @bottom-right {
+    content: counter(page) " / " counter(pages);
+    font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 9pt;
+    color: #888;
+  }
+  @bottom-left {
+    content: "MasterAlp — Developer Onboarding";
+    font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+    font-size: 9pt;
+    color: #888;
+  }
+}
+
+@page :first {
+  @bottom-right { content: none; }
+  @bottom-left { content: none; }
+}
+
+html { font-size: 10pt; }
+
+body {
+  font-family: -apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif;
+  line-height: 1.4;
+  color: #111;
+  max-width: none;
+}
+
+/* Title page */
+header#title-block-header {
+  text-align: center;
+  margin-top: 2.5in;
+  margin-bottom: 1.5in;
+  break-after: page;
+}
+header#title-block-header h1.title {
+  font-size: 32pt;
+  font-weight: 700;
+  margin-bottom: 0.4em;
+  letter-spacing: -0.02em;
+}
+header#title-block-header p.subtitle {
+  font-size: 16pt;
+  color: #555;
+  font-weight: 400;
+  margin-bottom: 2em;
+}
+header#title-block-header p.author,
+header#title-block-header p.date {
+  font-size: 11pt;
+  color: #777;
+  margin: 0.2em 0;
+}
+
+/* Table of contents */
+nav#TOC {
+  break-after: page;
+  margin-bottom: 0.5in;
+}
+nav#TOC > h1::before { content: "Contents"; }
+nav#TOC > h1 { font-size: 22pt; margin-bottom: 0.6em; }
+nav#TOC ul { list-style: none; padding-left: 0; }
+nav#TOC ul ul { padding-left: 1.2em; }
+nav#TOC li {
+  margin: 0.15em 0;
+  font-size: 10.5pt;
+}
+nav#TOC a {
+  color: #111;
+  text-decoration: none;
+}
+
+/* Headings — note: only the explicit pandoc <hr> dividers ("---" in source)
+ * trigger page breaks now, which matches the source structure better than
+ * breaking before every single h1.
+ */
+h1 {
+  font-size: 18pt;
+  font-weight: 700;
+  margin-top: 1.2em;
+  margin-bottom: 0.5em;
+  letter-spacing: -0.01em;
+  color: #0a4a8a;
+  break-after: avoid;
+}
+
+h2 {
+  font-size: 13pt;
+  font-weight: 600;
+  margin-top: 1em;
+  margin-bottom: 0.35em;
+  color: #1a1a1a;
+  border-bottom: 1px solid #e5e5e5;
+  padding-bottom: 0.15em;
+  break-after: avoid;
+}
+
+h3 {
+  font-size: 11pt;
+  font-weight: 600;
+  margin-top: 0.9em;
+  margin-bottom: 0.3em;
+  color: #1a1a1a;
+  break-after: avoid;
+}
+
+h4 {
+  font-size: 10.5pt;
+  font-weight: 600;
+  margin-top: 0.8em;
+  margin-bottom: 0.25em;
+  color: #1a1a1a;
+  break-after: avoid;
+}
+
+p { margin: 0.45em 0; }
+
+/* Pandoc renders --- (thematic break) as <hr>. We don't want page breaks
+ * on every divider — that would balloon the doc. Just a thin line. */
+hr {
+  border: none;
+  border-top: 1px solid #d1d1d6;
+  margin: 1.2em 0;
+}
+
+/* Links */
+a { color: #0066cc; text-decoration: none; }
+a:hover { text-decoration: underline; }
+
+/* Inline code */
+code {
+  font-family: "SF Mono", Menlo, Consolas, "Courier New", monospace;
+  font-size: 0.88em;
+  background: #f4f4f5;
+  padding: 0.1em 0.35em;
+  border-radius: 3px;
+  color: #c0294a;
+  border: 1px solid #e8e8ea;
+}
+
+/* Code blocks */
+pre {
+  font-family: "SF Mono", Menlo, Consolas, "Courier New", monospace;
+  font-size: 8.5pt;
+  line-height: 1.35;
+  background: #f7f7f9;
+  border: 1px solid #e1e1e6;
+  border-radius: 5px;
+  padding: 0.5em 0.7em;
+  margin: 0.5em 0;
+  overflow-x: hidden;
+  white-space: pre-wrap;
+  word-wrap: break-word;
+  break-inside: avoid-page;
+}
+
+pre code {
+  background: transparent;
+  border: none;
+  padding: 0;
+  color: #1a1a1a;
+  font-size: inherit;
+}
+
+/* Lists */
+ul, ol { margin: 0.35em 0 0.5em 1.4em; }
+li { margin: 0.15em 0; }
+li > p { margin: 0.15em 0; }
+
+/* Tables */
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0.8em 0;
+  font-size: 10pt;
+  break-inside: avoid;
+}
+
+th, td {
+  border: 1px solid #d1d1d6;
+  padding: 0.4em 0.6em;
+  text-align: left;
+  vertical-align: top;
+}
+
+th {
+  background: #f0f0f3;
+  font-weight: 600;
+}
+
+tr:nth-child(even) td {
+  background: #fafafb;
+}
+
+/* Blockquotes — used for callouts */
+blockquote {
+  border-left: 3px solid #ffb84d;
+  background: #fff8eb;
+  padding: 0.6em 1em;
+  margin: 0.8em 0;
+  color: #5b3a0a;
+  break-inside: avoid;
+}
+
+blockquote p { margin: 0.3em 0; }
+
+/* (hr already styled above) */
+
+/* Strong / em */
+strong { font-weight: 600; color: #0a0a0a; }
+em { font-style: italic; }
+
+/* Code-block syntax highlighting from pandoc */
+pre.sourceCode { background: #f7f7f9; }
+code.sourceCode > span { display: inline; }
+
+/* Avoid widow/orphan lines */
+p, li { orphans: 2; widows: 2; }
+
+/* Avoid breaking inside small blocks */
+table, pre, blockquote, h2 + p, h3 + p, h4 + p {
+  break-inside: avoid;
+}
+
+/* Checklists in Appendix C */
+ul li input[type="checkbox"] {
+  margin-right: 0.4em;
+}
