@@ -1,97 +1,126 @@
-# Cloud Build pipeline for MasterAlp: push to main → build → migrate → deploy.
+# ──────────────────────────────────────────────────────────────────────────
+# Cloud Build pipeline for MasterAlp.
 #
-# Trigger creation (one-time):
+# Branch routing (set per Cloud Build trigger via _ENV substitution):
+#   main → _ENV=prod    → service `atlas`         → secrets `atlas-*`
+#   dev  → _ENV=staging → service `atlas-staging` → secrets `atlas-staging-*`
+#
+# Pipeline:
+#   1. Build runtime image (Next.js standalone) and migrator image (Prisma CLI)
+#   2. Push both with the commit-SHA tag plus rolling tags
+#   3. Run the migrator Cloud Run Job inside the VPC — applies pending migrations
+#   4. Deploy the runtime image to the env-appropriate Cloud Run service
+#   5. Health-check /api/health (fails the build loudly on non-200)
+#
+# One-time trigger creation:
 #   gcloud builds triggers create github \
-#     --repo-name=professor-platform --repo-owner=karanvazirani5 \
+#     --repo-name=MasterAlp --repo-owner=MasterAlp \
 #     --branch-pattern=^main$ --build-config=cloudbuild.yaml \
-#     --region=us-central1
-#
-# Substitutions are set automatically by the trigger; $COMMIT_SHA is the full
-# git SHA of the commit being built.
+#     --substitutions=_ENV=prod --region=us-central1 --name=atlas-prod-deploy
+#   gcloud builds triggers create github \
+#     --repo-name=MasterAlp --repo-owner=MasterAlp \
+#     --branch-pattern=^dev$ --build-config=cloudbuild.yaml \
+#     --substitutions=_ENV=staging --region=us-central1 --name=atlas-staging-deploy
+# ──────────────────────────────────────────────────────────────────────────
 
 substitutions:
   _REGION: us-central1
   _AR_REPO: atlas
-  _SERVICE: atlas
+  _ENV: prod  # default; overridden by trigger
+  _IMAGE_BASE: us-central1-docker.pkg.dev/just-metric-477023-v9/atlas/atlas
 
 options:
   logging: CLOUD_LOGGING_ONLY
-  # Cloud Build needs enough CPU to run `next build` + `prisma migrate deploy`
-  # without thrashing. E2_HIGHCPU_8 gets us there and is what the existing
-  # `gcloud builds submit` uses by default.
   machineType: E2_HIGHCPU_8
 
 images:
-  - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE}:${COMMIT_SHA}"
-  - "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE}:latest"
+  - "${_IMAGE_BASE}:${COMMIT_SHA}"
+  - "${_IMAGE_BASE}:${COMMIT_SHA}-migrator"
+  - "${_IMAGE_BASE}:${_ENV}-latest"
+  - "${_IMAGE_BASE}:${_ENV}-migrator-latest"
 
 steps:
-  # 1. Build Docker image tagged with the commit SHA (stable, rollback-friendly)
-  #    and :latest (convenience for manual gcloud run deploy).
-  - id: build
+  # 1. Build runtime image (default `runner` target).
+  - id: build-runtime
     name: gcr.io/cloud-builders/docker
     args:
       - build
-      - --tag=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE}:${COMMIT_SHA}
-      - --tag=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE}:latest
+      - --target=runner
+      - --tag=${_IMAGE_BASE}:${COMMIT_SHA}
+      - --tag=${_IMAGE_BASE}:${_ENV}-latest
       - .
 
-  # 2. Push both tags.
-  - id: push-sha
+  # 2. Build migrator image (separate target with Prisma CLI).
+  - id: build-migrator
     name: gcr.io/cloud-builders/docker
-    waitFor: [build]
-    args: [push, "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE}:${COMMIT_SHA}"]
+    waitFor: ['-']  # parallel with build-runtime
+    args:
+      - build
+      - --target=migrator
+      - --tag=${_IMAGE_BASE}:${COMMIT_SHA}-migrator
+      - --tag=${_IMAGE_BASE}:${_ENV}-migrator-latest
+      - .
 
-  - id: push-latest
+  # 3. Push all four tags in parallel.
+  - id: push-runtime-sha
     name: gcr.io/cloud-builders/docker
-    waitFor: [build]
-    args: [push, "${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE}:latest"]
+    waitFor: [build-runtime]
+    args: [push, "${_IMAGE_BASE}:${COMMIT_SHA}"]
 
-  # 3. Run Prisma migrations against the Supabase direct URL before deploying
-  #    the new code. If migrations fail, we fail the build and the old Cloud
-  #    Run revision keeps serving traffic. Using a throwaway node container
-  #    keeps the migrate step self-contained.
+  - id: push-runtime-env-latest
+    name: gcr.io/cloud-builders/docker
+    waitFor: [build-runtime]
+    args: [push, "${_IMAGE_BASE}:${_ENV}-latest"]
+
+  - id: push-migrator-sha
+    name: gcr.io/cloud-builders/docker
+    waitFor: [build-migrator]
+    args: [push, "${_IMAGE_BASE}:${COMMIT_SHA}-migrator"]
+
+  - id: push-migrator-env-latest
+    name: gcr.io/cloud-builders/docker
+    waitFor: [build-migrator]
+    args: [push, "${_IMAGE_BASE}:${_ENV}-migrator-latest"]
+
+  # 4. Apply pending Prisma migrations via the env-appropriate Cloud Run Job.
+  #    The Job is in the VPC and can reach the private Postgres VM.
+  #    First update the Job's image to the freshly-pushed migrator, then exec.
   - id: migrate
-    name: node:20-alpine
-    waitFor: [push-sha]
-    entrypoint: sh
-    secretEnv: [DIRECT_URL]
+    name: gcr.io/google.com/cloudsdktool/cloud-sdk
+    waitFor: [push-migrator-sha]
+    entrypoint: bash
     args:
       - -c
       - |
         set -e
-        apk add --no-cache libc6-compat openssl
-        npm ci --no-audit --no-fund
-        npx prisma migrate deploy
+        gcloud run jobs update atlas-${_ENV}-migrate \
+          --region=${_REGION} \
+          --image=${_IMAGE_BASE}:${COMMIT_SHA}-migrator
+        gcloud run jobs execute atlas-${_ENV}-migrate \
+          --region=${_REGION} \
+          --wait
 
-  # 4. Deploy the new image to Cloud Run with all env vars and secrets wired up.
-  #    Flags mirror scripts/deploy-cloud-run.sh so behavior is identical whether
-  #    you trigger a deploy via Cloud Build or manually.
+  # 5. Deploy runtime image to the env-appropriate Cloud Run service. The
+  #    deploy step inherits all existing env vars and secrets on the service —
+  #    we only update the image, NOT the configuration. Configuration changes
+  #    (env vars, secrets, scaling) must be applied out-of-band via gcloud
+  #    or via scripts/deploy-cloud-run.sh, not in this pipeline.
   - id: deploy
     name: gcr.io/google.com/cloudsdktool/cloud-sdk
-    waitFor: [migrate, push-latest]
-    entrypoint: gcloud
+    waitFor: [migrate, push-runtime-sha]
+    entrypoint: bash
     args:
-      - run
-      - deploy
-      - ${_SERVICE}
-      - --image=${_REGION}-docker.pkg.dev/${PROJECT_ID}/${_AR_REPO}/${_SERVICE}:${COMMIT_SHA}
-      - --project=${PROJECT_ID}
-      - --region=${_REGION}
-      - --platform=managed
-      - --allow-unauthenticated
-      - --port=3000
-      - --memory=1Gi
-      - --cpu=1
-      - --min-instances=1
-      - --max-instances=5
-      - --timeout=600
-      - --set-env-vars=^|^NODE_ENV=production|STORAGE_PROVIDER=supabase|LOG_LEVEL=info|GIT_COMMIT_SHA=${COMMIT_SHA}|REQUIRE_EMAIL_VERIFICATION=false|SYLLABUS_FEATURE=on|SYLLABUS_UI_MODE=v2|SYLLABUS_COUPLING_MODE=soft|EMAIL_PROVIDER=resend|EMAIL_FROM=MasterAlp <noreply@masteralp.com>|PILOT_PROMO_CODE=MONKEY
-      - --set-secrets=DATABASE_URL=atlas-database-url:latest,DIRECT_URL=atlas-direct-url:latest,NEXTAUTH_SECRET=atlas-nextauth-secret:latest,NEXTAUTH_URL=atlas-nextauth-url:latest,CRON_SECRET=atlas-cron-secret:latest,SUPABASE_URL=atlas-supabase-url:latest,SUPABASE_SERVICE_ROLE_KEY=atlas-supabase-service-role-key:latest,SUPABASE_STORAGE_BUCKET=atlas-supabase-storage-bucket:latest,REDIS_URL=atlas-redis-url:latest,OPENAI_API_KEY=atlas-openai-api-key:latest,RESEND_API_KEY=atlas-resend-api-key:latest,STRIPE_SECRET_KEY=atlas-stripe-secret-key:latest,STRIPE_PUBLISHABLE_KEY=atlas-stripe-publishable-key:latest,STRIPE_WEBHOOK_SECRET=atlas-stripe-webhook-secret:latest,STRIPE_STUDENT_PRICE_ID=atlas-stripe-student-price-id:latest,STRIPE_PROFESSOR_PRICE_ID=atlas-stripe-professor-price-id:latest
+      - -c
+      - |
+        set -e
+        if [ "${_ENV}" = "prod" ]; then SERVICE=atlas; else SERVICE=atlas-${_ENV}; fi
+        echo "Deploying $${SERVICE} from ${_IMAGE_BASE}:${COMMIT_SHA}"
+        gcloud run services update $${SERVICE} \
+          --image=${_IMAGE_BASE}:${COMMIT_SHA} \
+          --region=${_REGION} \
+          --update-env-vars=GIT_COMMIT_SHA=${COMMIT_SHA}
 
-  # 5. Post-deploy health check. Fail the build loudly if /api/health is not 200
-  #    — the new revision is already serving by this point, so the next thing
-  #    you'd do is `gcloud run services update-traffic` back to the prior one.
+  # 6. Post-deploy health check.
   - id: health-check
     name: gcr.io/google.com/cloudsdktool/cloud-sdk
     waitFor: [deploy]
@@ -100,19 +129,14 @@ steps:
       - -c
       - |
         set -e
-        URL=$(gcloud run services describe ${_SERVICE} --project=${PROJECT_ID} --region=${_REGION} --format='value(status.url)')
+        if [ "${_ENV}" = "prod" ]; then SERVICE=atlas; else SERVICE=atlas-${_ENV}; fi
+        URL=$(gcloud run services describe $${SERVICE} --region=${_REGION} --format='value(status.url)')
         echo "Health-checking $${URL}/api/health"
-        # Give the revision a few seconds to finish routing traffic.
         sleep 5
         STATUS=$(curl -s -o /tmp/health.json -w "%{http_code}" "$${URL}/api/health" || echo "000")
-        echo "Status: $${STATUS}"
+        echo "HTTP $${STATUS}"
         cat /tmp/health.json || true
         echo ""
         test "$${STATUS}" = "200"
-
-availableSecrets:
-  secretManager:
-    - versionName: projects/${PROJECT_ID}/secrets/atlas-direct-url/versions/latest
-      env: DIRECT_URL
 
 timeout: 1800s

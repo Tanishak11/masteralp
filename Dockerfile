@@ -44,3 +44,27 @@ ENV PORT=3000
 ENV HOSTNAME="0.0.0.0"
 
 CMD ["node", "server.js"]
+
+# ──────────────────────────────────────────────────────────────────────────
+# migrator: lightweight image used by Cloud Run Jobs to apply Prisma
+# migrations against either env's database from inside the VPC. Contains the
+# Prisma CLI plus the schema + migration files. Built with
+# `docker build --target migrator` in cloudbuild.yaml.
+# ──────────────────────────────────────────────────────────────────────────
+FROM base AS migrator
+RUN apk add --no-cache libc6-compat openssl
+WORKDIR /app
+
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/prisma ./prisma
+COPY --from=builder /app/src/generated ./src/generated
+COPY --from=builder /app/package.json ./package.json
+# prisma.config.ts holds the datasource URL plumbing; without it Prisma
+# refuses to deploy because schema.prisma has no inline url.
+COPY --from=builder /app/prisma.config.ts ./prisma.config.ts
+COPY --from=builder /app/tsconfig.json ./tsconfig.json
+
+ENV NODE_ENV=production
+
+# Cloud Run Jobs wait on the exit code to determine success.
+CMD ["npx", "prisma", "migrate", "deploy"]
