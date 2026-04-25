@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef } from "react";
+import { useState } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Button } from "@/components/ui/button";
 import { ConfidenceSlider } from "./confidence-slider";
@@ -81,14 +81,14 @@ export function QuestionPhase({
   const [textAnswer, setTextAnswer] = useState("");
   const [confidence, setConfidence] = useState(3);
   const [showHint, setShowHint] = useState(false);
-  const startTime = useRef(Date.now());
+  const [startTime] = useState(() => Date.now());
   const config = PHASE_CONFIG[phase] ?? PHASE_CONFIG.PRACTICE;
   const Icon = config.icon;
   const renderMode = resolveRenderMode(question);
   const canSubmit = renderMode === "text" ? textAnswer.trim().length > 0 : selectedIndex !== null;
 
   const handleSubmit = async () => {
-    const timeMs = Date.now() - startTime.current;
+    const timeMs = Date.now() - startTime;
     await onAnswer({
       questionId: question.id,
       selectedIndex: selectedIndex ?? undefined,
@@ -285,7 +285,7 @@ export function QuestionPhase({
             {/* Rescue / repair preamble */}
             {feedback.repairExplanation && (
               <div className="rounded-xl bg-rose-50 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-800 px-4 py-3">
-                <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 mb-0.5">Let's fix this</p>
+                <p className="text-[11px] font-semibold text-rose-600 dark:text-rose-400 mb-0.5">Let&apos;s fix this</p>
                 <p className="text-sm leading-relaxed">{feedback.repairExplanation}</p>
               </div>
             )}

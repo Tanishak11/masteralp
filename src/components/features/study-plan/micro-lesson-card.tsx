@@ -20,7 +20,7 @@ import {
   FileText,
 } from "lucide-react";
 
-interface MicroLessonData {
+export interface MicroLessonData {
   id: string;
   title: string;
   hook: string;

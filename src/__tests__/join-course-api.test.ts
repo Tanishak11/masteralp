@@ -21,6 +21,11 @@ vi.mock("@/lib/db", () => ({
   db: {
     course: { findFirst: vi.fn() },
     enrollment: { findUnique: vi.fn(), create: vi.fn() },
+    courseRosterEntry: { count: vi.fn(), findUnique: vi.fn() },
+    user: { update: vi.fn() },
+    // $transaction in the route just runs an array of promises sequentially.
+    // We approximate by resolving each entry — same control flow.
+    $transaction: vi.fn((ops: Promise<unknown>[]) => Promise.all(ops)),
   },
 }));
 
@@ -42,6 +47,9 @@ function makeRequest(body: unknown): Request {
 describe("POST /api/courses/join", () => {
   beforeEach(async () => {
     vi.clearAllMocks();
+    // Default to the ungated (no roster) path so existing tests keep working.
+    const { db } = await import("@/lib/db");
+    vi.mocked(db.courseRosterEntry.count).mockResolvedValue(0);
   });
 
   it("returns 401 when unauthenticated", async () => {
@@ -88,21 +96,23 @@ describe("POST /api/courses/join", () => {
     vi.mocked(db.course.findFirst).mockResolvedValue({
       id: "c1", title: "Accounting", code: "ACCT101", isActive: true,
     } as never);
-    vi.mocked(db.enrollment.findUnique).mockResolvedValue({ id: "e1" } as never);
+    vi.mocked(db.enrollment.findUnique).mockResolvedValue({ id: "e1", status: "APPROVED" } as never);
 
     const res = await POST(makeRequest({ code: "ABC123" }));
     expect(res.status).toBe(409);
     const body = await res.json();
-    expect(body.error).toBe("Already enrolled");
+    // Route returns a stable machine-readable enum, not a human sentence.
+    expect(body.error).toBe("ALREADY_ENROLLED");
   });
 
-  it("enrolls student and returns success", async () => {
+  it("enrolls student and returns success (ungated course)", async () => {
     mockAuth.mockResolvedValue({ user: { id: "s1", role: "STUDENT" } });
     const { db } = await import("@/lib/db");
     vi.mocked(db.course.findFirst).mockResolvedValue({
       id: "c1", title: "Accounting", code: "ACCT101", isActive: true,
     } as never);
     vi.mocked(db.enrollment.findUnique).mockResolvedValue(null);
+    vi.mocked(db.courseRosterEntry.count).mockResolvedValue(0);
     vi.mocked(db.enrollment.create).mockResolvedValue({ id: "e-new" } as never);
 
     const res = await POST(makeRequest({ code: "ABC123" }));
@@ -119,6 +129,7 @@ describe("POST /api/courses/join", () => {
       id: "c1", title: "Accounting", code: "ACCT101", isActive: true,
     } as never);
     vi.mocked(db.enrollment.findUnique).mockResolvedValue(null);
+    vi.mocked(db.courseRosterEntry.count).mockResolvedValue(0);
     vi.mocked(db.enrollment.create).mockResolvedValue({ id: "e-new" } as never);
 
     await POST(makeRequest({ code: "abc123" }));

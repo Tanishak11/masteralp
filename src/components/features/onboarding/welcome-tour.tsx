@@ -49,9 +49,12 @@ const STORAGE_KEY = "masteralp-tour-dismissed";
 export function WelcomeTour() {
   const [step, setStep] = useState(0);
   // Defer the localStorage read to after mount so server and first client
-  // render agree (both return null), then flip to visible if undismissed.
+  // render agree (both render nothing), then flip to visible if undismissed.
+  // The synchronous setState here is intentional — it's a one-time hydration
+  // tweak, not a cascading render trigger.
   const [visible, setVisible] = useState(false);
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (!localStorage.getItem(STORAGE_KEY)) setVisible(true);
   }, []);
 

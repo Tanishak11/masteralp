@@ -24,7 +24,7 @@ export function RescuePhase({ content, topicName }: RescuePhaseProps) {
           </div>
           <div>
             <h3 className="font-semibold">Rescue Mode</h3>
-            <p className="text-sm text-muted-foreground">Let's fix this before moving on</p>
+            <p className="text-sm text-muted-foreground">Let&apos;s fix this before moving on</p>
           </div>
         </div>
         {content.errorPattern && (

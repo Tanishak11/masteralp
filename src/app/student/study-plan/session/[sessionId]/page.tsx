@@ -43,7 +43,9 @@ export default function SessionPage({
     confidence: number;
   } | null>(null);
 
-  const startedAt = useRef(Date.now());
+  // useState lazy initializer runs only on first mount, satisfying the
+  // "no impure calls during render" rule while preserving stable identity.
+  const [startedAt] = useState(() => Date.now());
   const activeQuestionRef = useRef<HTMLDivElement>(null);
 
   // Auto-scroll to new question
@@ -99,6 +101,9 @@ export default function SessionPage({
     [session.answerQuestion, session.completeSession],
   );
 
+  // React Compiler can't always reason through this hook's dep graph since
+  // `session` itself is a memo result. The useCallback is correct.
+  // eslint-disable-next-line react-hooks/preserve-manual-memoization
   const handleNext = useCallback(() => {
     const state = session.data;
     if (state?.currentQuestion && feedback) {
@@ -158,7 +163,7 @@ export default function SessionPage({
       <SessionTopBar
         topicName={state.topicName}
         progress={feedback?.progress ?? state.progress}
-        startedAt={startedAt.current}
+        startedAt={startedAt}
         onExit={handleExit}
       />
 

@@ -92,7 +92,7 @@ export function WeekMasterySpotlight({
           <div className="flex items-center gap-2 text-success">
             <TrendingUp className="h-4 w-4" />
             <p className="text-sm font-medium">
-              You're solid on everything this week.
+              You&apos;re solid on everything this week.
             </p>
           </div>
           <p className="mt-1 text-xs text-muted-foreground">

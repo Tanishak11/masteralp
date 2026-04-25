@@ -38,25 +38,6 @@ export function QuickFire({
 
   const current = questions[currentIndex];
 
-  // Timer countdown
-  useEffect(() => {
-    if (gameComplete || selected !== null) return;
-
-    timerRef.current = setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          // Time's up — auto-advance
-          clearInterval(timerRef.current);
-          handleSelect(-1); // -1 = timeout
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(timerRef.current);
-  }, [currentIndex, gameComplete, selected]);
-
   const handleSelect = useCallback(
     (optionIndex: number) => {
       if (selected !== null) return;
@@ -102,6 +83,26 @@ export function QuickFire({
       onComplete,
     ],
   );
+
+  // Timer countdown — declared after handleSelect so the closure references
+  // the correct binding (otherwise the linter flags a TDZ violation).
+  useEffect(() => {
+    if (gameComplete || selected !== null) return;
+
+    timerRef.current = setInterval(() => {
+      setTimeLeft((prev) => {
+        if (prev <= 1) {
+          // Time's up — auto-advance
+          clearInterval(timerRef.current);
+          handleSelect(-1); // -1 = timeout
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(timerRef.current);
+  }, [currentIndex, gameComplete, selected, handleSelect]);
 
   const resetGame = () => {
     setCurrentIndex(0);
@@ -255,7 +256,7 @@ export function QuickFire({
               {selected === -1 && (
                 <p className="text-center text-sm text-rose-500 font-medium">
                   <Clock className="h-3.5 w-3.5 inline mr-1" />
-                  Time's up!
+                  Time&apos;s up!
                 </p>
               )}
 

@@ -19,9 +19,6 @@ export function StudyPlanNav() {
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
 
-  // Hide nav during immersive session mode
-  if (pathname.includes("/session/")) return null;
-
   const checkScroll = useCallback(() => {
     const el = scrollRef.current;
     if (!el) return;
@@ -41,6 +38,10 @@ export function StudyPlanNav() {
       ro.disconnect();
     };
   }, [checkScroll]);
+
+  // Hide nav during immersive session mode. Must run AFTER hooks above so
+  // hook order is stable across renders.
+  if (pathname.includes("/session/")) return null;
 
   return (
     <div className="relative mb-6">

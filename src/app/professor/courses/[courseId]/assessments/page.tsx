@@ -27,10 +27,19 @@ export default function CourseAssessmentsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
-  const loadAssessments = useCallback(() => {
+  const [refreshKey, setRefreshKey] = useState(0);
+  const loadAssessments = useCallback(() => setRefreshKey((k) => k + 1), []);
+
+  useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError(false);
+    if (refreshKey > 0) {
+      // User-triggered reload — flip back into loading state. Intentional
+      // synchronous state update; not a cascading render risk.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setLoading(true);
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setError(false);
+    }
     fetch(`/api/courses/${courseId}/assessments`)
       .then((res) => (res.ok ? res.json() : Promise.reject()))
       .then((data) => { if (active) setAssessments(data.assessments); })
@@ -42,12 +51,7 @@ export default function CourseAssessmentsPage() {
       })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [courseId]);
-
-  useEffect(() => {
-    const cleanup = loadAssessments();
-    return cleanup;
-  }, [loadAssessments]);
+  }, [courseId, refreshKey]);
 
   if (loading) {
     return (

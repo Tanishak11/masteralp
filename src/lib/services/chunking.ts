@@ -59,7 +59,7 @@ function splitIntoSections(text: string): Section[] {
   let currentTitle = "";
   let currentPath = "";
   let currentLines: string[] = [];
-  let pathStack: string[] = [];
+  const pathStack: string[] = [];
 
   for (const line of lines) {
     const heading = detectHeading(line);

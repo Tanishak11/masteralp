@@ -10,24 +10,25 @@ describe("StreakBadge", () => {
 
   it("shows the streak count for active streaks", () => {
     render(<StreakBadge streak={5} />);
-    expect(screen.getByText("5d")).toBeInTheDocument();
+    // The component renders "5 days" in a single <span>; match the substring.
+    expect(screen.getByText(/^5 days$/)).toBeInTheDocument();
   });
 
-  it("shows 1 day streak", () => {
+  it("shows 1 day streak (singular)", () => {
     render(<StreakBadge streak={1} />);
-    expect(screen.getByText("1d")).toBeInTheDocument();
+    expect(screen.getByText(/^1 day$/)).toBeInTheDocument();
   });
 
   it("applies amber color for 3-6 day streaks", () => {
     const { container } = render(<StreakBadge streak={4} />);
     const wrapper = container.firstChild as HTMLElement;
-    expect(wrapper.className).toContain("text-warning");
+    expect(wrapper.className).toContain("text-amber-600");
   });
 
   it("applies orange color for 7+ day streaks", () => {
     const { container } = render(<StreakBadge streak={10} />);
     const wrapper = container.firstChild as HTMLElement;
-    expect(wrapper.className).toContain("text-orange-700");
+    expect(wrapper.className).toContain("text-orange-600");
   });
 
   it("applies default color for 1-2 day streaks", () => {

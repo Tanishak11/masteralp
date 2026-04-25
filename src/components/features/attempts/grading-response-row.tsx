@@ -140,7 +140,7 @@ export function GradingResponseRow(props: GradingResponseRowProps) {
           <Dialog>
             <DialogTrigger
               render={
-                // eslint-disable-next-line jsx-a11y/alt-text, @next/next/no-img-element
+                // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={photoSignedUrl}
                   alt="Handwritten answer"

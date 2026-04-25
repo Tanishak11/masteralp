@@ -4,7 +4,7 @@ import { useState, useRef, useCallback, useEffect } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
-import { MicroLessonCard, MicroLessonGenerateButton } from "@/components/features/study-plan/micro-lesson-card";
+import { MicroLessonCard, MicroLessonGenerateButton, type MicroLessonData } from "@/components/features/study-plan/micro-lesson-card";
 import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/layout/empty-state";
 import { useStudyPlan } from "@/hooks/use-study-plan";
@@ -168,7 +168,7 @@ function MissionRow({ mission, courseId, courseCode, onItemComplete }: {
   const [selectedAnswer, setSelectedAnswer] = useState<number | null>(null);
   const [showAnswer, setShowAnswer] = useState(false);
   const [score, setScore] = useState(0);
-  const [microLesson, setMicroLesson] = useState<any>(null);
+  const [microLesson, setMicroLesson] = useState<MicroLessonData | null>(null);
   const [loadingItem, setLoadingItem] = useState<string | null>(null);
 
   const topicClean = mission.title.replace(/^(Fix|Practice|Learn|Retake Prep):\s*/i, "");

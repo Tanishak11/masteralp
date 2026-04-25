@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useCallback } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { Brain, Trophy, RotateCcw, Clock, Sparkles, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -23,38 +23,27 @@ interface MemoryMatchProps {
 export function MemoryMatch({ pairs, topicName, onComplete, onClose }: MemoryMatchProps) {
   const gamePairs = pairs.slice(0, 6); // Max 6 pairs = 12 cards
 
-  const [cards, setCards] = useState<MemoryCard[]>([]);
-  const [flipped, setFlipped] = useState<string[]>([]);
-  const [matched, setMatched] = useState<Set<string>>(new Set());
-  const [moves, setMoves] = useState(0);
-  const [startTime] = useState(Date.now());
-  const [gameComplete, setGameComplete] = useState(false);
-  const [shakeCard, setShakeCard] = useState<string | null>(null);
-
-  // Initialize shuffled cards
-  useEffect(() => {
+  // Lazy initializer — runs once on mount, satisfies the "no impure calls
+  // during render" rule (Math.random + identity-stable result).
+  const [cards, setCards] = useState<MemoryCard[]>(() => {
     const allCards: MemoryCard[] = [];
     gamePairs.forEach((pair, i) => {
-      allCards.push({
-        id: `term-${i}`,
-        content: pair.term,
-        type: "term",
-        pairId: `pair-${i}`,
-      });
-      allCards.push({
-        id: `def-${i}`,
-        content: pair.definition,
-        type: "definition",
-        pairId: `pair-${i}`,
-      });
+      allCards.push({ id: `term-${i}`, content: pair.term, type: "term", pairId: `pair-${i}` });
+      allCards.push({ id: `def-${i}`, content: pair.definition, type: "definition", pairId: `pair-${i}` });
     });
     // Fisher-Yates shuffle
     for (let i = allCards.length - 1; i > 0; i--) {
       const j = Math.floor(Math.random() * (i + 1));
       [allCards[i], allCards[j]] = [allCards[j], allCards[i]];
     }
-    setCards(allCards);
-  }, [gamePairs.length]);
+    return allCards;
+  });
+  const [flipped, setFlipped] = useState<string[]>([]);
+  const [matched, setMatched] = useState<Set<string>>(new Set());
+  const [moves, setMoves] = useState(0);
+  const [startTime] = useState(() => Date.now());
+  const [gameComplete, setGameComplete] = useState(false);
+  const [shakeCard, setShakeCard] = useState<string | null>(null);
 
   const handleFlip = useCallback(
     (cardId: string) => {
@@ -115,8 +104,6 @@ export function MemoryMatch({ pairs, topicName, onComplete, onClose }: MemoryMat
     }
     setCards(shuffled);
   };
-
-  const elapsed = Math.round((Date.now() - startTime) / 1000);
 
   if (cards.length === 0) return null;
 

@@ -223,7 +223,7 @@ export function TeachPhase({ content, topicName, onReady, onExplainSimpler, onSh
           {isAdvancing ? (
             <><Loader2 className="h-4 w-4 animate-spin mr-2" /> Preparing practice...</>
           ) : (
-            <>I'm ready — test my understanding <ArrowRight className="h-4 w-4 ml-2" /></>
+            <>I&apos;m ready — test my understanding <ArrowRight className="h-4 w-4 ml-2" /></>
           )}
         </Button>
         <div className="flex gap-2">

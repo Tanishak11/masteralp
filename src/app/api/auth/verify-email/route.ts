@@ -46,7 +46,7 @@ export async function POST(req: Request) {
       return apiError("Invalid or expired verification link", 400);
     }
 
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+     
     const {
       emailVerificationToken: _t,
       emailVerificationExpires: _e,

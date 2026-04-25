@@ -98,7 +98,7 @@ export function ThisWeekAgenda({
   // The eslint rule forbidding Date.now() inline is a client-purity rule;
   // this component is a server component by default (no "use client"). The
   // caller can also pass `now` for tests.
-  // eslint-disable-next-line react-hooks/purity
+   
   const now = providedNow ?? new Date();
 
   return (

@@ -653,8 +653,8 @@ export async function startSession(
   const teachContent = await generateTeachContent(topicName, anchors);
 
   // ── Generate warm-up questions from decaying old concepts ──────────
-  let warmupQuestions: PracticeQuestion[] = [];
-  let warmupTopicNames: string[] = [];
+  const warmupQuestions: PracticeQuestion[] = [];
+  const warmupTopicNames: string[] = [];
   try {
     const fragileConcepts = await getFragileConcepts(studentId, courseId, 0.4, 0.8);
     // Pick concepts different from the current topic

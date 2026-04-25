@@ -75,10 +75,12 @@ describe("requirePaid", () => {
     await expect(requirePaid()).rejects.toThrow("REDIRECT:/billing");
   });
 
-  it("redirects to /login if the session user doesn't exist in DB", async () => {
+  it("redirects to /logout if the session user doesn't exist in DB", async () => {
+    // Routing through /logout (rather than /login) clears the stale cookie
+    // first; otherwise middleware would bounce the user back into a loop.
     mockAuth.mockResolvedValue({ user: { id: "ghost", role: "STUDENT", name: "G", email: "g@x.com" } });
     const { db } = await import("@/lib/db");
     vi.mocked(db.user.findUnique).mockResolvedValue(null);
-    await expect(requirePaid()).rejects.toThrow("REDIRECT:/login");
+    await expect(requirePaid()).rejects.toThrow("REDIRECT:/logout");
   });
 });
