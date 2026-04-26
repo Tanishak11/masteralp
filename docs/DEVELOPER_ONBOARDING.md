@@ -39,6 +39,129 @@ If something blocks you, ping Karan. Don't spin your wheels for more than
 
 ---
 
+# The tech stack you're about to use
+
+A snapshot of what's in the codebase so you know what to look up while
+you read. Versions are accurate as of the date on the cover page; check
+`package.json` for the current pin if it matters.
+
+## Frontend
+
+| Layer | Tech | Notes |
+|---|---|---|
+| Framework | **Next.js 16** (App Router, Turbopack dev server) | Folder structure under `src/app/` maps to URL paths. Server components are the default; opt into client components with `"use client"`. |
+| Language | **TypeScript** (strict mode) | No `any` allowed (linter blocks). |
+| UI library | **React 19** | Hooks throughout. Server actions for mutations. |
+| Styling | **Tailwind CSS 4** | Utility-first. No CSS-in-JS. |
+| Component primitives | **Base UI** + **shadcn/ui** + **Radix UI** | Accessible primitives the team builds on top of. Lives in `src/components/ui/`. |
+| Animation | **Framer Motion** | Used in transitions, page motion, micro-interactions. |
+| State management | **React Query** (TanStack Query) + **Zustand** | React Query for server state; Zustand for the small amount of client-only state. |
+| Forms | **react-hook-form** + **Zod** resolvers | Form state + schema validation. |
+| Tables | **TanStack Table** | Headless table primitives. |
+| Diagrams | **xyflow/react** + **Dagre** | Knowledge-graph and flow visualizations. |
+| Charts | **Recharts** | Used in analytics dashboards. |
+| Icons | **lucide-react** | Single icon set across the app. |
+| Theme switching | **next-themes** | Light / dark / system. |
+
+## Backend
+
+| Layer | Tech | Notes |
+|---|---|---|
+| Runtime | **Node.js 20** | Pinned in `.node-version`. Cloud Run runs the same. |
+| HTTP | **Next.js API routes + Server Actions** | No separate backend service. Routes live in `src/app/api/*/route.ts`. |
+| Database | **PostgreSQL 17** | Hosted on a self-managed Compute Engine VM in GCP (private IP, accessed via VPC connector). Local dev uses Postgres 16 in Docker — same wire protocol. |
+| ORM | **Prisma 7** | Schema in `prisma/schema.prisma`, generated client in `src/generated/prisma/`. |
+| Auth | **NextAuth v5** (credentials provider, JWT sessions) | `src/lib/auth.ts`. Bcrypt for password hashing. |
+| Validation | **Zod 4** | All request bodies and env vars are zod-parsed. |
+| Cache / rate limiting | **Redis** (ioredis) | Used in production via Memorystore; local dev runs Redis in Docker but the app falls back to in-memory if absent. |
+| Logger | Custom structured logger (`src/lib/logger.ts`) | JSON output in production, pretty in dev. |
+| Error tracking | **Sentry** (lazy-loaded) | Only initialized when `SENTRY_DSN` is set. |
+
+## AI providers
+
+The `src/lib/ai/` directory abstracts over multiple providers — you pick
+one in code, the layer handles the API call.
+
+| Provider | SDK | Used for |
+|---|---|---|
+| **OpenAI** | `openai` | Default text + reasoning model. |
+| **Anthropic Claude** | `@anthropic-ai/sdk` | Used selectively for long-context tasks. |
+| **Google Gemini** | `@google/generative-ai` | Available as fallback. |
+
+## Storage
+
+| Provider | Used by | Notes |
+|---|---|---|
+| Local filesystem | dev only | When `STORAGE_PROVIDER=local`. |
+| **Google Cloud Storage** | staging + future prod | Bucket per env (`masteralp-materials-<env>`). |
+| **Supabase Storage** | current prod (legacy) | Being retired in Phase 3 of the GCP migration. |
+
+The abstraction lives in `src/lib/storage.ts` — you call `storage.save(...)` and the right backend gets used.
+
+## Email
+
+| Provider | When |
+|---|---|
+| `console` | Local dev — emails print to your terminal. |
+| **Resend** | All deployed envs. |
+| **SendGrid** | Available as fallback. |
+
+## Payments
+
+| Provider | Notes |
+|---|---|
+| **Stripe** (`stripe` SDK) | Currently in **test mode** in all envs. Test card numbers from https://docs.stripe.com/testing#cards. |
+
+## Integrations
+
+| Integration | Notes |
+|---|---|
+| **Canvas LMS** | OAuth2, roster sync, grade passback. Optional per professor. |
+| **GitHub App** (`@octokit/rest`) | Powers the experimental "auto-PR" bug-triage flow. |
+
+## File processing
+
+| Library | Used for |
+|---|---|
+| **mammoth** | `.docx` parsing (syllabus uploads). |
+| **pdf-parse** | PDF text extraction (course materials). |
+| **pptxgenjs** | Generating teaching-pack `.pptx` exports. |
+| **heic-convert** | iPhone screenshot uploads. |
+
+## Testing
+
+| Tool | Used for |
+|---|---|
+| **Vitest** | Unit tests. Runs in CI. |
+| **@testing-library/react** | Component testing. |
+| **Playwright** | End-to-end browser tests in `e2e/`. |
+
+## Build & infrastructure
+
+| Tool | Notes |
+|---|---|
+| **Docker** | Multi-stage Dockerfile produces both the runtime image and a separate migrator image (Prisma CLI) used by Cloud Run Jobs. |
+| **GitHub Actions** | CI: lint / typecheck / test / build on every push and PR. Deploy: triggers Cloud Build after CI passes. |
+| **Google Cloud Build** | Builds + pushes both images, runs the migrator Job, deploys the Cloud Run service, health-checks. Single `cloudbuild.yaml` parameterized by `_ENV`. |
+| **Workload Identity Federation** | Keyless GitHub → GCP auth. No service-account JSON keys live in GitHub Secrets. |
+| **Google Cloud Run** | Two services: `atlas` (prod) and `atlas-staging`. Both auto-scale from 0–N. |
+| **Google Cloud Scheduler** | Cron jobs hitting `/api/cron/*` endpoints (streak reset, assessment close, weekly digest). |
+| **Google Secret Manager** | All secrets, prefixed `atlas-*` (prod) or `atlas-staging-*` (staging). |
+| **Google Cloud DNS** | Manages `masteralp.com` and `staging.masteralp.com`. |
+
+## What you DON'T need to install on your laptop
+
+You'll see these mentioned in code or config, but they're for the
+deployed envs only — don't waste time setting them up locally:
+
+- The Google Cloud SDK (`gcloud`)
+- LaTeX / pandoc / weasyprint (only needed for regenerating this PDF)
+- Cloud Build / Cloud Run CLI tooling
+- Direct Postgres install (you use Docker)
+- Sentry / monitoring agents
+
+---
+
 # Before you start: prerequisites
 
 You need these installed on your machine before anything else. **Don't
