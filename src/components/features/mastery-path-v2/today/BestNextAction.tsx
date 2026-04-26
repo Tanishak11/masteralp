@@ -4,17 +4,10 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Clock, ArrowRight, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import type { PathPlannerOutput } from "@/lib/agents/definitions/path-planner";
 
 interface Props {
-  action: {
-    kind: "session" | "mission" | "review";
-    title: string;
-    why: string;
-    topicId: string | null;
-    conceptId: string | null;
-    missionId: string | null;
-    estimatedMinutes: number;
-  };
+  action: PathPlannerOutput["bestNextAction"];
 }
 
 const KIND_LABEL = {
@@ -63,7 +56,7 @@ export function BestNextAction({ action }: Props) {
         </div>
       </div>
       <h2 className="mt-3 text-xl font-semibold">{action.title}</h2>
-      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{action.why}</p>
+      <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{action.why.summary}</p>
       <div className="mt-5">
         <Button size="lg" onClick={handleStart} disabled={starting} className="gap-2">
           {starting ? (

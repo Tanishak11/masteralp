@@ -1,8 +1,11 @@
 "use client";
 
+import { Check, X } from "lucide-react";
 import { useState } from "react";
-import { Pencil, Trash2, Check, X } from "lucide-react";
+
 import { Button } from "@/components/ui/button";
+
+import { MemoryActionButtons } from "./MemoryActionButtons";
 
 type Entry = {
   id: string;
@@ -25,9 +28,10 @@ interface Props {
   entry: Entry;
   onEdit: (id: string, content: string) => Promise<boolean>;
   onDelete: (id: string) => Promise<boolean>;
+  onBoost: (id: string) => Promise<boolean>;
 }
 
-export function MemoryItem({ entry, onEdit, onDelete }: Props) {
+export function MemoryItem({ entry, onEdit, onDelete, onBoost }: Props) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(entry.content);
   const [busy, setBusy] = useState(false);
@@ -42,12 +46,6 @@ export function MemoryItem({ entry, onEdit, onDelete }: Props) {
     const ok = await onEdit(entry.id, draft.trim());
     setBusy(false);
     if (ok) setEditing(false);
-  }
-
-  async function remove() {
-    if (!confirm("Delete this memory?")) return;
-    setBusy(true);
-    await onDelete(entry.id);
   }
 
   return (
@@ -74,42 +72,40 @@ export function MemoryItem({ entry, onEdit, onDelete }: Props) {
             <p className="leading-snug">{entry.content}</p>
           )}
         </div>
-        <div className="flex shrink-0 gap-1">
-          {editing ? (
-            <>
-              <Button size="icon" variant="ghost" onClick={save} disabled={busy} className="h-7 w-7">
-                <Check className="h-3.5 w-3.5" />
-              </Button>
-              <Button
-                size="icon"
-                variant="ghost"
-                onClick={() => {
-                  setEditing(false);
-                  setDraft(entry.content);
-                }}
-                disabled={busy}
-                className="h-7 w-7"
-              >
-                <X className="h-3.5 w-3.5" />
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button size="icon" variant="ghost" onClick={() => setEditing(true)} className="h-7 w-7">
-                <Pencil className="h-3.5 w-3.5" />
-              </Button>
-              <Button
-                size="icon"
-                variant="ghost"
-                onClick={remove}
-                disabled={busy}
-                className="h-7 w-7 text-rose-600 hover:text-rose-700"
-              >
-                <Trash2 className="h-3.5 w-3.5" />
-              </Button>
-            </>
-          )}
-        </div>
+        {editing ? (
+          <div className="flex shrink-0 gap-1">
+            <Button
+              size="icon"
+              variant="ghost"
+              onClick={save}
+              disabled={busy}
+              className="h-7 w-7"
+              aria-label="Save edit"
+            >
+              <Check className="h-3.5 w-3.5" />
+            </Button>
+            <Button
+              size="icon"
+              variant="ghost"
+              onClick={() => {
+                setEditing(false);
+                setDraft(entry.content);
+              }}
+              disabled={busy}
+              className="h-7 w-7"
+              aria-label="Cancel edit"
+            >
+              <X className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        ) : (
+          <MemoryActionButtons
+            busy={busy}
+            onCorrect={() => setEditing(true)}
+            onBoost={() => onBoost(entry.id)}
+            onForget={() => onDelete(entry.id)}
+          />
+        )}
       </div>
     </li>
   );

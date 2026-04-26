@@ -14,6 +14,8 @@ type ToolUseBlock = Anthropic.ToolUseBlock;
 export type StreamEvent =
   | { kind: "tool_start"; name: string }
   | { kind: "tool_end"; name: string; durationMs: number; isError: boolean }
+  | { kind: "guardrail_start" }
+  | { kind: "guardrail_end"; durationMs: number; ok: boolean }
   | { kind: "text"; delta: string }
   | { kind: "guardrail"; reason: string }
   | { kind: "done"; stopReason: string | null }
@@ -97,11 +99,18 @@ export async function* runAgentStream(opts: {
         // delta. (We don't stream char-by-char here because we couldn't know
         // mid-stream whether it would become a tool turn.)
         if (textBuffer) {
+          yield { kind: "guardrail_start" };
+          const guardrailStartedAt = Date.now();
           const verdict = await validateResponse({
             agentId: agent.id,
             question: __extractFirstUserText(input),
             draft: textBuffer,
           });
+          yield {
+            kind: "guardrail_end",
+            durationMs: Date.now() - guardrailStartedAt,
+            ok: verdict.ok,
+          };
           if (verdict.ok) {
             yield { kind: "text", delta: textBuffer };
           } else {

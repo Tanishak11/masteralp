@@ -3,9 +3,9 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { getPathPlan } from "@/lib/agents/path-planner-runner";
-import { MountainPath } from "@/components/features/mastery-path-v2/path/MountainPath";
-import { PathLegend } from "@/components/features/mastery-path-v2/path/PathLegend";
+import { JourneyPathClient } from "@/components/features/mastery-path-v2/path/JourneyPathClient";
 import { PlannerError } from "@/components/features/mastery-path-v2/today/PlannerError";
+import { buildJourneyViewModel } from "@/lib/services/path-view-model";
 
 export const dynamic = "force-dynamic";
 
@@ -46,16 +46,18 @@ export default async function PathPage() {
     return <PlannerError courseName={enrollment.course.title} />;
   }
 
+  const vm = await buildJourneyViewModel({
+    studentId: session.user.id,
+    courseId: enrollment.courseId,
+    planPayload: plan.payload,
+  });
+
   return (
-    <div className="space-y-4">
-      <div className="rounded-2xl border bg-card p-2 shadow-sm">
-        <MountainPath
-          nodes={plan.payload.mountainNodes}
-          edges={plan.payload.edges}
-          projectedGrade={plan.payload.projectedGrade}
-        />
-      </div>
-      <PathLegend />
-    </div>
+    <JourneyPathClient
+      vm={vm}
+      source={plan.source}
+      trace={plan.trace ?? null}
+      role={session.user.role}
+    />
   );
 }

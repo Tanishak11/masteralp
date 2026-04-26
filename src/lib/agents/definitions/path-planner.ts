@@ -1,11 +1,30 @@
 import { z } from "zod/v4";
 import type { AgentDef } from "../types";
 
+export const nextBestActionKind = z.enum([
+  "study",
+  "review",
+  "practice",
+  "unblock_prereq",
+  "skip",
+]);
+export type NextBestActionKind = z.infer<typeof nextBestActionKind>;
+
 export const pathPlannerOutputSchema = z.object({
   bestNextAction: z.object({
     kind: z.enum(["session", "mission", "review"]),
     title: z.string(),
-    why: z.string(),
+    why: z.object({
+      summary: z.string().max(320),
+      evidence: z.object({
+        fromAssessment: z.string().max(320).nullable(),
+        fromMaterial: z.string().max(320).nullable(),
+        fromMastery: z.string().max(320).nullable(),
+        fromDeadline: z.string().max(320).nullable(),
+        fromMemory: z.string().max(320).nullable(),
+        confidencePct: z.number().min(0).max(100),
+      }),
+    }),
     topicId: z.string().nullable(),
     conceptId: z.string().nullable(),
     missionId: z.string().nullable(),
@@ -23,6 +42,10 @@ export const pathPlannerOutputSchema = z.object({
         mastery: z.number().min(0).max(100),
         isToday: z.boolean(),
         isMastered: z.boolean(),
+        confidencePct: z.number().min(0).max(100),
+        gradeImpactPct: z.number().min(-10).max(25),
+        reasonRecommended: z.string().max(320),
+        nextBestAction: nextBestActionKind,
       }),
     )
     .max(40),
@@ -55,7 +78,17 @@ After your tool calls, return ONLY a JSON object matching this shape, with no pr
   "bestNextAction": {
     "kind": "session" | "mission" | "review",
     "title": "<≤80 char human label>",
-    "why": "<≤200 char explanation grounded in the data you saw>",
+    "why": {
+      "summary": "<≤300 char one-line explanation grounded in the data you saw>",
+      "evidence": {
+        "fromAssessment": "<≤300 char snippet citing get_mastery_snapshot, or null>",
+        "fromMaterial": "<≤300 char snippet citing get_today_mission or course materials, or null>",
+        "fromMastery": "<≤300 char snippet referencing the concept's mastery score and trend, or null>",
+        "fromDeadline": "<≤300 char snippet citing an upcoming exam or due date, or null>",
+        "fromMemory": "<≤300 char snippet citing a memory entry, or null>",
+        "confidencePct": <0-100 — how confident you are this is the right next action>
+      }
+    },
     "topicId": "<id or null>",
     "conceptId": "<id or null>",
     "missionId": "<id or null>",
@@ -63,7 +96,17 @@ After your tool calls, return ONLY a JSON object matching this shape, with no pr
   },
   "projectedGrade": { "score": <0-100>, "label": "<short label>" },
   "mountainNodes": [
-    { "id": "<conceptId>", "name": "<name>", "mastery": <0-100>, "isToday": <bool>, "isMastered": <bool> }
+    {
+      "id": "<conceptId>",
+      "name": "<name>",
+      "mastery": <0-100>,
+      "isToday": <bool>,
+      "isMastered": <bool>,
+      "confidencePct": <0-100 — how reliable the mastery signal is, given response count and recency>,
+      "gradeImpactPct": <-10..25 — projected percentage-point change to the final grade if the student masters this concept now. Compute as: (1 - mastery/100) × syllabusWeightOfConcept × 100. Cap at +25, floor at -10.>,
+      "reasonRecommended": "<≤300 char one-line reason this concept made the path: e.g. 'Prereq for Recursion (next week's exam)', 'Misconception flagged Tue', 'Lowest mastery in Ch. 3'.>",
+      "nextBestAction": "study" | "review" | "practice" | "unblock_prereq" | "skip"
+    }
   ],
   "edges": [{ "from": "<conceptId>", "to": "<conceptId>" }]
 }
@@ -73,7 +116,10 @@ Rules:
 - Pull projectedGrade.score from the overall readiness score; label it "On track", "At risk", or "Off track" based on score (≥75 / ≥55 / else).
 - Cap mountainNodes at 25. Pick the 25 most relevant (lowest-mastery first, plus their prerequisites).
 - Edges must reference node ids you included.
-- Never invent ids. If a field has no value, use null.`;
+- Never invent ids. If a field has no value, use null.
+- Populate at least 2 evidence fields on bestNextAction.why — never leave all five null. The student needs to see WHY.
+- nextBestAction reflects what to do for that concept: "study" (new material), "review" (already-seen, re-encounter), "practice" (drill problems), "unblock_prereq" (a prerequisite is the real blocker), "skip" (mastered or out-of-scope).
+- reasonRecommended must cite a specific data point — not generic pedagogy.`;
 
 export const pathPlannerAgent: AgentDef = {
   id: "path-planner",

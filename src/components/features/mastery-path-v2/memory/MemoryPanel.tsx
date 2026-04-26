@@ -1,10 +1,16 @@
 "use client";
 
-import { useState } from "react";
 import { Plus } from "lucide-react";
+import { useMemo, useState } from "react";
+
 import { Button } from "@/components/ui/button";
-import { MemoryItem } from "./MemoryItem";
+
 import { MemoryEmpty } from "./MemoryEmpty";
+import { MemoryItem } from "./MemoryItem";
+import {
+  MemoryTypeFilter,
+  type MemoryTypeFilterValue,
+} from "./MemoryTypeFilter";
 
 type MemoryEntry = {
   id: string;
@@ -23,6 +29,18 @@ export function MemoryPanel({ initialEntries }: { initialEntries: MemoryEntry[] 
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState({ type: "FACT" as MemoryEntry["type"], content: "" });
   const [busy, setBusy] = useState(false);
+  const [filter, setFilter] = useState<MemoryTypeFilterValue>("ALL");
+
+  const counts = useMemo(() => {
+    const c: Partial<Record<MemoryTypeFilterValue, number>> = { ALL: entries.length };
+    for (const e of entries) c[e.type] = (c[e.type] ?? 0) + 1;
+    return c;
+  }, [entries]);
+
+  const visibleEntries = useMemo(
+    () => (filter === "ALL" ? entries : entries.filter((e) => e.type === filter)),
+    [entries, filter],
+  );
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
@@ -57,7 +75,6 @@ export function MemoryPanel({ initialEntries }: { initialEntries: MemoryEntry[] 
   }
 
   async function handleDelete(id: string): Promise<boolean> {
-    // Optimistic remove
     const snapshot = entries;
     setEntries((prev) => prev.filter((e) => e.id !== id));
     const res = await fetch(`/api/mastery-path-v2/memory/${id}`, { method: "DELETE" });
@@ -68,14 +85,22 @@ export function MemoryPanel({ initialEntries }: { initialEntries: MemoryEntry[] 
     return true;
   }
 
+  async function handleBoost(id: string): Promise<boolean> {
+    const res = await fetch(`/api/mastery-path-v2/memory/${id}/boost`, {
+      method: "POST",
+    });
+    if (!res.ok) return false;
+    const { entry } = await res.json();
+    setEntries((prev) => prev.map((e) => (e.id === id ? entry : e)));
+    return true;
+  }
+
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <span className="text-sm text-muted-foreground">
-          {entries.length} {entries.length === 1 ? "entry" : "entries"}
-        </span>
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <MemoryTypeFilter value={filter} onChange={setFilter} counts={counts} />
         {!adding && (
-          <Button size="sm" variant="outline" onClick={() => setAdding(true)} className="gap-1.5">
+          <Button size="sm" variant="outline" onClick={() => setAdding(true)} className="gap-1.5 self-start sm:self-auto">
             <Plus className="h-3.5 w-3.5" /> Add memory
           </Button>
         )}
@@ -115,12 +140,24 @@ export function MemoryPanel({ initialEntries }: { initialEntries: MemoryEntry[] 
         </form>
       )}
 
-      {entries.length === 0 && !adding ? (
-        <MemoryEmpty />
+      {visibleEntries.length === 0 && !adding ? (
+        filter === "ALL" ? (
+          <MemoryEmpty />
+        ) : (
+          <p className="rounded-xl border border-dashed bg-card/50 p-6 text-center text-sm text-muted-foreground">
+            No {filter.toLowerCase()} entries yet.
+          </p>
+        )
       ) : (
         <ul className="space-y-2">
-          {entries.map((e) => (
-            <MemoryItem key={e.id} entry={e} onEdit={handleEdit} onDelete={handleDelete} />
+          {visibleEntries.map((e) => (
+            <MemoryItem
+              key={e.id}
+              entry={e}
+              onEdit={handleEdit}
+              onDelete={handleDelete}
+              onBoost={handleBoost}
+            />
           ))}
         </ul>
       )}

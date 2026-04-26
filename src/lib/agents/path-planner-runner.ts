@@ -91,7 +91,13 @@ export async function getPathPlan(opts: {
       if (parsed.success) {
         const generatedAt = row.generatedAt.toISOString();
         lruCache.set(key, { payload: parsed.data, generatedAt }, row.expiresAt.getTime() - Date.now());
-        return { payload: parsed.data, generatedAt, source: "postgres" };
+        // Surface the stored trace so the activity overlay can replay the
+        // canonical 7-step narrative with real durations.
+        const trace =
+          row.agentTrace && typeof row.agentTrace === "object"
+            ? (row.agentTrace as unknown as AgentTrace)
+            : undefined;
+        return { payload: parsed.data, generatedAt, source: "postgres", trace };
       }
       logger.warn("PathPlanCache row failed schema validation; regenerating", { studentId, courseId });
     }

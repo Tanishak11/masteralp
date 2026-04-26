@@ -10,7 +10,7 @@ export default async function MasteryPathV2Layout({ children }: { children: Reac
   if (!enabled) redirect("/student/study-plan");
 
   return (
-    <div className="mx-auto w-full max-w-[1200px] px-4 py-6">
+    <div className="mx-auto w-full max-w-[1400px] px-4 py-6">
       <TabNav />
       <div className="mt-6">{children}</div>
     </div>
