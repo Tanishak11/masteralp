@@ -51,6 +51,14 @@ const envSchema = z.object({
   /// Separate flag so we can disable if the LLM is flaky without touching
   /// the rest of the syllabus UI.
   SYLLABUS_AI_SUGGEST: z.enum(["on", "off"]).default("off"),
+
+  /// Mastery Path v2 master gate. When "false" (default), the v2 nav entry
+  /// is hidden everywhere and /student/mastery-path-v2 redirects to v1.
+  /// Per-user opt-in is also required (users.masteryPathV2). Both must be
+  /// true for a student to land on v2 — keeps the CS 47 pilot on v1 while
+  /// we beta-test v2 with a small set of opted-in students.
+  /// NEXT_PUBLIC_ prefix exposes it to client components for the nav link.
+  NEXT_PUBLIC_MASTERY_PATH_V2: z.enum(["true", "false"]).default("false"),
 }).superRefine((env, ctx) => {
   // In production, the chosen storage backend must have its required vars set.
   // Prevents the silent "STORAGE_PROVIDER=supabase with no SUPABASE_URL falls
