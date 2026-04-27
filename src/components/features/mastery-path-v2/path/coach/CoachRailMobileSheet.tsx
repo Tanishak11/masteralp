@@ -1,8 +1,9 @@
 "use client";
 
 import { Sparkles } from "lucide-react";
-import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+
+import { useIsClient } from "@/lib/hooks/use-is-client";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -34,9 +35,8 @@ interface Props {
  * Hidden at lg+ where the rail is already inline alongside the journey.
  */
 export function CoachRailMobileSheet({ vm, onWhy }: Props) {
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  if (!mounted) return null;
+  const isClient = useIsClient();
+  if (!isClient) return null;
 
   return createPortal(
     <div className="fixed bottom-20 right-4 z-40 lg:hidden">

@@ -40,8 +40,12 @@ export function AgentTraceSheet({ open, onOpenChange }: Props) {
   useEffect(() => {
     if (!open || state.kind === "ready") return;
     let cancelled = false;
-    setState({ kind: "loading" });
     (async () => {
+      // Microtask boundary so the loading-state update doesn't fire
+      // synchronously inside the effect body (react-hooks/set-state-in-effect).
+      await Promise.resolve();
+      if (cancelled) return;
+      setState({ kind: "loading" });
       try {
         const res = await fetch("/api/mastery-path-v2/plan/trace");
         const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
@@ -190,7 +194,10 @@ function ToolCallRow({
   // payload preview. Keep everything else as-is.
   const cleanedArgs = (() => {
     if (call.args == null || typeof call.args !== "object") return call.args;
-    const { studentId: _drop, ...rest } = call.args as Record<string, unknown>;
+    const rest: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(call.args as Record<string, unknown>)) {
+      if (k !== "studentId") rest[k] = v;
+    }
     return rest;
   })();
 

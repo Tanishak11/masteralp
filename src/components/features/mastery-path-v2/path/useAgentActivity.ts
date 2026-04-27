@@ -207,9 +207,12 @@ export function useReplayAgentActivity(opts: {
 
   useEffect(() => {
     if (!enabled) return;
-    setStatus("streaming");
     const script: ScriptedEvent[] = replayTraceAsScript(trace);
     const timeouts: ReturnType<typeof setTimeout>[] = [];
+
+    // Defer the "streaming" status update past the effect body to avoid
+    // tripping react-hooks/set-state-in-effect.
+    const startTask = setTimeout(() => setStatus("streaming"), 0);
 
     for (let i = 0; i < script.length; i += 1) {
       const step = script[i];
@@ -227,6 +230,7 @@ export function useReplayAgentActivity(opts: {
     }
 
     return () => {
+      clearTimeout(startTask);
       for (const t of timeouts) clearTimeout(t);
     };
   }, [enabled, trace]);

@@ -1,8 +1,10 @@
 "use client";
 
 import { Hash } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { createPortal } from "react-dom";
+
+import { useIsClient } from "@/lib/hooks/use-is-client";
 
 import { AgentTraceSheet } from "./AgentTraceSheet";
 import { useTraceShortcut } from "./useTraceShortcut";
@@ -38,15 +40,14 @@ const STAFF: ReadonlySet<StaffRole> = new Set([
  */
 export function AdminTracePill({ role }: Props) {
   const [open, setOpen] = useState(false);
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  const isClient = useIsClient();
 
   useTraceShortcut(() => {
     if (!STAFF.has(role as StaffRole)) return;
     setOpen(true);
   });
 
-  if (!mounted) return null;
+  if (!isClient) return null;
   if (!STAFF.has(role as StaffRole)) return null;
 
   return createPortal(
