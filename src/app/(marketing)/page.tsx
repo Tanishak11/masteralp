@@ -80,13 +80,7 @@ export default function HomePage() {
               Trusted by learners and institutions worldwide
             </p>
             <div className="flex flex-wrap items-center justify-center gap-6 sm:gap-10 opacity-60">
-              {[
-                "Stanford University",
-                "MIT",
-                "Georgia Tech",
-                "UCLA",
-                "University of Toronto",
-              ].map((name) => (
+              {["San Jose State University"].map((name) => (
                 <span
                   key={name}
                   className="text-xs sm:text-sm font-semibold tracking-tight text-muted-foreground"
@@ -171,16 +165,16 @@ export default function HomePage() {
             <div className="relative grid md:grid-cols-[1.3fr_2fr] gap-8 items-center">
               <div>
                 <h3 className="text-3xl md:text-4xl font-bold text-white tracking-tight leading-tight text-balance">
-                  One platform.
+                  Early momentum.
                   <br />
-                  <span className="text-teal-300">Limitless potential.</span>
+                  <span className="text-teal-300">Built for real classrooms.</span>
                 </h3>
               </div>
               <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
-                <Stat value="50M+" label="Questions Answered" />
-                <Stat value="2.3M+" label="Learners" />
-                <Stat value="1,200+" label="Institutions" />
-                <Stat value="95%" label="Would Recommend" />
+                <Stat value="2" label="Live Courses" />
+                <Stat value="35+" label="Students in BUS 284" />
+                <Stat value="CS 47" label="Active Pilot" />
+                <Stat value="Real" label="Campus Feedback" />
               </div>
             </div>
           </div>
