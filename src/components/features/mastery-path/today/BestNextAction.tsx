@@ -8,6 +8,7 @@ import type { PathPlannerOutput } from "@/lib/agents/definitions/path-planner";
 
 interface Props {
   action: PathPlannerOutput["bestNextAction"];
+  courseId: string;
 }
 
 const KIND_LABEL = {
@@ -16,7 +17,7 @@ const KIND_LABEL = {
   review: "Quick review",
 } as const;
 
-export function BestNextAction({ action }: Props) {
+export function BestNextAction({ action, courseId }: Props) {
   const router = useRouter();
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -29,6 +30,7 @@ export function BestNextAction({ action }: Props) {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
+          courseId,
           topicName: action.title,
           missionId: action.missionId ?? undefined,
         }),
@@ -37,7 +39,7 @@ export function BestNextAction({ action }: Props) {
       if (!res.ok || !data.sessionId) {
         throw new Error(data.error ?? `HTTP ${res.status}`);
       }
-      router.push(`/student/mastery-path/session/${data.sessionId}`);
+      router.push(`/student/courses/${courseId}/mastery-path/session/${data.sessionId}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       setStarting(false);

@@ -18,7 +18,7 @@ const STAFF_ROLES = new Set([
   "MASTERALP_STAFF",
 ]);
 
-export async function GET() {
+export async function GET(req: Request) {
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
@@ -27,13 +27,18 @@ export async function GET() {
     return NextResponse.json({ error: "forbidden" }, { status: 403 });
   }
 
-  const enrollment = await db.enrollment.findFirst({
-    where: { studentId: session.user.id },
-    orderBy: { enrolledAt: "desc" },
+  const url = new URL(req.url);
+  const courseId = url.searchParams.get("courseId");
+  if (!courseId) {
+    return NextResponse.json({ error: "courseId is required" }, { status: 400 });
+  }
+
+  const enrollment = await db.enrollment.findUnique({
+    where: { courseId_studentId: { courseId, studentId: session.user.id } },
     select: { courseId: true },
   });
   if (!enrollment) {
-    return NextResponse.json({ error: "not enrolled" }, { status: 400 });
+    return NextResponse.json({ error: "not enrolled" }, { status: 404 });
   }
 
   const cache = await db.pathPlanCache.findUnique({

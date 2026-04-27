@@ -11,6 +11,7 @@ import { CoachCardShell } from "./CoachCardShell";
 
 interface Props {
   action: PathPlannerOutput["bestNextAction"];
+  courseId: string;
   /// Called by the parent to open the WhyThisSheet (P4). Optional so the card
   /// stays usable before P4 ships.
   onWhy?: () => void;
@@ -27,7 +28,7 @@ const KIND_LABEL = {
  * 320px rail and exposes a "Why this?" affordance that opens the evidence
  * sheet (Phase 4). Owns the "Start" navigation flow.
  */
-export function BestNextActionCard({ action, onWhy }: Props) {
+export function BestNextActionCard({ action, courseId, onWhy }: Props) {
   const router = useRouter();
   const [starting, setStarting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -40,6 +41,7 @@ export function BestNextActionCard({ action, onWhy }: Props) {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
+          courseId,
           topicName: action.title,
           missionId: action.missionId ?? undefined,
         }),
@@ -48,7 +50,7 @@ export function BestNextActionCard({ action, onWhy }: Props) {
       if (!res.ok || !data.sessionId) {
         throw new Error(data.error ?? `HTTP ${res.status}`);
       }
-      router.push(`/student/mastery-path/session/${data.sessionId}`);
+      router.push(`/student/courses/${courseId}/mastery-path/session/${data.sessionId}`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
       setStarting(false);

@@ -24,7 +24,13 @@ type MemoryEntry = {
 
 const TYPES = ["MISCONCEPTION", "PREFERENCE", "GOAL", "FACT", "BEHAVIOR"] as const;
 
-export function MemoryPanel({ initialEntries }: { initialEntries: MemoryEntry[] }) {
+export function MemoryPanel({
+  initialEntries,
+  courseId,
+}: {
+  initialEntries: MemoryEntry[];
+  courseId: string;
+}) {
   const [entries, setEntries] = useState(initialEntries);
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState({ type: "FACT" as MemoryEntry["type"], content: "" });
@@ -50,7 +56,7 @@ export function MemoryPanel({ initialEntries }: { initialEntries: MemoryEntry[] 
       const res = await fetch("/api/mastery-path/memory", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ type: draft.type, content: draft.content.trim() }),
+        body: JSON.stringify({ type: draft.type, content: draft.content.trim(), courseId }),
       });
       if (!res.ok) throw new Error("create failed");
       const { entry } = await res.json();

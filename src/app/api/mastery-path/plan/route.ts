@@ -6,20 +6,17 @@ import { apiError, isErrorResponse, requireAuth } from "@/lib/api-utils";
 import { getPathPlan } from "@/lib/agents/path-planner-runner";
 
 const querySchema = z.object({
-  courseId: z.string().optional(),
+  courseId: z.string().min(1),
 });
 
 const postBodySchema = z.object({
-  courseId: z.string().optional(),
+  courseId: z.string().min(1),
   force: z.boolean().optional(),
 });
 
-async function resolveCourse(userId: string, requested?: string) {
-  return db.enrollment.findFirst({
-    where: requested
-      ? { studentId: userId, courseId: requested }
-      : { studentId: userId },
-    orderBy: { enrolledAt: "desc" },
+async function loadEnrollment(userId: string, courseId: string) {
+  return db.enrollment.findUnique({
+    where: { courseId_studentId: { courseId, studentId: userId } },
     select: { courseId: true, course: { select: { universityId: true } } },
   });
 }
@@ -34,10 +31,10 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const parsed = querySchema.safeParse({ courseId: url.searchParams.get("courseId") ?? undefined });
-  if (!parsed.success) return apiError("Bad query");
+  if (!parsed.success) return apiError("courseId is required");
 
-  const enrollment = await resolveCourse(auth.userId, parsed.data.courseId);
-  if (!enrollment) return apiError("No enrollment found", 404);
+  const enrollment = await loadEnrollment(auth.userId, parsed.data.courseId);
+  if (!enrollment) return apiError("Not enrolled in this course", 404);
 
   try {
     const plan = await getPathPlan({
@@ -57,7 +54,7 @@ export async function GET(req: Request) {
 }
 
 /**
- * POST /api/mastery-path/plan { courseId?, force? }
+ * POST /api/mastery-path/plan { courseId, force? }
  * Forces a fresh plan generation, busting both cache layers. Used by the
  * "Refresh" button on the Today tab.
  */
@@ -67,10 +64,10 @@ export async function POST(req: Request) {
 
   const body: unknown = await req.json().catch(() => ({}));
   const parsed = postBodySchema.safeParse(body);
-  if (!parsed.success) return apiError("Bad body");
+  if (!parsed.success) return apiError("courseId is required");
 
-  const enrollment = await resolveCourse(auth.userId, parsed.data.courseId);
-  if (!enrollment) return apiError("No enrollment found", 404);
+  const enrollment = await loadEnrollment(auth.userId, parsed.data.courseId);
+  if (!enrollment) return apiError("Not enrolled in this course", 404);
 
   try {
     const plan = await getPathPlan({

@@ -56,6 +56,25 @@ function parsePlannerText(text: string): PathPlannerOutput {
   if (end === -1) throw new Error("unbalanced JSON object in planner output");
 
   const obj: unknown = JSON.parse(fenceStripped.slice(start, end + 1));
+
+  // Cold-start safety net: the model occasionally emits estimatedMinutes: 0
+  // when every tool came back empty. The schema requires a positive integer,
+  // so a literal 0 would crash the page. Coerce to a sensible floor — the
+  // prompt also forbids 0, but the runtime guard keeps the page alive even
+  // if the model regresses.
+  if (
+    obj &&
+    typeof obj === "object" &&
+    "bestNextAction" in obj &&
+    obj.bestNextAction &&
+    typeof obj.bestNextAction === "object" &&
+    "estimatedMinutes" in obj.bestNextAction
+  ) {
+    const action = obj.bestNextAction as { estimatedMinutes: unknown };
+    if (typeof action.estimatedMinutes !== "number" || action.estimatedMinutes < 1) {
+      action.estimatedMinutes = 10;
+    }
+  }
   return pathPlannerOutputSchema.parse(obj);
 }
 
@@ -160,4 +179,51 @@ export function clearPathPlanLRU(): void {
   for (const k of (lruCache as unknown as { store: Map<string, unknown> }).store.keys()) {
     lruCache.delete(k);
   }
+}
+
+/**
+ * Mark a student's path plan stale for one course. Drops the LRU entry and
+ * deletes the Postgres row so the next visit regenerates from current data.
+ *
+ * Call this after anything that should change the plan: mastery updates,
+ * memory writes, manual student feedback. Best-effort — swallows DB errors
+ * so a planner-cache hiccup never breaks the upstream write.
+ */
+export async function invalidatePathPlanCache(
+  studentId: string,
+  courseId: string,
+): Promise<void> {
+  lruCache.delete(cacheKey(studentId, courseId));
+  try {
+    await db.pathPlanCache.deleteMany({
+      where: { studentId, courseId },
+    });
+  } catch (err) {
+    logger.warn("invalidatePathPlanCache: delete failed", {
+      studentId,
+      courseId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * Kick off a baseline plan generation in the background. Used right after
+ * a student enrolls so their first visit to /today never sees a cold cache.
+ * Fire-and-forget: returns immediately, errors are logged not thrown.
+ */
+export function warmPathPlanCache(
+  studentId: string,
+  courseId: string,
+  universityId?: string | null,
+): void {
+  void getPathPlan({ studentId, courseId, universityId, force: true }).catch(
+    (err) => {
+      logger.warn("warmPathPlanCache: planner failed", {
+        studentId,
+        courseId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    },
+  );
 }

@@ -439,6 +439,9 @@ model User {
   /// ~30 min or when the student forces it from the Today tab.
   pathPlanCache PathPlanCache[]
 
+  /// Persisted tutor chat history (per student per course per mode).
+  tutorMessages TutorMessage[]
+
   @@index([universityId])
   @@index([role])
   @@index([approvalStatus, role])
@@ -499,6 +502,7 @@ model Course {
   /// Mastery Path v2 — per-course agent memory and planner cache.
   agentMemories AgentMemory[]
   pathPlanCache PathPlanCache[]
+  tutorMessages TutorMessage[]
 
   @@unique([code, term, universityId])
   @@index([professorId])
@@ -2617,4 +2621,28 @@ model PathPlanCache {
   @@id([studentId, courseId])
   @@index([expiresAt])
   @@map("path_plan_cache")
+}
+
+/// One persisted message in a tutor thread. Threads are addressed by the
+/// (studentId, courseId, mode) tuple — there's at most one live thread per
+/// tuple. content holds the text plus any structured side data (citation
+/// list, tool-call summary) so a future schema bump only edits this table.
+model TutorMessage {
+  id        String   @id @default(cuid())
+  studentId String
+  courseId  String
+  /// Tutor mode slug ("explain" | "lost" | "quiz" | "homework" | "cram" | "guide").
+  /// Stored as a free-form string so adding a mode never needs a migration.
+  mode      String
+  /// "user" | "assistant". Tool turns are not persisted as standalone rows;
+  /// any tool side-effects are summarized in the assistant row's content.
+  role      String
+  content   Json
+  createdAt DateTime @default(now())
+
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, courseId, mode, createdAt])
+  @@map("tutor_messages")
 }

@@ -12,6 +12,7 @@ import { WeaknessCard } from "./WeaknessCard";
 
 interface Props {
   vm: JourneyViewModel;
+  courseId: string;
   /// Hook for the WhyThisSheet (P4). Wired up later.
   onWhy?: () => void;
 }
@@ -25,7 +26,7 @@ interface Props {
  * Order is intentional: action first (CTA), readiness next (motivation), then
  * the secondary signals (weakness, ROI, deadline, up-next, memory).
  */
-export function CoachRail({ vm, onWhy }: Props) {
+export function CoachRail({ vm, courseId, onWhy }: Props) {
   const { coach, todayAction, upNext } = vm;
 
   return (
@@ -33,13 +34,13 @@ export function CoachRail({ vm, onWhy }: Props) {
       aria-label="AI Coach"
       className="grid w-full grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"
     >
-      <BestNextActionCard action={todayAction} onWhy={onWhy} />
+      <BestNextActionCard action={todayAction} courseId={courseId} onWhy={onWhy} />
       <ExamReadinessCard examReadiness={coach.examReadiness} />
       {coach.weakness && <WeaknessCard weakness={coach.weakness} />}
       {coach.highROI && <HighROICard highROI={coach.highROI} />}
       {coach.deadline && <UpcomingDeadlineCard deadline={coach.deadline} />}
       <UpNextRailCard items={upNext} />
-      {coach.memoryInsight && <MemoryInsightCard memory={coach.memoryInsight} />}
+      {coach.memoryInsight && <MemoryInsightCard memory={coach.memoryInsight} courseId={courseId} />}
     </aside>
   );
 }

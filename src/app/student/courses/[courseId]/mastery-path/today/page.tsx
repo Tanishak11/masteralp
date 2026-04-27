@@ -1,4 +1,5 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
@@ -6,29 +7,25 @@ import { getPathPlan } from "@/lib/agents/path-planner-runner";
 import { TodayHero } from "@/components/features/mastery-path/today/TodayHero";
 import { BestNextAction } from "@/components/features/mastery-path/today/BestNextAction";
 import { PlannerError } from "@/components/features/mastery-path/today/PlannerError";
+import { ResumeTutorCard } from "@/components/features/mastery-path/today/ResumeTutorCard";
 
 export const dynamic = "force-dynamic";
 
-export default async function TodayPage() {
+type Props = { params: Promise<{ courseId: string }> };
+
+export default async function TodayPage({ params }: Props) {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
 
-  const enrollment = await db.enrollment.findFirst({
-    where: { studentId: session.user.id },
-    orderBy: { enrolledAt: "desc" },
+  const { courseId } = await params;
+  const enrollment = await db.enrollment.findUnique({
+    where: { courseId_studentId: { courseId, studentId: session.user.id } },
     select: {
       courseId: true,
       course: { select: { title: true, universityId: true } },
     },
   });
-
-  if (!enrollment) {
-    return (
-      <div className="rounded-lg border p-6 text-sm text-muted-foreground">
-        You aren&apos;t enrolled in any courses yet.
-      </div>
-    );
-  }
+  if (!enrollment) notFound();
 
   let plan;
   try {
@@ -57,7 +54,8 @@ export default async function TodayPage() {
         generatedAt={plan.generatedAt}
         source={plan.source}
       />
-      <BestNextAction action={plan.payload.bestNextAction} />
+      <BestNextAction action={plan.payload.bestNextAction} courseId={enrollment.courseId} />
+      <ResumeTutorCard studentId={session.user.id} courseId={enrollment.courseId} />
     </div>
   );
 }

@@ -1,7 +1,29 @@
 import { db } from "@/lib/db";
 import type { AgentMemoryType } from "@/generated/prisma/client";
+import { invalidatePathPlanCache } from "@/lib/agents/path-planner-runner";
 
 const MAX_CONTENT_CHARS = 280;
+
+/**
+ * For global memories (courseId === null) we'd need to invalidate every
+ * course-scoped cache for this student. Cheap query, so just do it.
+ */
+async function invalidateForMemoryWrite(
+  studentId: string,
+  courseId: string | null,
+): Promise<void> {
+  if (courseId) {
+    await invalidatePathPlanCache(studentId, courseId);
+    return;
+  }
+  const enrollments = await db.enrollment.findMany({
+    where: { studentId },
+    select: { courseId: true },
+  });
+  await Promise.all(
+    enrollments.map((e) => invalidatePathPlanCache(studentId, e.courseId)),
+  );
+}
 
 /**
  * Write a new memory entry. Performs a substring-based dedup: if a live
@@ -55,6 +77,7 @@ export async function writeMemory(opts: {
         evidenceEventIds: opts.evidenceEventIds ?? [],
       },
     });
+    await invalidateForMemoryWrite(opts.studentId, opts.courseId);
     return { id: dup.id, created: false };
   }
 
@@ -70,6 +93,7 @@ export async function writeMemory(opts: {
     },
     select: { id: true },
   });
+  await invalidateForMemoryWrite(opts.studentId, opts.courseId);
   return { id: created.id, created: true };
 }
 
@@ -83,10 +107,17 @@ export async function softDeleteMemory(opts: {
   id: string;
   studentId: string;
 }): Promise<boolean> {
+  const target = await db.agentMemory.findFirst({
+    where: { id: opts.id, studentId: opts.studentId, deletedAt: null },
+    select: { courseId: true },
+  });
   const result = await db.agentMemory.updateMany({
     where: { id: opts.id, studentId: opts.studentId, deletedAt: null },
     data: { deletedAt: new Date() },
   });
+  if (result.count > 0 && target) {
+    await invalidateForMemoryWrite(opts.studentId, target.courseId);
+  }
   return result.count > 0;
 }
 
@@ -101,9 +132,16 @@ export async function updateMemoryContent(opts: {
 }): Promise<boolean> {
   const content = opts.content.trim().slice(0, MAX_CONTENT_CHARS);
   if (content.length === 0) return false;
+  const target = await db.agentMemory.findFirst({
+    where: { id: opts.id, studentId: opts.studentId, deletedAt: null },
+    select: { courseId: true },
+  });
   const result = await db.agentMemory.updateMany({
     where: { id: opts.id, studentId: opts.studentId, deletedAt: null },
     data: { content, source: "student-edit" },
   });
+  if (result.count > 0 && target) {
+    await invalidateForMemoryWrite(opts.studentId, target.courseId);
+  }
   return result.count > 0;
 }

@@ -14,15 +14,48 @@ type FunctionToolCall = {
   function: { name: string; arguments: string };
 };
 
+/**
+ * One source pulled into the conversation by retrieve_material. Surfaced as
+ * an event so the chat UI can render citation pills next to the assistant's
+ * answer; persisted alongside the assistant message so pills survive reload.
+ */
+export type StreamCitation = {
+  chunkId: string;
+  materialTitle: string;
+  sectionTitle: string | null;
+  pageNumber: number | null;
+};
+
 export type StreamEvent =
   | { kind: "tool_start"; name: string }
   | { kind: "tool_end"; name: string; durationMs: number; isError: boolean }
+  | { kind: "citations"; sources: StreamCitation[] }
   | { kind: "guardrail_start" }
   | { kind: "guardrail_end"; durationMs: number; ok: boolean }
   | { kind: "text"; delta: string }
   | { kind: "guardrail"; reason: string }
   | { kind: "done"; stopReason: string | null }
   | { kind: "error"; message: string };
+
+function extractCitations(toolName: string, result: unknown): StreamCitation[] {
+  if (toolName !== "retrieve_material") return [];
+  if (!result || typeof result !== "object") return [];
+  const chunks = (result as { chunks?: unknown }).chunks;
+  if (!Array.isArray(chunks)) return [];
+  return chunks
+    .map((c): StreamCitation | null => {
+      if (!c || typeof c !== "object") return null;
+      const r = c as Record<string, unknown>;
+      if (typeof r.id !== "string" || typeof r.materialTitle !== "string") return null;
+      return {
+        chunkId: r.id,
+        materialTitle: r.materialTitle,
+        sectionTitle: typeof r.sectionTitle === "string" ? r.sectionTitle : null,
+        pageNumber: typeof r.pageNumber === "number" ? r.pageNumber : null,
+      };
+    })
+    .filter((c): c is StreamCitation => c !== null);
+}
 
 /**
  * Streaming counterpart to runAgent. Yields incremental text deltas during the
@@ -39,8 +72,13 @@ export async function* runAgentStream(opts: {
   ctx: AgentContext;
   toolRegistry: Map<string, AgentTool>;
   input: string | ChatMessageInput[];
+  /// Optional extra block appended to the system prompt after the memory
+  /// block. Used by the tutor route to inject the student's current path
+  /// plan + weakest concepts so every turn is anchored to the same plan
+  /// they're looking at on /today.
+  extraSystemContext?: string;
 }): AsyncGenerator<StreamEvent> {
-  const { agent, ctx, toolRegistry, input } = opts;
+  const { agent, ctx, toolRegistry, input, extraSystemContext } = opts;
   const client = getAgentClient();
   const tools = pickTools(toolRegistry, agent.toolNames);
   const toolByName = new Map(tools.map((t) => [t.name, t]));
@@ -53,9 +91,13 @@ export async function* runAgentStream(opts: {
         types: agent.memoryReadTypes,
       })
     : "";
-  const system = memoryBlock
-    ? `${agent.systemPrompt}\n\n## What you know about this student\n${memoryBlock}`
-    : agent.systemPrompt;
+  const memorySection = memoryBlock
+    ? `\n\n## What you know about this student\n${memoryBlock}`
+    : "";
+  const contextSection = extraSystemContext
+    ? `\n\n## Student Context\n${extraSystemContext}`
+    : "";
+  const system = `${agent.systemPrompt}${memorySection}${contextSection}`;
 
   const messages: ChatMessage[] = [
     { role: "system", content: system },
@@ -186,6 +228,10 @@ export async function* runAgentStream(opts: {
           const validated = tool.schema.parse(parsedArgs);
           const result = await tool.execute(validated, ctx);
           yield { kind: "tool_end", name: call.function.name, durationMs: Date.now() - startedAtTool, isError: false };
+          const cites = extractCitations(call.function.name, result);
+          if (cites.length > 0) {
+            yield { kind: "citations", sources: cites };
+          }
           messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);

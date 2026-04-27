@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { requireAuth, isErrorResponse, apiError } from "@/lib/api-utils";
 import { EnrollmentStatus } from "@/generated/prisma/enums";
 import { logger } from "@/lib/logger";
+import { warmPathPlanCache } from "@/lib/agents/path-planner-runner";
 
 // ───────────────────────────────────────────────────────────────────────────
 //  POST /api/courses/[courseId]/enrollments/[enrollmentId]/approve
@@ -48,6 +49,8 @@ export async function POST(
     where: { id: enrollmentId },
     data: { status: EnrollmentStatus.APPROVED },
   });
+
+  warmPathPlanCache(enrollment.studentId, courseId);
 
   logger.info("Enrollment approved", {
     courseId,

@@ -12,6 +12,7 @@ import {
   estimateInitialStability,
   computeRetention,
 } from "@/lib/services/forgetting-risk";
+import { invalidatePathPlanCache } from "@/lib/agents/path-planner-runner";
 
 function calculateMasteryFromResponses(
   responses: ConceptResponse[]
@@ -327,6 +328,8 @@ export async function updateAllMasteryForAttempt(attemptId: string) {
   }
 
   await Promise.all(promises);
+
+  await invalidatePathPlanCache(attempt.studentId, courseId);
 }
 
 export async function getStudentCourseMastery(

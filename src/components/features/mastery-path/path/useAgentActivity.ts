@@ -73,8 +73,8 @@ function advanceTo(
  * caller can hand it off to the existing JourneyPath renderer once the run
  * completes.
  */
-export function useLiveAgentActivity(opts: { enabled: boolean }): LiveResult {
-  const { enabled } = opts;
+export function useLiveAgentActivity(opts: { enabled: boolean; courseId: string }): LiveResult {
+  const { enabled, courseId } = opts;
   const [steps, setSteps] = useState<ActivityStep[]>(INITIAL_STEPS);
   const [status, setStatus] = useState<ActivityStreamStatus>("idle");
   const [payload, setPayload] = useState<PathPlannerOutput | null>(null);
@@ -90,7 +90,7 @@ export function useLiveAgentActivity(opts: { enabled: boolean }): LiveResult {
 
     void (async () => {
       try {
-        const res = await fetch("/api/mastery-path/plan/stream", {
+        const res = await fetch(`/api/mastery-path/plan/stream?courseId=${encodeURIComponent(courseId)}`, {
           method: "GET",
           signal: controller.signal,
           credentials: "include",
@@ -182,7 +182,7 @@ export function useLiveAgentActivity(opts: { enabled: boolean }): LiveResult {
     return () => {
       controller.abort();
     };
-  }, [enabled]);
+  }, [enabled, courseId]);
 
   return { steps, status, payload, error };
 }

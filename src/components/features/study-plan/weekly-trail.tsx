@@ -127,7 +127,7 @@ export function WeeklyTrail({
               asChild
               className="w-full justify-between text-muted-foreground"
             >
-              <a href="/student/mastery-path/today">
+              <a href="/student/mastery-path">
                 See all {totalCount} missions
                 <ArrowRight className="h-4 w-4" />
               </a>

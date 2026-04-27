@@ -9,26 +9,16 @@ import { logger } from "@/lib/logger";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const bodySchema = z
-  .object({
-    topicName: z.string().min(1).max(200).optional(),
-    missionId: z.string().optional(),
-  })
-  .optional();
+const bodySchema = z.object({
+  courseId: z.string().min(1),
+  topicName: z.string().min(1).max(200).optional(),
+  missionId: z.string().optional(),
+});
 
 export async function POST(req: Request) {
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
-  }
-
-  const enrollment = await db.enrollment.findFirst({
-    where: { studentId: session.user.id },
-    orderBy: { enrolledAt: "desc" },
-    select: { courseId: true, course: { select: { universityId: true } } },
-  });
-  if (!enrollment) {
-    return NextResponse.json({ error: "not enrolled in any course" }, { status: 400 });
   }
 
   const body = await req.json().catch(() => ({}));
@@ -37,8 +27,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "invalid body", issues: parsed.error.issues }, { status: 400 });
   }
 
-  let topicName = parsed.data?.topicName;
-  const missionId = parsed.data?.missionId;
+  const enrollment = await db.enrollment.findUnique({
+    where: { courseId_studentId: { courseId: parsed.data.courseId, studentId: session.user.id } },
+    select: { courseId: true, course: { select: { universityId: true } } },
+  });
+  if (!enrollment) {
+    return NextResponse.json({ error: "Not enrolled in this course" }, { status: 404 });
+  }
+
+  let topicName = parsed.data.topicName;
+  const missionId = parsed.data.missionId;
 
   // If topic not provided, ask Path Planner what's next.
   if (!topicName) {
@@ -52,6 +50,7 @@ export async function POST(req: Request) {
     } catch (err) {
       logger.error("v2 session: planner failed", {
         userId: session.user.id,
+        courseId: enrollment.courseId,
         error: err instanceof Error ? err.message : String(err),
       });
       return NextResponse.json(

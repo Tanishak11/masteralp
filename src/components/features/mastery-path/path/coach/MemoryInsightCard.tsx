@@ -7,6 +7,7 @@ import { CoachCardShell } from "./CoachCardShell";
 
 interface Props {
   memory: CoachMemoryInsight;
+  courseId: string;
 }
 
 const TYPE_LABEL = {
@@ -30,7 +31,7 @@ const TYPE_TONE = {
  * the agent is using their personal data and gives them a clear path to
  * managing it (the Manage memory link).
  */
-export function MemoryInsightCard({ memory }: Props) {
+export function MemoryInsightCard({ memory, courseId }: Props) {
   return (
     <CoachCardShell
       eyebrow="What I remember"
@@ -47,7 +48,7 @@ export function MemoryInsightCard({ memory }: Props) {
       </p>
       <div className="mt-3">
         <Link
-          href="/student/mastery-path/memory"
+          href={`/student/courses/${courseId}/mastery-path/memory`}
           className="text-[11px] font-medium text-sky-300 underline-offset-2 hover:underline"
         >
           Manage memory →

@@ -6,6 +6,7 @@ import { TopicCardPopover } from "./TopicCardPopover";
 
 interface Props {
   node: JourneyNodeVM;
+  courseId: string;
   position: { x: number; y: number };
   index: number;
   /// Opens the WhyThisSheet keyed to this node. Lifted into the page so the
@@ -37,7 +38,7 @@ const META = {
   notStarted: "text-white/40",
 } as const;
 
-export function JourneyNode({ node, position, index, onExplainWhy }: Props) {
+export function JourneyNode({ node, courseId, position, index, onExplainWhy }: Props) {
   const isToday = node.state === "today";
   // Alternate label placement so adjacent trail labels don't collide on the
   // wider desktop scene. Today's node always keeps its label below so the
@@ -88,7 +89,7 @@ export function JourneyNode({ node, position, index, onExplainWhy }: Props) {
               )}
             />
           </PopoverTrigger>
-          <TopicCardPopover node={node} onExplainWhy={() => onExplainWhy(node)} />
+          <TopicCardPopover node={node} courseId={courseId} onExplainWhy={() => onExplainWhy(node)} />
         </Popover>
 
         <div

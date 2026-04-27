@@ -7,7 +7,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /**
- * GET /api/mastery-path/plan/stream
+ * GET /api/mastery-path/plan/stream?courseId=...
  *
  * Server-Sent Events endpoint for live path-planner generation. Each event in
  * the underlying stream (tool_start, tool_end, text, guardrail_start/end,
@@ -19,23 +19,27 @@ export const dynamic = "force-dynamic";
  * cache or the student clicked "Regenerate". The cached-load case uses the
  * scripted-replay path instead (no network).
  */
-export async function GET() {
+export async function GET(req: Request) {
   const session = await auth();
   if (!session?.user?.id) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
 
-  const enrollment = await db.enrollment.findFirst({
-    where: { studentId: session.user.id },
-    orderBy: { enrolledAt: "desc" },
+  const url = new URL(req.url);
+  const courseId = url.searchParams.get("courseId");
+  if (!courseId) {
+    return NextResponse.json({ error: "courseId is required" }, { status: 400 });
+  }
+
+  const enrollment = await db.enrollment.findUnique({
+    where: { courseId_studentId: { courseId, studentId: session.user.id } },
     select: { courseId: true, course: { select: { universityId: true } } },
   });
   if (!enrollment) {
-    return NextResponse.json({ error: "not enrolled in any course" }, { status: 400 });
+    return NextResponse.json({ error: "Not enrolled in this course" }, { status: 404 });
   }
 
   const studentId = session.user.id;
-  const { courseId } = enrollment;
   const universityId = enrollment.course.universityId;
 
   const encoder = new TextEncoder();

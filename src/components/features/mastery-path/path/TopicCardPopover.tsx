@@ -22,6 +22,7 @@ import type { JourneyNodeVM } from "@/lib/services/path-view-model";
 
 interface Props {
   node: JourneyNodeVM;
+  courseId: string;
   onExplainWhy: () => void;
 }
 
@@ -43,7 +44,7 @@ const NEXT_LABEL: Record<JourneyNodeVM["nextBestAction"], string> = {
  * (Start, Explain Why, Make Easier, Make Harder, Skip). Easier/Harder/Skip
  * write a BEHAVIOR memory entry the planner reads on its next run.
  */
-export function TopicCardPopover({ node, onExplainWhy }: Props) {
+export function TopicCardPopover({ node, courseId, onExplainWhy }: Props) {
   const router = useRouter();
   const [pendingAction, setPendingAction] = useState<TopicFeedbackAction | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -54,14 +55,14 @@ export function TopicCardPopover({ node, onExplainWhy }: Props) {
     setPendingAction(action);
     setError(null);
     setAcked(null);
-    const res = await sendTopicFeedback(node.id, node.name, action);
+    const res = await sendTopicFeedback(node.id, node.name, action, courseId);
     if (!res.ok) {
       setError(res.error);
       setPendingAction(null);
       return;
     }
     if (action === "start" && "sessionId" in res) {
-      router.push(`/student/mastery-path/session/${res.sessionId}`);
+      router.push(`/student/courses/${courseId}/mastery-path/session/${res.sessionId}`);
       return;
     }
     setAcked(action);

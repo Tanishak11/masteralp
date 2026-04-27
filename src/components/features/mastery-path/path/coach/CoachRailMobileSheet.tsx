@@ -20,6 +20,7 @@ import { CoachRail } from "./CoachRail";
 
 interface Props {
   vm: JourneyViewModel;
+  courseId: string;
   onWhy?: () => void;
 }
 
@@ -34,7 +35,7 @@ interface Props {
  *
  * Hidden at lg+ where the rail is already inline alongside the journey.
  */
-export function CoachRailMobileSheet({ vm, onWhy }: Props) {
+export function CoachRailMobileSheet({ vm, courseId, onWhy }: Props) {
   const isClient = useIsClient();
   if (!isClient) return null;
 
@@ -60,7 +61,7 @@ export function CoachRailMobileSheet({ vm, onWhy }: Props) {
             </SheetDescription>
           </SheetHeader>
           <div className="px-4 pb-4">
-            <CoachRail vm={vm} onWhy={onWhy} />
+            <CoachRail vm={vm} courseId={courseId} onWhy={onWhy} />
           </div>
         </SheetContent>
       </Sheet>

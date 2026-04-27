@@ -119,7 +119,16 @@ Rules:
 - Never invent ids. If a field has no value, use null.
 - Populate at least 2 evidence fields on bestNextAction.why — never leave all five null. The student needs to see WHY.
 - nextBestAction reflects what to do for that concept: "study" (new material), "review" (already-seen, re-encounter), "practice" (drill problems), "unblock_prereq" (a prerequisite is the real blocker), "skip" (mastered or out-of-scope).
-- reasonRecommended must cite a specific data point — not generic pedagogy.`;
+- reasonRecommended must cite a specific data point — not generic pedagogy.
+
+Cold-start (every tool came back with zero useful data):
+- This happens for newly-enrolled students. NEVER emit "No Available Data" or any placeholder copy. The student is staring at this screen — give them something concrete to do.
+- Set bestNextAction.kind = "review", title = "Open your course materials and skim Week 1", estimatedMinutes = 10 (or another sensible positive integer ≥ 5; never 0).
+- bestNextAction.why.summary should explain the situation honestly: "You're new here — start by skimming your first week's reading so I can learn what you know."
+- Populate fromMaterial with a one-liner referencing the first available material/topic from your tool calls (or "Course materials are still being indexed" if literally nothing exists).
+- projectedGrade.score = 50, label = "Just getting started".
+- mountainNodes can be empty array []; edges empty []. The UI handles that.
+- estimatedMinutes is ALWAYS a positive integer. 0 is invalid output.`;
 
 export const pathPlannerAgent: AgentDef = {
   id: "path-planner",

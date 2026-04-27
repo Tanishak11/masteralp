@@ -11,7 +11,7 @@ const ICONS: Record<string, typeof Sparkles> = {
   guide: FileText,
 };
 
-export function TutorCardGrid() {
+export function TutorCardGrid({ courseId }: { courseId: string }) {
   return (
     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
       {TUTOR_CARDS.map((card) => {
@@ -35,7 +35,7 @@ export function TutorCardGrid() {
           </div>
         );
         return card.available ? (
-          <Link key={card.mode} href={`/student/mastery-path/tutor/${card.mode}`}>
+          <Link key={card.mode} href={`/student/courses/${courseId}/mastery-path/tutor/${card.mode}`}>
             {inner}
           </Link>
         ) : (

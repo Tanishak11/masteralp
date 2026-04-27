@@ -16,6 +16,7 @@ export async function sendTopicFeedback(
   conceptId: string,
   conceptName: string,
   action: TopicFeedbackAction,
+  courseId: string,
 ): Promise<TopicFeedbackResult> {
   try {
     const res = await fetch(
@@ -23,7 +24,7 @@ export async function sendTopicFeedback(
       {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action, conceptName }),
+        body: JSON.stringify({ action, conceptName, courseId }),
       },
     );
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;

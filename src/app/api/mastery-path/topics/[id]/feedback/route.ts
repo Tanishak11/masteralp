@@ -11,6 +11,7 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 const bodySchema = z.object({
+  courseId: z.string().min(1),
   action: z.enum(["start", "easier", "harder", "skip"]),
   /// Display name of the concept; needed by startSession + carries through to
   /// the BEHAVIOR memory body so it reads naturally to the agent.
@@ -50,15 +51,14 @@ export async function POST(req: Request, ctx: Ctx) {
       { status: 400 },
     );
   }
-  const { action, conceptName } = parsed.data;
+  const { courseId, action, conceptName } = parsed.data;
 
-  const enrollment = await db.enrollment.findFirst({
-    where: { studentId: session.user.id },
-    orderBy: { enrolledAt: "desc" },
+  const enrollment = await db.enrollment.findUnique({
+    where: { courseId_studentId: { courseId, studentId: session.user.id } },
     select: { courseId: true },
   });
   if (!enrollment) {
-    return NextResponse.json({ error: "not enrolled" }, { status: 400 });
+    return NextResponse.json({ error: "Not enrolled in this course" }, { status: 404 });
   }
 
   if (action === "start") {

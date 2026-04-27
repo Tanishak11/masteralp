@@ -18,6 +18,7 @@ import { WhyThisSheet } from "./WhyThisSheet";
 
 interface Props {
   vm: JourneyViewModel;
+  courseId: string;
   /// Where the plan came from. Drives whether we replay (from agentTrace) or
   /// not. We always have a vm in this client — cold-start "no plan yet" is
   /// handled upstream by the server component returning <PlannerError /> or
@@ -49,7 +50,7 @@ type WhySource =
  * ("Explain why"). Lifting the state means the popovers can close before the
  * sheet animates in.
  */
-export function JourneyPathClient({ vm, source, trace, role }: Props) {
+export function JourneyPathClient({ vm, courseId, source, trace, role }: Props) {
   const [overlayVisible, setOverlayVisible] = useState(true);
   const [whyOpen, setWhyOpen] = useState(false);
   const [whySource, setWhySource] = useState<WhySource | null>(null);
@@ -117,6 +118,7 @@ export function JourneyPathClient({ vm, source, trace, role }: Props) {
       <div className="flex w-full flex-col gap-4">
         <JourneyPath
           vm={vm}
+          courseId={courseId}
           onExplainWhy={openWhyForNode}
           overlay={
             <AgentActivityOverlay
@@ -127,11 +129,11 @@ export function JourneyPathClient({ vm, source, trace, role }: Props) {
           }
         />
         <div className="hidden lg:block">
-          <CoachRail vm={vm} onWhy={openWhyForToday} />
+          <CoachRail vm={vm} courseId={courseId} onWhy={openWhyForToday} />
         </div>
       </div>
-      <CoachRailMobileSheet vm={vm} onWhy={openWhyForToday} />
-      <AdminTracePill role={role} />
+      <CoachRailMobileSheet vm={vm} courseId={courseId} onWhy={openWhyForToday} />
+      <AdminTracePill role={role} courseId={courseId} />
       {sheetProps && (
         <WhyThisSheet
           open={whyOpen}

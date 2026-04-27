@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod/v4";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { invalidatePathPlanCache } from "@/lib/agents/path-planner-runner";
 
 const patchSchema = z.object({
   content: z.string().min(3).max(280).optional(),
@@ -22,7 +23,7 @@ export async function PATCH(req: Request, ctx: Ctx) {
 
   const existing = await db.agentMemory.findFirst({
     where: { id, studentId: session.user.id, deletedAt: null },
-    select: { id: true },
+    select: { id: true, courseId: true },
   });
   if (!existing) return NextResponse.json({ error: "not found" }, { status: 404 });
 
@@ -40,6 +41,10 @@ export async function PATCH(req: Request, ctx: Ctx) {
     },
   });
 
+  if (existing.courseId) {
+    await invalidatePathPlanCache(session.user.id, existing.courseId);
+  }
+
   return NextResponse.json({ entry: { ...row, updatedAt: row.updatedAt.toISOString() } });
 }
 
@@ -50,7 +55,7 @@ export async function DELETE(_req: Request, ctx: Ctx) {
   const { id } = await ctx.params;
   const existing = await db.agentMemory.findFirst({
     where: { id, studentId: session.user.id, deletedAt: null },
-    select: { id: true },
+    select: { id: true, courseId: true },
   });
   if (!existing) return NextResponse.json({ error: "not found" }, { status: 404 });
 
@@ -58,6 +63,10 @@ export async function DELETE(_req: Request, ctx: Ctx) {
     where: { id },
     data: { deletedAt: new Date() },
   });
+
+  if (existing.courseId) {
+    await invalidatePathPlanCache(session.user.id, existing.courseId);
+  }
 
   return NextResponse.json({ ok: true });
 }

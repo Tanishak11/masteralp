@@ -9,6 +9,7 @@ import type { JourneyNodeVM, JourneyViewModel } from "@/lib/services/path-view-m
 
 interface Props {
   vm: JourneyViewModel;
+  courseId: string;
   /// Optional overlay (e.g. AgentActivityOverlay during a live run) that the
   /// parent renders inside the scene. We accept it as a slot so this component
   /// stays a pure server component.
@@ -22,7 +23,7 @@ interface Props {
 const VIEW_W = 1600;
 const VIEW_H = 720;
 
-export function JourneyPath({ vm, overlay, onExplainWhy }: Props) {
+export function JourneyPath({ vm, courseId, overlay, onExplainWhy }: Props) {
   const anchors = computeAnchors(vm.nodes.length);
   const todayIdx = vm.nodes.findIndex((n) => n.state === "today");
   const todayAnchor = todayIdx >= 0 ? (anchors.trail[todayIdx] ?? null) : null;
@@ -43,6 +44,7 @@ export function JourneyPath({ vm, overlay, onExplainWhy }: Props) {
           <JourneyNode
             key={node.id}
             node={node}
+            courseId={courseId}
             position={pos}
             index={i}
             onExplainWhy={onExplainWhy}

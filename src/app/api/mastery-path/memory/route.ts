@@ -3,21 +3,47 @@ import { z } from "zod/v4";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { AgentMemoryType } from "@/generated/prisma/client";
+import { invalidatePathPlanCache } from "@/lib/agents/path-planner-runner";
 
 const MEMORY_TYPES = ["MISCONCEPTION", "PREFERENCE", "GOAL", "FACT", "BEHAVIOR"] as const;
 
 const createSchema = z.object({
   type: z.enum(MEMORY_TYPES),
   content: z.string().min(3).max(280),
-  courseId: z.string().nullable().optional(),
+  /// Required: the course this memory is being created from. Use null to
+  /// create a global (cross-course) memory; pass the courseId otherwise.
+  courseId: z.string().min(1).nullable(),
 });
 
-export async function GET() {
+/**
+ * GET /api/mastery-path/memory?courseId=...
+ * Returns memories scoped to the given course PLUS global (null courseId)
+ * memories that apply across all of the student's courses.
+ */
+export async function GET(req: Request) {
   const session = await auth();
   if (!session?.user?.id) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
 
+  const url = new URL(req.url);
+  const courseId = url.searchParams.get("courseId");
+  if (!courseId) {
+    return NextResponse.json({ error: "courseId is required" }, { status: 400 });
+  }
+
+  const enrolled = await db.enrollment.findUnique({
+    where: { courseId_studentId: { courseId, studentId: session.user.id } },
+    select: { courseId: true },
+  });
+  if (!enrolled) {
+    return NextResponse.json({ error: "Not enrolled in this course" }, { status: 404 });
+  }
+
   const rows = await db.agentMemory.findMany({
-    where: { studentId: session.user.id, deletedAt: null },
+    where: {
+      studentId: session.user.id,
+      deletedAt: null,
+      OR: [{ courseId }, { courseId: null }],
+    },
     orderBy: [{ updatedAt: "desc" }],
     take: 100,
     select: {
@@ -46,10 +72,20 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "invalid body", issues: parsed.error.issues }, { status: 400 });
   }
 
+  if (parsed.data.courseId !== null) {
+    const enrolled = await db.enrollment.findUnique({
+      where: { courseId_studentId: { courseId: parsed.data.courseId, studentId: session.user.id } },
+      select: { courseId: true },
+    });
+    if (!enrolled) {
+      return NextResponse.json({ error: "Not enrolled in this course" }, { status: 404 });
+    }
+  }
+
   const row = await db.agentMemory.create({
     data: {
       studentId: session.user.id,
-      courseId: parsed.data.courseId ?? null,
+      courseId: parsed.data.courseId,
       type: parsed.data.type as AgentMemoryType,
       content: parsed.data.content,
       source: "user-edit",
@@ -65,6 +101,10 @@ export async function POST(req: Request) {
       updatedAt: true,
     },
   });
+
+  if (parsed.data.courseId) {
+    await invalidatePathPlanCache(session.user.id, parsed.data.courseId);
+  }
 
   return NextResponse.json({ entry: { ...row, updatedAt: row.updatedAt.toISOString() } }, { status: 201 });
 }

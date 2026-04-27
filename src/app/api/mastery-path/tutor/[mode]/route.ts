@@ -2,22 +2,90 @@ import { NextResponse } from "next/server";
 import { z } from "zod/v4";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { runAgentStream } from "@/lib/agents/orchestrator-stream";
+import { runAgentStream, type StreamCitation } from "@/lib/agents/orchestrator-stream";
 import { buildToolRegistry } from "@/lib/agents/tools";
-import { getTutorAgent } from "@/lib/agents/definitions/tutors";
+import { getTutorAgent, TUTOR_AGENTS, type TutorMode } from "@/lib/agents/definitions/tutors";
+import { buildTutorStudentContext } from "@/lib/agents/tutor-context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const POST_HISTORY_LIMIT = 20;
+const GET_HISTORY_LIMIT = 30;
+
 const bodySchema = z.object({
+  courseId: z.string().min(1),
   question: z.string().min(2).max(2000),
   history: z
     .array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().min(1).max(8000) }))
-    .max(20)
+    .max(POST_HISTORY_LIMIT)
     .optional(),
 });
 
 type Ctx = { params: Promise<{ mode: string }> };
+
+function isKnownMode(mode: string): mode is TutorMode {
+  return mode in TUTOR_AGENTS;
+}
+
+export async function GET(req: Request, ctx: Ctx) {
+  const session = await auth();
+  if (!session?.user?.id) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+
+  const { mode } = await ctx.params;
+  if (!isKnownMode(mode)) {
+    return NextResponse.json({ error: `unknown tutor mode: ${mode}` }, { status: 404 });
+  }
+
+  const url = new URL(req.url);
+  const courseId = url.searchParams.get("courseId");
+  if (!courseId) {
+    return NextResponse.json({ error: "courseId required" }, { status: 400 });
+  }
+
+  const enrollment = await db.enrollment.findUnique({
+    where: { courseId_studentId: { courseId, studentId: session.user.id } },
+    select: { courseId: true },
+  });
+  if (!enrollment) {
+    return NextResponse.json({ error: "Not enrolled in this course" }, { status: 404 });
+  }
+
+  const rows = await db.tutorMessage.findMany({
+    where: { studentId: session.user.id, courseId, mode },
+    orderBy: { createdAt: "desc" },
+    take: GET_HISTORY_LIMIT,
+    select: { id: true, role: true, content: true, createdAt: true },
+  });
+
+  return NextResponse.json({
+    messages: rows
+      .map((r) => ({ ...r, createdAt: r.createdAt.toISOString() }))
+      .reverse(),
+  });
+}
+
+export async function DELETE(req: Request, ctx: Ctx) {
+  const session = await auth();
+  if (!session?.user?.id) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+
+  const { mode } = await ctx.params;
+  if (!isKnownMode(mode)) {
+    return NextResponse.json({ error: `unknown tutor mode: ${mode}` }, { status: 404 });
+  }
+
+  const url = new URL(req.url);
+  const courseId = url.searchParams.get("courseId");
+  if (!courseId) {
+    return NextResponse.json({ error: "courseId required" }, { status: 400 });
+  }
+
+  await db.tutorMessage.deleteMany({
+    where: { studentId: session.user.id, courseId, mode },
+  });
+
+  return NextResponse.json({ ok: true });
+}
 
 export async function POST(req: Request, ctx: Ctx) {
   const session = await auth();
@@ -25,7 +93,7 @@ export async function POST(req: Request, ctx: Ctx) {
 
   const { mode } = await ctx.params;
   const agent = getTutorAgent(mode);
-  if (!agent) {
+  if (!agent || !isKnownMode(mode)) {
     return NextResponse.json({ error: `unknown tutor mode: ${mode}` }, { status: 404 });
   }
 
@@ -35,13 +103,12 @@ export async function POST(req: Request, ctx: Ctx) {
     return NextResponse.json({ error: "invalid body", issues: parsed.error.issues }, { status: 400 });
   }
 
-  const enrollment = await db.enrollment.findFirst({
-    where: { studentId: session.user.id },
-    orderBy: { enrolledAt: "desc" },
+  const enrollment = await db.enrollment.findUnique({
+    where: { courseId_studentId: { courseId: parsed.data.courseId, studentId: session.user.id } },
     select: { courseId: true, course: { select: { universityId: true } } },
   });
   if (!enrollment) {
-    return NextResponse.json({ error: "not enrolled in any course" }, { status: 400 });
+    return NextResponse.json({ error: "Not enrolled in this course" }, { status: 404 });
   }
 
   const messages = [
@@ -49,12 +116,33 @@ export async function POST(req: Request, ctx: Ctx) {
     { role: "user" as const, content: parsed.data.question },
   ];
 
+  const studentContext = await buildTutorStudentContext({
+    studentId: session.user.id,
+    courseId: enrollment.courseId,
+  });
+
+  // Persist the user turn up front so the thread is durable even if the
+  // assistant stream errors mid-flight. Citations / assistant text get
+  // written in the SSE finally block once the answer fully assembles.
+  await db.tutorMessage.create({
+    data: {
+      studentId: session.user.id,
+      courseId: enrollment.courseId,
+      mode,
+      role: "user",
+      content: { text: parsed.data.question },
+    },
+  });
+
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
       const send = (event: string, data: unknown) => {
         controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
       };
+      let assembledText = "";
+      const citations = new Map<string, StreamCitation>();
+      let guardrailReason: string | null = null;
       try {
         for await (const ev of runAgentStream({
           agent,
@@ -65,12 +153,34 @@ export async function POST(req: Request, ctx: Ctx) {
           },
           toolRegistry: buildToolRegistry(),
           input: messages,
+          extraSystemContext: studentContext || undefined,
         })) {
           send(ev.kind, ev);
+          if (ev.kind === "text") assembledText += ev.delta;
+          else if (ev.kind === "citations") {
+            for (const c of ev.sources) citations.set(c.chunkId, c);
+          } else if (ev.kind === "guardrail") guardrailReason = ev.reason;
         }
       } catch (err) {
         send("error", { message: err instanceof Error ? err.message : String(err) });
       } finally {
+        if (assembledText.trim().length > 0) {
+          await db.tutorMessage
+            .create({
+              data: {
+                studentId: session.user.id,
+                courseId: enrollment.courseId,
+                mode,
+                role: "assistant",
+                content: {
+                  text: assembledText,
+                  citations: Array.from(citations.values()),
+                  guardrailReason,
+                },
+              },
+            })
+            .catch(() => {});
+        }
         controller.close();
       }
     },

@@ -17,6 +17,7 @@ import { translateTool } from "@/lib/agents/tool-labels";
 interface Props {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  courseId: string;
 }
 
 type TraceState =
@@ -34,7 +35,7 @@ type TraceState =
  * Strips `studentId` from displayed args — staff already know whose trace
  * they're viewing, and it cuts visual noise.
  */
-export function AgentTraceSheet({ open, onOpenChange }: Props) {
+export function AgentTraceSheet({ open, onOpenChange, courseId }: Props) {
   const [state, setState] = useState<TraceState>({ kind: "idle" });
 
   useEffect(() => {
@@ -47,7 +48,7 @@ export function AgentTraceSheet({ open, onOpenChange }: Props) {
       if (cancelled) return;
       setState({ kind: "loading" });
       try {
-        const res = await fetch("/api/mastery-path/plan/trace");
+        const res = await fetch(`/api/mastery-path/plan/trace?courseId=${encodeURIComponent(courseId)}`);
         const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
         if (cancelled) return;
         if (!res.ok) {
@@ -73,7 +74,7 @@ export function AgentTraceSheet({ open, onOpenChange }: Props) {
     return () => {
       cancelled = true;
     };
-  }, [open, state.kind]);
+  }, [open, state.kind, courseId]);
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>

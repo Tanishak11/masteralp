@@ -9,6 +9,7 @@ import {
 import { joinCourseSchema } from "@/lib/validations";
 import { EnrollmentStatus } from "@/generated/prisma/enums";
 import { logger } from "@/lib/logger";
+import { warmPathPlanCache } from "@/lib/agents/path-planner-runner";
 
 // ───────────────────────────────────────────────────────────────────────────
 //  POST /api/courses/join
@@ -81,6 +82,7 @@ export async function POST(req: Request) {
         status: EnrollmentStatus.APPROVED,
       },
     });
+    warmPathPlanCache(userId, course.id);
     return NextResponse.json({
       enrolled: true,
       status: EnrollmentStatus.APPROVED,
@@ -118,6 +120,7 @@ export async function POST(req: Request) {
         },
       }),
     ]);
+    warmPathPlanCache(userId, course.id);
     return NextResponse.json({
       enrolled: true,
       status: EnrollmentStatus.APPROVED,

@@ -8,9 +8,9 @@ import type { ReflectionData } from "@/lib/types/session";
 export default function V2SessionPage({
   params,
 }: {
-  params: Promise<{ sessionId: string }>;
+  params: Promise<{ courseId: string; sessionId: string }>;
 }) {
-  const { sessionId } = use(params);
+  const { courseId, sessionId } = use(params);
 
   const onReflectionSubmitted = useCallback(
     async (data: ReflectionData) => {
@@ -34,7 +34,7 @@ export default function V2SessionPage({
   return (
     <SessionPlayer
       sessionId={sessionId}
-      exitHref="/student/mastery-path/today"
+      exitHref={`/student/courses/${courseId}/mastery-path/today`}
       topChrome={<V2StepIndicator sessionId={sessionId} />}
       onReflectionSubmitted={onReflectionSubmitted}
     />

@@ -1,14 +1,27 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Send, Wrench, ShieldAlert } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Send, Wrench, ShieldAlert, Trash2, BookOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
-type Turn = { role: "user" | "assistant"; content: string; guardrailReason?: string };
+type Citation = {
+  chunkId: string;
+  materialTitle: string;
+  sectionTitle: string | null;
+  pageNumber: number | null;
+};
+
+type Turn = {
+  role: "user" | "assistant";
+  content: string;
+  guardrailReason?: string;
+  citations?: Citation[];
+};
 
 interface Props {
   mode: string;
   agentLabel: string;
+  courseId: string;
 }
 
 const TOOL_LABELS: Record<string, string> = {
@@ -19,13 +32,84 @@ const TOOL_LABELS: Record<string, string> = {
   memory_write: "Remembering this for next time…",
 };
 
-export function TutorChat({ mode, agentLabel }: Props) {
+export function TutorChat({ mode, agentLabel, courseId }: Props) {
   const [history, setHistory] = useState<Turn[]>([]);
+  const [hydrating, setHydrating] = useState(true);
   const [input, setInput] = useState("");
-  const [streaming, setStreaming] = useState<{ text: string; activeTool: string | null; guardrailReason: string | null } | null>(null);
+  const [streaming, setStreaming] = useState<{
+    text: string;
+    activeTool: string | null;
+    guardrailReason: string | null;
+    citations: Citation[];
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [clearing, setClearing] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const streamingGuardrailRef = useRef<string | null>(null);
+  const streamingCitationsRef = useRef<Map<string, Citation>>(new Map());
+
+  // Hydrate persisted thread on mount so refresh / coming back later picks
+  // up where the student left off, scoped per (course, mode).
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetch(
+          `/api/mastery-path/tutor/${mode}?courseId=${encodeURIComponent(courseId)}`,
+        );
+        if (!res.ok) {
+          if (!cancelled) setHydrating(false);
+          return;
+        }
+        const data = (await res.json()) as {
+          messages: Array<{ id: string; role: string; content: unknown }>;
+        };
+        if (cancelled) return;
+        const turns: Turn[] = data.messages
+          .map((m) => {
+            const c = (m.content ?? {}) as {
+              text?: string;
+              citations?: Citation[];
+              guardrailReason?: string;
+            };
+            if (m.role !== "user" && m.role !== "assistant") return null;
+            if (typeof c.text !== "string" || c.text.length === 0) return null;
+            return {
+              role: m.role,
+              content: c.text,
+              guardrailReason: c.guardrailReason ?? undefined,
+              citations: Array.isArray(c.citations) ? c.citations : undefined,
+            } satisfies Turn;
+          })
+          .filter((t): t is Turn => t !== null);
+        setHistory(turns);
+      } catch {
+        // best-effort hydration — fall through to empty thread
+      } finally {
+        if (!cancelled) setHydrating(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [mode, courseId]);
+
+  async function clearThread() {
+    if (clearing || streaming) return;
+    if (history.length === 0) return;
+    if (!confirm("Clear this tutor thread? You'll lose the conversation history for this mode.")) return;
+    setClearing(true);
+    try {
+      await fetch(
+        `/api/mastery-path/tutor/${mode}?courseId=${encodeURIComponent(courseId)}`,
+        { method: "DELETE" },
+      );
+      setHistory([]);
+      setError(null);
+    } finally {
+      setClearing(false);
+    }
+  }
 
   async function send(e?: React.FormEvent) {
     e?.preventDefault();
@@ -35,8 +119,9 @@ export function TutorChat({ mode, agentLabel }: Props) {
     const newHistory: Turn[] = [...history, { role: "user", content: q }];
     setHistory(newHistory);
     setInput("");
-    setStreaming({ text: "", activeTool: null, guardrailReason: null });
+    setStreaming({ text: "", activeTool: null, guardrailReason: null, citations: [] });
     setError(null);
+    streamingCitationsRef.current = new Map();
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -45,7 +130,11 @@ export function TutorChat({ mode, agentLabel }: Props) {
       const res = await fetch(`/api/mastery-path/tutor/${mode}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ question: q, history }),
+        body: JSON.stringify({
+          courseId,
+          question: q,
+          history: history.map((h) => ({ role: h.role, content: h.content })),
+        }),
         signal: controller.signal,
       });
       if (!res.ok || !res.body) {
@@ -58,7 +147,6 @@ export function TutorChat({ mode, agentLabel }: Props) {
       let buf = "";
       let assembledText = "";
 
-      // Parse SSE frames: "event: X\ndata: Y\n\n"
       while (true) {
         const { value, done } = await reader.read();
         if (done) break;
@@ -74,7 +162,14 @@ export function TutorChat({ mode, agentLabel }: Props) {
             else if (line.startsWith("data: ")) data = line.slice(6);
           }
           if (!event || !data) continue;
-          let parsed: { kind: string; delta?: string; name?: string; message?: string; reason?: string };
+          let parsed: {
+            kind: string;
+            delta?: string;
+            name?: string;
+            message?: string;
+            reason?: string;
+            sources?: Citation[];
+          };
           try {
             parsed = JSON.parse(data);
           } catch {
@@ -86,18 +181,29 @@ export function TutorChat({ mode, agentLabel }: Props) {
               text: assembledText,
               activeTool: null,
               guardrailReason: s?.guardrailReason ?? null,
+              citations: Array.from(streamingCitationsRef.current.values()),
             }));
           } else if (parsed.kind === "tool_start" && parsed.name) {
             setStreaming((s) => ({
               text: assembledText,
               activeTool: parsed.name!,
               guardrailReason: s?.guardrailReason ?? null,
+              citations: Array.from(streamingCitationsRef.current.values()),
             }));
           } else if (parsed.kind === "tool_end") {
             setStreaming((s) => ({
               text: assembledText,
               activeTool: null,
               guardrailReason: s?.guardrailReason ?? null,
+              citations: Array.from(streamingCitationsRef.current.values()),
+            }));
+          } else if (parsed.kind === "citations" && Array.isArray(parsed.sources)) {
+            for (const c of parsed.sources) streamingCitationsRef.current.set(c.chunkId, c);
+            setStreaming((s) => ({
+              text: assembledText,
+              activeTool: s?.activeTool ?? null,
+              guardrailReason: s?.guardrailReason ?? null,
+              citations: Array.from(streamingCitationsRef.current.values()),
             }));
           } else if (parsed.kind === "guardrail" && parsed.reason) {
             streamingGuardrailRef.current = parsed.reason;
@@ -105,6 +211,7 @@ export function TutorChat({ mode, agentLabel }: Props) {
               text: assembledText,
               activeTool: null,
               guardrailReason: parsed.reason!,
+              citations: Array.from(streamingCitationsRef.current.values()),
             }));
           } else if (parsed.kind === "error" && parsed.message) {
             setError(parsed.message);
@@ -116,9 +223,15 @@ export function TutorChat({ mode, agentLabel }: Props) {
         const finalGuardrail = streamingGuardrailRef.current;
         setHistory((h) => [
           ...h,
-          { role: "assistant", content: assembledText, guardrailReason: finalGuardrail ?? undefined },
+          {
+            role: "assistant",
+            content: assembledText,
+            guardrailReason: finalGuardrail ?? undefined,
+            citations: Array.from(streamingCitationsRef.current.values()),
+          },
         ]);
         streamingGuardrailRef.current = null;
+        streamingCitationsRef.current = new Map();
       }
     } catch (err) {
       if ((err as Error).name !== "AbortError") {
@@ -132,8 +245,30 @@ export function TutorChat({ mode, agentLabel }: Props) {
 
   return (
     <div className="flex h-[calc(100vh-220px)] flex-col rounded-2xl border bg-card shadow-sm">
+      <div className="flex items-center justify-between border-b px-4 py-2">
+        <span className="text-xs uppercase tracking-wide text-muted-foreground">
+          {agentLabel}
+        </span>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={clearing || !!streaming || history.length === 0}
+          onClick={clearThread}
+          className="h-7 gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+        >
+          <Trash2 className="h-3 w-3" />
+          Clear thread
+        </Button>
+      </div>
       <div className="flex-1 space-y-3 overflow-y-auto p-4">
-        {history.length === 0 && !streaming && (
+        {hydrating && history.length === 0 && (
+          <div className="rounded-xl bg-muted/30 p-4 text-xs text-muted-foreground">
+            Loading your previous conversation…
+          </div>
+        )}
+
+        {!hydrating && history.length === 0 && !streaming && (
           <div className="rounded-xl bg-muted/40 p-4 text-sm text-muted-foreground">
             Ask {agentLabel} anything about your course. Atlas pulls from your uploaded materials so answers stay grounded.
           </div>
@@ -148,6 +283,9 @@ export function TutorChat({ mode, agentLabel }: Props) {
               </div>
             )}
             {t.content}
+            {t.role === "assistant" && t.citations && t.citations.length > 0 && (
+              <CitationPills citations={t.citations} />
+            )}
           </Bubble>
         ))}
 
@@ -172,6 +310,7 @@ export function TutorChat({ mode, agentLabel }: Props) {
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current [animation-delay:240ms]" />
               </span>
             )}
+            {streaming.citations.length > 0 && <CitationPills citations={streaming.citations} />}
           </Bubble>
         )}
 
@@ -194,6 +333,26 @@ export function TutorChat({ mode, agentLabel }: Props) {
           <Send className="h-4 w-4" />
         </Button>
       </form>
+    </div>
+  );
+}
+
+function CitationPills({ citations }: { citations: Citation[] }) {
+  if (citations.length === 0) return null;
+  return (
+    <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border/40 pt-2">
+      {citations.map((c, i) => (
+        <span
+          key={c.chunkId}
+          title={c.sectionTitle ? `${c.materialTitle} — ${c.sectionTitle}` : c.materialTitle}
+          className="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground"
+        >
+          <BookOpen className="h-2.5 w-2.5" />
+          <span className="tabular-nums">[{i + 1}]</span>
+          <span className="max-w-[160px] truncate">{c.materialTitle}</span>
+          {c.pageNumber !== null && <span className="opacity-60">p.{c.pageNumber}</span>}
+        </span>
+      ))}
     </div>
   );
 }

@@ -1,16 +1,30 @@
-import { redirect } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
+
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { MemoryPanel } from "@/components/features/mastery-path/memory/MemoryPanel";
 
 export const dynamic = "force-dynamic";
 
-export default async function MemoryPage() {
+type Props = { params: Promise<{ courseId: string }> };
+
+export default async function MemoryPage({ params }: Props) {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
 
+  const { courseId } = await params;
+  const enrollment = await db.enrollment.findUnique({
+    where: { courseId_studentId: { courseId, studentId: session.user.id } },
+    select: { courseId: true },
+  });
+  if (!enrollment) notFound();
+
   const rows = await db.agentMemory.findMany({
-    where: { studentId: session.user.id, deletedAt: null },
+    where: {
+      studentId: session.user.id,
+      deletedAt: null,
+      OR: [{ courseId: enrollment.courseId }, { courseId: null }],
+    },
     orderBy: [{ updatedAt: "desc" }],
     take: 100,
     select: {
@@ -34,6 +48,7 @@ export default async function MemoryPage() {
         </p>
       </div>
       <MemoryPanel
+        courseId={enrollment.courseId}
         initialEntries={rows.map((r) => ({ ...r, updatedAt: r.updatedAt.toISOString() }))}
       />
     </div>

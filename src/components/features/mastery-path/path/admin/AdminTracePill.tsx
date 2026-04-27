@@ -19,6 +19,7 @@ interface Props {
   /// The currently signed-in user's role. The pill renders only for staff;
   /// students see nothing and the keyboard shortcut is a no-op.
   role: string;
+  courseId: string;
 }
 
 const STAFF: ReadonlySet<StaffRole> = new Set([
@@ -38,7 +39,7 @@ const STAFF: ReadonlySet<StaffRole> = new Set([
  * ancestor in the layout tree has a CSS transform that re-anchors fixed
  * positioning to the wrong containing block.
  */
-export function AdminTracePill({ role }: Props) {
+export function AdminTracePill({ role, courseId }: Props) {
   const [open, setOpen] = useState(false);
   const isClient = useIsClient();
 
@@ -66,7 +67,7 @@ export function AdminTracePill({ role }: Props) {
           </kbd>
         </button>
       </div>
-      <AgentTraceSheet open={open} onOpenChange={setOpen} />
+      <AgentTraceSheet open={open} onOpenChange={setOpen} courseId={courseId} />
     </>,
     document.body,
   );
