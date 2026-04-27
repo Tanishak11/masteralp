@@ -1,15 +1,18 @@
-import type Anthropic from "@anthropic-ai/sdk";
+import type OpenAI from "openai";
 import { logger } from "@/lib/logger";
 import { trackAIUsage } from "@/lib/services/ai-usage-tracker";
 import { DEFAULT_AGENT_MODEL, getAgentClient } from "./client";
-import type { AgentContext, AgentDef, AgentTool } from "./types";
-import { pickTools, toolToAnthropicSpec } from "./tools/registry";
+import type { AgentContext, AgentDef, AgentTool, ChatMessageInput } from "./types";
+import { pickTools, toolToOpenAISpec } from "./tools/registry";
 import { readMemoryAsPrompt } from "./memory/reader";
 import { validateResponse, __extractFirstUserText } from "./guardrail";
 
-type MessageParam = Anthropic.MessageParam;
-type ContentBlockParam = Anthropic.ContentBlockParam;
-type ToolUseBlock = Anthropic.ToolUseBlock;
+type ChatMessage = OpenAI.Chat.Completions.ChatCompletionMessageParam;
+type FunctionToolCall = {
+  id: string;
+  type: "function";
+  function: { name: string; arguments: string };
+};
 
 export type StreamEvent =
   | { kind: "tool_start"; name: string }
@@ -35,13 +38,13 @@ export async function* runAgentStream(opts: {
   agent: AgentDef;
   ctx: AgentContext;
   toolRegistry: Map<string, AgentTool>;
-  input: string | MessageParam[];
+  input: string | ChatMessageInput[];
 }): AsyncGenerator<StreamEvent> {
   const { agent, ctx, toolRegistry, input } = opts;
   const client = getAgentClient();
   const tools = pickTools(toolRegistry, agent.toolNames);
   const toolByName = new Map(tools.map((t) => [t.name, t]));
-  const toolSpecs = tools.map(toolToAnthropicSpec);
+  const toolSpecs = tools.map(toolToOpenAISpec);
 
   const memoryBlock = agent.memoryReadTypes.length
     ? await readMemoryAsPrompt({
@@ -54,8 +57,12 @@ export async function* runAgentStream(opts: {
     ? `${agent.systemPrompt}\n\n## What you know about this student\n${memoryBlock}`
     : agent.systemPrompt;
 
-  const messages: MessageParam[] =
-    typeof input === "string" ? [{ role: "user", content: input }] : [...input];
+  const messages: ChatMessage[] = [
+    { role: "system", content: system },
+    ...(typeof input === "string"
+      ? [{ role: "user" as const, content: input }]
+      : input.map((m) => ({ role: m.role, content: m.content }))),
+  ];
 
   const maxTurns = agent.maxTurns ?? 8;
   const model = agent.model ?? DEFAULT_AGENT_MODEL;
@@ -68,36 +75,64 @@ export async function* runAgentStream(opts: {
 
   try {
     for (let turn = 0; turn < maxTurns; turn += 1) {
-      const stream = client.messages.stream({
+      const stream = await client.chat.completions.create({
         model,
         max_tokens: maxTokens,
-        system,
-        tools: toolSpecs.length ? toolSpecs : undefined,
         messages,
+        tools: toolSpecs.length ? toolSpecs : undefined,
+        stream: true,
+        stream_options: { include_usage: true },
       });
 
       // Buffer text deltas in case this turn turns out to be a tool-use turn —
       // we don't want to leak partial reasoning to the UI before the tool runs.
       let textBuffer = "";
-      let sawToolUse = false;
+      // OpenAI streams tool_calls as partial deltas keyed by index. We need to
+      // accumulate id, function.name, and function.arguments across chunks.
+      const toolCallAccumulator = new Map<number, { id: string; name: string; arguments: string }>();
+      let finishReason: string | null = null;
 
       for await (const event of stream) {
-        if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
-          textBuffer += event.delta.text;
-        } else if (event.type === "content_block_start" && event.content_block.type === "tool_use") {
-          sawToolUse = true;
+        const choice = event.choices?.[0];
+        if (event.usage) {
+          inputTokens += event.usage.prompt_tokens ?? 0;
+          outputTokens += event.usage.completion_tokens ?? 0;
+        }
+        if (!choice) continue;
+        if (choice.finish_reason) {
+          finishReason = choice.finish_reason;
+        }
+        const delta = choice.delta;
+        if (!delta) continue;
+        if (delta.content) {
+          textBuffer += delta.content;
+        }
+        if (delta.tool_calls) {
+          for (const tc of delta.tool_calls) {
+            const idx = tc.index ?? 0;
+            const acc = toolCallAccumulator.get(idx) ?? { id: "", name: "", arguments: "" };
+            if (tc.id) acc.id = tc.id;
+            if (tc.function?.name) acc.name += tc.function.name;
+            if (tc.function?.arguments) acc.arguments += tc.function.arguments;
+            toolCallAccumulator.set(idx, acc);
+          }
         }
       }
 
-      const finalMessage = await stream.finalMessage();
-      inputTokens += finalMessage.usage?.input_tokens ?? 0;
-      outputTokens += finalMessage.usage?.output_tokens ?? 0;
-      stopReason = finalMessage.stop_reason ?? null;
+      stopReason = finishReason;
 
-      if (finalMessage.stop_reason !== "tool_use") {
-        // This was the final answer turn — flush text we buffered as a single
-        // delta. (We don't stream char-by-char here because we couldn't know
-        // mid-stream whether it would become a tool turn.)
+      const toolCalls: FunctionToolCall[] = Array.from(toolCallAccumulator.entries())
+        .sort(([a], [b]) => a - b)
+        .map(([, acc]) => ({
+          id: acc.id,
+          type: "function" as const,
+          function: { name: acc.name, arguments: acc.arguments },
+        }));
+
+      if (finishReason !== "tool_calls" || toolCalls.length === 0) {
+        // Final answer turn — flush text we buffered as a single delta after
+        // the guardrail. (We don't stream char-by-char here because we couldn't
+        // know mid-stream whether it would become a tool turn.)
         if (textBuffer) {
           yield { kind: "guardrail_start" };
           const guardrailStartedAt = Date.now();
@@ -121,52 +156,44 @@ export async function* runAgentStream(opts: {
         break;
       }
 
-      // Tool-use turn: don't surface the reasoning text. Run tools, append, loop.
-      messages.push({ role: "assistant", content: finalMessage.content });
+      // Tool-use turn: don't surface reasoning text. Append assistant message
+      // with tool_calls + one tool message per call, then loop.
+      messages.push({
+        role: "assistant",
+        content: textBuffer || "",
+        tool_calls: toolCalls,
+      });
 
-      const toolUseBlocks = finalMessage.content.filter(
-        (b): b is ToolUseBlock => b.type === "tool_use",
-      );
-
-      const toolResults: ContentBlockParam[] = [];
-      for (const block of toolUseBlocks) {
-        yield { kind: "tool_start", name: block.name };
+      for (const call of toolCalls) {
+        yield { kind: "tool_start", name: call.function.name };
         const startedAtTool = Date.now();
-        const tool = toolByName.get(block.name);
+        const tool = toolByName.get(call.function.name);
         if (!tool) {
-          yield { kind: "tool_end", name: block.name, durationMs: 0, isError: true };
-          toolResults.push({
-            type: "tool_result",
-            tool_use_id: block.id,
-            content: `Tool not available: ${block.name}`,
-            is_error: true,
-          });
+          yield { kind: "tool_end", name: call.function.name, durationMs: 0, isError: true };
+          messages.push({ role: "tool", tool_call_id: call.id, content: `Tool not available: ${call.function.name}` });
+          continue;
+        }
+        let parsedArgs: unknown;
+        try {
+          parsedArgs = call.function.arguments ? JSON.parse(call.function.arguments) : {};
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          yield { kind: "tool_end", name: call.function.name, durationMs: Date.now() - startedAtTool, isError: true };
+          messages.push({ role: "tool", tool_call_id: call.id, content: `Error: tool arguments are not valid JSON (${message})` });
           continue;
         }
         try {
-          const parsed = tool.schema.parse(block.input);
-          const result = await tool.execute(parsed, ctx);
-          yield { kind: "tool_end", name: block.name, durationMs: Date.now() - startedAtTool, isError: false };
-          toolResults.push({
-            type: "tool_result",
-            tool_use_id: block.id,
-            content: JSON.stringify(result),
-          });
+          const validated = tool.schema.parse(parsedArgs);
+          const result = await tool.execute(validated, ctx);
+          yield { kind: "tool_end", name: call.function.name, durationMs: Date.now() - startedAtTool, isError: false };
+          messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
-          logger.warn("Stream tool call failed", { agentId: agent.id, tool: block.name, error: message });
-          yield { kind: "tool_end", name: block.name, durationMs: Date.now() - startedAtTool, isError: true };
-          toolResults.push({
-            type: "tool_result",
-            tool_use_id: block.id,
-            content: `Error: ${message}`,
-            is_error: true,
-          });
+          logger.warn("Stream tool call failed", { agentId: agent.id, tool: call.function.name, error: message });
+          yield { kind: "tool_end", name: call.function.name, durationMs: Date.now() - startedAtTool, isError: true };
+          messages.push({ role: "tool", tool_call_id: call.id, content: `Error: ${message}` });
         }
       }
-
-      messages.push({ role: "user", content: toolResults });
-      void sawToolUse;
     }
 
     yield { kind: "done", stopReason };
@@ -176,7 +203,7 @@ export async function* runAgentStream(opts: {
     yield { kind: "error", message };
   } finally {
     void trackAIUsage({
-      provider: "anthropic",
+      provider: "openai",
       model,
       inputTokens,
       outputTokens,
@@ -185,7 +212,7 @@ export async function* runAgentStream(opts: {
       universityId: ctx.universityId ?? undefined,
       courseId: ctx.courseId ?? undefined,
       latencyMs: Date.now() - startedAt,
-      success: stopReason === "end_turn",
+      success: stopReason === "stop",
     });
   }
 }

@@ -1,5 +1,5 @@
 import { logger } from "@/lib/logger";
-import { DEFAULT_AGENT_MODEL, getAgentClient } from "./client";
+import { getAgentClient } from "./client";
 
 const GUARDRAIL_SYSTEM = `You are Atlas's Quality Guardrail. You receive a tutor's draft response to a student and decide whether it should be sent as-is, lightly edited, or refused.
 
@@ -17,15 +17,16 @@ If you block, also produce a "redacted" string — a short replacement (≤ 60 w
 Return shape:
 {"ok": true} OR {"ok": false, "reason": "<one short phrase>", "redacted": "<replacement text>"}`;
 
-const GUARDRAIL_MODEL = "claude-haiku-4-5-20251001";
+const GUARDRAIL_MODEL = "gpt-4o-mini";
 
 export type GuardrailResult =
   | { ok: true }
   | { ok: false; reason: string; redacted: string };
 
 /**
- * Run the Quality Guardrail on a tutor's draft response. Uses Haiku for speed
- * + cost — guardrail decisions are simple classifications and don't need Opus.
+ * Run the Quality Guardrail on a tutor's draft response. Uses gpt-4o-mini for
+ * speed + cost — guardrail decisions are simple classifications and don't need
+ * a frontier model.
  *
  * Errors are swallowed (returns ok=true) — guardrail failures shouldn't block
  * a real tutor response from reaching the student.
@@ -48,18 +49,17 @@ ${opts.draft}
 Decide: send as-is, or block?`;
 
   try {
-    const response = await client.messages.create({
+    const response = await client.chat.completions.create({
       model: GUARDRAIL_MODEL,
       max_tokens: 400,
-      system: GUARDRAIL_SYSTEM,
-      messages: [{ role: "user", content: prompt }],
+      messages: [
+        { role: "system", content: GUARDRAIL_SYSTEM },
+        { role: "user", content: prompt },
+      ],
+      response_format: { type: "json_object" },
     });
 
-    const text = response.content
-      .filter((b) => b.type === "text")
-      .map((b) => (b as { text: string }).text)
-      .join("")
-      .trim();
+    const text = (response.choices[0]?.message?.content ?? "").trim();
 
     const start = text.indexOf("{");
     const end = text.lastIndexOf("}");

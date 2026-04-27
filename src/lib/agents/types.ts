@@ -55,8 +55,17 @@ export type AgentDef = {
   maxTurns?: number;
   /// Token budget for each model call. Defaults to 4096.
   maxTokens?: number;
-  /// Model override. Defaults to claude-sonnet-4-20250514.
+  /// Model override. Defaults to DEFAULT_AGENT_MODEL (gpt-4o-mini).
   model?: string;
+};
+
+/**
+ * Caller-facing chat message shape for orchestrator inputs. Provider-agnostic
+ * so route handlers don't need to import OpenAI / Anthropic SDK types.
+ */
+export type ChatMessageInput = {
+  role: "user" | "assistant";
+  content: string;
 };
 
 /**

@@ -1,15 +1,12 @@
-import type Anthropic from "@anthropic-ai/sdk";
+import type OpenAI from "openai";
 import { logger } from "@/lib/logger";
 import { trackAIUsage } from "@/lib/services/ai-usage-tracker";
 import { DEFAULT_AGENT_MODEL, getAgentClient } from "./client";
-import type { AgentContext, AgentDef, AgentRunResult, AgentTool, AgentTrace } from "./types";
-import { pickTools, toolToAnthropicSpec } from "./tools/registry";
+import type { AgentContext, AgentDef, AgentRunResult, AgentTool, AgentTrace, ChatMessageInput } from "./types";
+import { pickTools, toolToOpenAISpec } from "./tools/registry";
 import { readMemoryAsPrompt } from "./memory/reader";
 
-type MessageParam = Anthropic.MessageParam;
-type ContentBlockParam = Anthropic.ContentBlockParam;
-type ToolUseBlock = Anthropic.ToolUseBlock;
-type Message = Anthropic.Message;
+type ChatMessage = OpenAI.Chat.Completions.ChatCompletionMessageParam;
 
 /**
  * Run an agent to completion (non-streaming). Returns the final assistant text
@@ -18,13 +15,14 @@ type Message = Anthropic.Message;
  * The loop:
  *   1. Build messages (initial user prompt or supplied history).
  *   2. Call the model with the tool whitelist.
- *   3. If stop_reason is "tool_use", run each tool_use block in parallel,
- *      append the assistant message + a single user message with tool_result
- *      blocks, and repeat. Otherwise return the text.
+ *   3. If finish_reason is "tool_calls", run each tool_call in parallel,
+ *      append the assistant message + one tool message per call, and repeat.
+ *      Otherwise return the text.
  *   4. Cap loop at agent.maxTurns (default 8) to prevent runaway agents.
  *
  * Tool execution is wrapped in try/catch — errors are reported to the model
- * via tool_result.is_error so it can decide whether to retry or apologize.
+ * via a tool message containing the error string so it can decide whether to
+ * retry or apologize.
  */
 export async function runAgent(opts: {
   agent: AgentDef;
@@ -32,13 +30,13 @@ export async function runAgent(opts: {
   toolRegistry: Map<string, AgentTool>;
   /// Either a one-shot prompt string OR a full message history (for tutor
   /// chat where prior turns matter).
-  input: string | MessageParam[];
+  input: string | ChatMessageInput[];
 }): Promise<AgentRunResult> {
   const { agent, ctx, toolRegistry, input } = opts;
   const client = getAgentClient();
   const tools = pickTools(toolRegistry, agent.toolNames);
   const toolByName = new Map(tools.map((t) => [t.name, t]));
-  const toolSpecs = tools.map(toolToAnthropicSpec);
+  const toolSpecs = tools.map(toolToOpenAISpec);
 
   const memoryBlock = agent.memoryReadTypes.length
     ? await readMemoryAsPrompt({
@@ -51,8 +49,12 @@ export async function runAgent(opts: {
     ? `${agent.systemPrompt}\n\n## What you know about this student\n${memoryBlock}`
     : agent.systemPrompt;
 
-  const messages: MessageParam[] =
-    typeof input === "string" ? [{ role: "user", content: input }] : [...input];
+  const messages: ChatMessage[] = [
+    { role: "system", content: system },
+    ...(typeof input === "string"
+      ? [{ role: "user" as const, content: input }]
+      : input.map((m) => ({ role: m.role, content: m.content }))),
+  ];
 
   const trace: AgentTrace = {
     agentId: agent.id,
@@ -72,85 +74,99 @@ export async function runAgent(opts: {
   let finalText = "";
   for (let turn = 0; turn < maxTurns; turn += 1) {
     trace.turns = turn + 1;
-    let response: Message;
+    let response: OpenAI.Chat.Completions.ChatCompletion;
     try {
-      response = await client.messages.create({
+      response = await client.chat.completions.create({
         model,
         max_tokens: maxTokens,
-        system,
-        tools: toolSpecs.length ? toolSpecs : undefined,
         messages,
+        tools: toolSpecs.length ? toolSpecs : undefined,
       });
     } catch (err) {
       logger.error("Agent model call failed", { agentId: agent.id, turn, error: err instanceof Error ? err.message : String(err) });
       throw err;
     }
 
-    trace.inputTokens += response.usage?.input_tokens ?? 0;
-    trace.outputTokens += response.usage?.output_tokens ?? 0;
-    trace.stopReason = response.stop_reason ?? null;
+    trace.inputTokens += response.usage?.prompt_tokens ?? 0;
+    trace.outputTokens += response.usage?.completion_tokens ?? 0;
+    const choice = response.choices[0];
+    trace.stopReason = choice?.finish_reason ?? null;
 
-    if (response.stop_reason !== "tool_use") {
-      finalText = response.content
-        .filter((b): b is Anthropic.TextBlock => b.type === "text")
-        .map((b) => b.text)
-        .join("\n")
-        .trim();
+    const message = choice?.message;
+    if (!message) {
+      throw new Error("Agent model returned no message");
+    }
+
+    const toolCalls = message.tool_calls ?? [];
+
+    if (choice?.finish_reason !== "tool_calls" || toolCalls.length === 0) {
+      finalText = (message.content ?? "").trim();
       break;
     }
 
-    // Tool-use turn: assistant message contains tool_use blocks; we must reply
-    // with a single user message containing one tool_result per tool_use.
-    messages.push({ role: "assistant", content: response.content });
-
-    const toolUseBlocks = response.content.filter(
-      (b): b is ToolUseBlock => b.type === "tool_use",
-    );
+    // Tool-use turn: append the assistant message with its tool_calls, then
+    // one tool message per call.
+    messages.push({
+      role: "assistant",
+      content: message.content ?? "",
+      tool_calls: toolCalls,
+    });
 
     const toolResults = await Promise.all(
-      toolUseBlocks.map(async (block) => {
+      toolCalls.map(async (call) => {
+        if (call.type !== "function") {
+          return { tool_call_id: call.id, content: `Unsupported tool call type: ${call.type}` };
+        }
         const startedAt = Date.now();
-        const tool = toolByName.get(block.name);
+        const tool = toolByName.get(call.function.name);
         if (!tool) {
-          trace.toolCalls.push({ name: block.name, args: block.input, durationMs: 0, isError: true });
+          trace.toolCalls.push({ name: call.function.name, args: call.function.arguments, durationMs: 0, isError: true });
           return {
-            type: "tool_result" as const,
-            tool_use_id: block.id,
-            content: `Tool not available: ${block.name}`,
-            is_error: true,
+            tool_call_id: call.id,
+            content: `Tool not available: ${call.function.name}`,
+          };
+        }
+        let parsedArgs: unknown;
+        try {
+          parsedArgs = call.function.arguments ? JSON.parse(call.function.arguments) : {};
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          trace.toolCalls.push({ name: call.function.name, args: call.function.arguments, durationMs: Date.now() - startedAt, isError: true });
+          return {
+            tool_call_id: call.id,
+            content: `Error: tool arguments are not valid JSON (${message})`,
           };
         }
         try {
-          const parsed = tool.schema.parse(block.input);
-          const result = await tool.execute(parsed, ctx);
-          trace.toolCalls.push({ name: block.name, args: block.input, durationMs: Date.now() - startedAt, isError: false });
+          const validated = tool.schema.parse(parsedArgs);
+          const result = await tool.execute(validated, ctx);
+          trace.toolCalls.push({ name: call.function.name, args: parsedArgs, durationMs: Date.now() - startedAt, isError: false });
           return {
-            type: "tool_result" as const,
-            tool_use_id: block.id,
+            tool_call_id: call.id,
             content: JSON.stringify(result),
           };
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
-          logger.warn("Agent tool call failed", { agentId: agent.id, tool: block.name, error: message });
-          trace.toolCalls.push({ name: block.name, args: block.input, durationMs: Date.now() - startedAt, isError: true });
+          logger.warn("Agent tool call failed", { agentId: agent.id, tool: call.function.name, error: message });
+          trace.toolCalls.push({ name: call.function.name, args: parsedArgs, durationMs: Date.now() - startedAt, isError: true });
           return {
-            type: "tool_result" as const,
-            tool_use_id: block.id,
+            tool_call_id: call.id,
             content: `Error: ${message}`,
-            is_error: true,
           };
         }
       }),
     );
 
-    messages.push({ role: "user", content: toolResults as ContentBlockParam[] });
+    for (const r of toolResults) {
+      messages.push({ role: "tool", tool_call_id: r.tool_call_id, content: r.content });
+    }
   }
 
   trace.completedAt = new Date().toISOString();
 
   // Fire-and-forget /ops/ai-spend attribution.
   void trackAIUsage({
-    provider: "anthropic",
+    provider: "openai",
     model,
     inputTokens: trace.inputTokens,
     outputTokens: trace.outputTokens,

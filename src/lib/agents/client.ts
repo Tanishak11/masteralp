@@ -1,24 +1,24 @@
-import Anthropic from "@anthropic-ai/sdk";
+import OpenAI from "openai";
 
 /**
- * Singleton Anthropic client for Mastery Path v2 agents. Separate from
- * src/lib/ai/anthropic.ts (which serves v1 services) so we can swap models or
- * settings here without rippling into the pilot. Same env var: ANTHROPIC_API_KEY.
+ * Singleton OpenAI client for Mastery Path v2 agents. Separate from
+ * src/lib/ai/openai.ts (which serves v1 services) so we can swap models or
+ * settings here without rippling into the pilot. Same env var: OPENAI_API_KEY.
  */
 
-const globalForAnthropic = globalThis as unknown as { anthropicAgent?: Anthropic };
+const globalForOpenAI = globalThis as unknown as { openaiAgent?: OpenAI };
 
-export function getAgentClient(): Anthropic {
-  if (!globalForAnthropic.anthropicAgent) {
-    globalForAnthropic.anthropicAgent = new Anthropic({
-      apiKey: process.env.ANTHROPIC_API_KEY,
+export function getAgentClient(): OpenAI {
+  if (!globalForOpenAI.openaiAgent) {
+    globalForOpenAI.openaiAgent = new OpenAI({
+      apiKey: process.env.OPENAI_API_KEY,
     });
   }
-  return globalForAnthropic.anthropicAgent;
+  return globalForOpenAI.openaiAgent;
 }
 
 /**
  * Default model for v2 agents. Pinned so a global model bump can't silently
  * change pilot behavior — bump intentionally and re-eval.
  */
-export const DEFAULT_AGENT_MODEL = "claude-sonnet-4-6";
+export const DEFAULT_AGENT_MODEL = "gpt-4o";

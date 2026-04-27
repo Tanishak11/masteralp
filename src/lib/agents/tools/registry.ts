@@ -1,5 +1,5 @@
 import { z } from "zod/v4";
-import type Anthropic from "@anthropic-ai/sdk";
+import type OpenAI from "openai";
 import type { AgentTool } from "../types";
 
 /**
@@ -16,23 +16,23 @@ export function defineTool<Schema extends z.ZodType>(
 }
 
 /**
- * Convert a tool's Zod schema to the JSON Schema shape expected by the
- * Anthropic Messages API tool spec. Anthropic requires `input_schema` to be a
- * valid JSON Schema object — Zod v4's `z.toJSONSchema()` returns exactly that.
- *
- * We strip `$schema` and `additionalProperties: false` (the model doesn't need
- * them and they bloat the prompt slightly).
+ * Convert a tool's Zod schema to the OpenAI Chat Completions function-tool
+ * spec. OpenAI requires `parameters` to be a JSON Schema object — Zod v4's
+ * `z.toJSONSchema()` returns exactly that.
  */
-export function toolToAnthropicSpec(tool: AgentTool): Anthropic.Tool {
+export function toolToOpenAISpec(tool: AgentTool): OpenAI.Chat.Completions.ChatCompletionTool {
   const jsonSchema = z.toJSONSchema(tool.schema, {
     target: "draft-2020-12",
     io: "input",
   }) as Record<string, unknown>;
   delete jsonSchema.$schema;
   return {
-    name: tool.name,
-    description: tool.description,
-    input_schema: jsonSchema as Anthropic.Tool.InputSchema,
+    type: "function",
+    function: {
+      name: tool.name,
+      description: tool.description,
+      parameters: jsonSchema,
+    },
   };
 }
 
