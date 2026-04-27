@@ -430,6 +430,21 @@ model User {
 
   rosterEntriesAdded CourseRosterEntry[] @relation("RosterEntryAdder")
 
+  /// Mastery Path v2 beta gate. Off by default. Combined with
+  /// NEXT_PUBLIC_MASTERY_PATH_V2 env flag — both must be true for the
+  /// student to see /student/mastery-path-v2. CS 47 pilot students stay
+  /// on v1 unless explicitly opted in.
+  masteryPathV2 Boolean @default(false)
+
+  /// Per-student persistent memory written by Mastery Path v2 agents
+  /// (misconceptions, preferences, goals). Visible to the student in the
+  /// "What Atlas knows" panel. Soft-deleted when the student removes one.
+  agentMemories AgentMemory[]
+
+  /// Cached Path Planner output (per student per course). Refreshed every
+  /// ~30 min or when the student forces it from the Today tab.
+  pathPlanCache PathPlanCache[]
+
   @@index([universityId])
   @@index([role])
   @@index([approvalStatus, role])
@@ -486,6 +501,10 @@ model Course {
   /// the course is "gated" and join requires a matching student ID.
   /// Empty roster = wide-open join (current default behavior).
   rosterEntries CourseRosterEntry[]
+
+  /// Mastery Path v2 — per-course agent memory and planner cache.
+  agentMemories AgentMemory[]
+  pathPlanCache PathPlanCache[]
 
   @@unique([code, term, universityId])
   @@index([professorId])
@@ -2533,4 +2552,75 @@ model NpsResponse {
   @@index([createdAt])
   @@index([universityId, createdAt])
   @@map("nps_responses")
+}
+
+// ─── MASTERY PATH V2 — AGENT LAYER ───────────────────────────────────────────
+
+/// What kind of fact a memory entry represents. Drives agent prompts:
+/// the Path Planner reads MISCONCEPTION + GOAL heavily; the tutors lean on
+/// PREFERENCE; the Course Parser writes FACT.
+enum AgentMemoryType {
+  MISCONCEPTION
+  PREFERENCE
+  GOAL
+  FACT
+  BEHAVIOR
+}
+
+/// Persistent per-student memory written by Mastery Path v2 agents.
+/// Visible to the student in the "What Atlas knows" panel; the student
+/// can edit or soft-delete any entry. Each entry is a single declarative
+/// fact (≤280 chars) with a confidence score and provenance back to the
+/// LearningEvent rows that justified it.
+model AgentMemory {
+  id               String          @id @default(cuid())
+  studentId        String
+  /// null = global to the student (e.g. learning-style preferences); set
+  /// when the memory is course-specific.
+  courseId         String?
+  type             AgentMemoryType
+  content          String
+  /// Agent that wrote this memory: "tutor:im-lost", "reflection",
+  /// "course-parser", etc. Used for debugging and to weight evictions.
+  source           String
+  confidence       Float           @default(0.7)
+  /// LearningEvent ids that justified writing this memory. Empty when the
+  /// student wrote it manually.
+  evidenceEventIds String[]        @default([])
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+  /// Soft-delete from the student-facing panel. The row is preserved so
+  /// agents don't immediately re-derive the same memory.
+  deletedAt        DateTime?
+
+  student User    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course  Course? @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, courseId, type, deletedAt])
+  @@index([studentId, deletedAt, updatedAt])
+  @@map("agent_memory")
+}
+
+/// Cached output of the Path Planner agent. One row per (student, course).
+/// Refreshed when expiresAt is in the past or the student forces a recompute.
+/// payload schema lives in src/lib/types/mastery-path-v2.ts as PathPlannerOutput.
+model PathPlanCache {
+  studentId   String
+  courseId    String
+  payload     Json
+  /// Tool calls + reasoning trace for /ops debugging. Nullable so we can
+  /// drop it on prod for older entries without losing the cache itself.
+  agentTrace  Json?
+  generatedAt DateTime @default(now())
+  expiresAt   DateTime
+  /// Bumped when the planner output schema changes; readers ignore stale
+  /// versions and force a recompute.
+  version     Int      @default(1)
+
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, courseId])
+  @@index([expiresAt])
+  @@map("path_plan_cache")
 }
