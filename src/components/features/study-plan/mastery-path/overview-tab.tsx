@@ -36,24 +36,6 @@ function greetingForNow(firstName?: string) {
   return firstName ? `${part}, ${firstName}!` : `${part}!`;
 }
 
-function readinessToGpa(score: number | null | undefined): { letter: string; gpa: number } {
-  const s = Math.max(0, Math.min(1, score ?? 0));
-  const map: { min: number; letter: string; gpa: number }[] = [
-    { min: 0.93, letter: "A", gpa: 4.0 },
-    { min: 0.9, letter: "A-", gpa: 3.7 },
-    { min: 0.87, letter: "B+", gpa: 3.3 },
-    { min: 0.83, letter: "B", gpa: 3.0 },
-    { min: 0.8, letter: "B-", gpa: 2.7 },
-    { min: 0.77, letter: "C+", gpa: 2.3 },
-    { min: 0.73, letter: "C", gpa: 2.0 },
-    { min: 0.7, letter: "C-", gpa: 1.7 },
-    { min: 0.6, letter: "D", gpa: 1.0 },
-    { min: 0, letter: "F", gpa: 0.0 },
-  ];
-  for (const row of map) if (s >= row.min) return { letter: row.letter, gpa: row.gpa };
-  return { letter: "—", gpa: 0 };
-}
-
 function cleanMissionTitle(title: string) {
   return title.replace(
     /^(Fix|Learn|Practice|Retake Prep|Correct|Review|Master):\s*/i,
@@ -195,8 +177,6 @@ export function OverviewTab({ firstName }: { firstName?: string }) {
       plans[0]
     );
   }, [selectedPlan, smart]);
-
-  const gpa = readinessToGpa(bestPlan?.readinessScore ?? null);
 
   async function start(mission: SmartMission, planCourseId: string) {
     if (!planCourseId) return;
@@ -434,19 +414,25 @@ export function OverviewTab({ firstName }: { firstName?: string }) {
           }
         >
           <div className="flex items-center gap-4">
-            <RingProgress
-              value={(bestPlan?.readinessScore ?? 0) * 100}
-              size={88}
-              stroke={9}
-              trackClassName="text-success"
-              label={gpa.letter}
-              caption="Grade"
-            />
+            {(() => {
+              const raw = bestPlan?.readinessScore ?? 0;
+              const pct = Math.min(100, Math.round(raw <= 1 ? raw * 100 : raw));
+              return (
+                <RingProgress
+                  value={pct}
+                  size={88}
+                  stroke={9}
+                  trackClassName="text-success"
+                  label={pct.toString()}
+                  caption="AlpScore"
+                />
+              );
+            })()}
             <div className="min-w-0 flex-1 space-y-1.5">
               <p className="text-sm font-semibold">
-                {gpa.gpa.toFixed(2)}{" "}
+                AlpScore{" "}
                 <span className="text-xs font-medium text-muted-foreground">
-                  est. GPA
+                  across {courseId === ALL_COURSES ? "all courses" : "this course"}
                 </span>
               </p>
               {bestPlan && (
@@ -457,8 +443,7 @@ export function OverviewTab({ firstName }: { firstName?: string }) {
               )}
               <p className="text-[11px] font-medium text-success">
                 <TrendingUp className="mr-1 inline h-3 w-3" />
-                On track for{" "}
-                <span className="font-semibold">{gpa.letter}</span>
+                Readiness trending up
               </p>
             </div>
           </div>

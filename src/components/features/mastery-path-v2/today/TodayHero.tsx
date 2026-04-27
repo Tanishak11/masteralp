@@ -27,6 +27,7 @@ export function TodayHero({ studentName, courseName, projectedGrade, generatedAt
           </h1>
         </div>
         <div className="text-right">
+          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">AlpScore</div>
           <div className={`text-4xl font-bold tabular-nums ${tone}`}>{score}</div>
           <div className="text-xs text-muted-foreground">{projectedGrade.label}</div>
         </div>

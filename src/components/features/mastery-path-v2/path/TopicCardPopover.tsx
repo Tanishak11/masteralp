@@ -122,7 +122,7 @@ export function TopicCardPopover({ node, onExplainWhy }: Props) {
           <TrendingUp className="h-3 w-3" />
           <div className="flex flex-col leading-tight">
             <span className="text-[9px] uppercase tracking-[0.12em] opacity-80">
-              Grade impact
+              AlpScore lift
             </span>
             <span className="font-semibold tabular-nums">
               {gradeSign}

@@ -30,7 +30,7 @@ export function HighROICard({ highROI }: Props) {
         <span className="rounded-full bg-emerald-500/12 px-1.5 py-0.5 font-semibold text-emerald-300 ring-1 ring-emerald-300/30">
           +{highROI.gradeImpactPct.toFixed(1)}%
         </span>
-        <span className="text-muted-foreground">grade · {minutes} min</span>
+        <span className="text-muted-foreground">AlpScore · {minutes} min</span>
       </div>
       <p className="mt-2 text-[12px] leading-snug text-muted-foreground">
         Best return on time right now ({ratio} pts per minute).
