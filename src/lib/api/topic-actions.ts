@@ -1,6 +1,6 @@
 /**
  * Client-side helpers for the topic-card actions: Start, Skip, Make Easier,
- * Make Harder. Each posts to /api/mastery-path-v2/topics/[id]/feedback. The
+ * Make Harder. Each posts to /api/mastery-path/topics/[id]/feedback. The
  * Start action additionally returns a sessionId that the caller can navigate
  * to.
  */
@@ -19,7 +19,7 @@ export async function sendTopicFeedback(
 ): Promise<TopicFeedbackResult> {
   try {
     const res = await fetch(
-      `/api/mastery-path-v2/topics/${encodeURIComponent(conceptId)}/feedback`,
+      `/api/mastery-path/topics/${encodeURIComponent(conceptId)}/feedback`,
       {
         method: "POST",
         headers: { "content-type": "application/json" },

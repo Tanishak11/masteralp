@@ -430,13 +430,7 @@ model User {
 
   rosterEntriesAdded CourseRosterEntry[] @relation("RosterEntryAdder")
 
-  /// Mastery Path v2 beta gate. Off by default. Combined with
-  /// NEXT_PUBLIC_MASTERY_PATH_V2 env flag — both must be true for the
-  /// student to see /student/mastery-path-v2. CS 47 pilot students stay
-  /// on v1 unless explicitly opted in.
-  masteryPathV2 Boolean @default(false)
-
-  /// Per-student persistent memory written by Mastery Path v2 agents
+  /// Per-student persistent memory written by Mastery Path agents
   /// (misconceptions, preferences, goals). Visible to the student in the
   /// "What Atlas knows" panel. Soft-deleted when the student removes one.
   agentMemories AgentMemory[]

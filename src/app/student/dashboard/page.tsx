@@ -194,7 +194,7 @@ export default async function StudentDashboard() {
       {/* Continue Studying CTA — the single most prominent action */}
       {hasActivePlan && (
         <Link
-          href="/student/study-plan"
+          href="/student/mastery-path"
           className="block rounded-2xl bg-gradient-to-br from-primary to-primary/80 p-5 text-white shadow-lg hover:shadow-xl transition-shadow animate-in-up"
         >
           <div className="flex items-center gap-4">
@@ -236,7 +236,7 @@ export default async function StudentDashboard() {
                 const totalItems = mission.items.length;
                 const pct = totalItems > 0 ? Math.round((completedItems / totalItems) * 100) : 0;
                 return (
-                  <Link key={mission.id} href="/student/study-plan"
+                  <Link key={mission.id} href="/student/mastery-path"
                     className="mission-card flex items-center gap-3 border-l-4 border-l-primary/30 hover:border-l-primary">
                     <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
                       mission.type === "MISCONCEPTION_CORRECTION" ? "bg-destructive/8" : mission.type === "PRACTICE_DRILL" ? "bg-info/8" : "bg-warning/8"
@@ -259,10 +259,10 @@ export default async function StudentDashboard() {
             </div>
 
             <div className="flex items-center gap-4 pt-4 mt-2 border-t border-border/50">
-              <Link href="/student/study-plan" className="inline-flex items-center gap-1.5 text-sm font-bold text-primary hover:underline">
+              <Link href="/student/mastery-path" className="inline-flex items-center gap-1.5 text-sm font-bold text-primary hover:underline">
                 Open study plan <ArrowRight className="h-3.5 w-3.5" />
               </Link>
-              <Link href="/student/study-plan/practice" className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors">Practice lab</Link>
+              <Link href="/student/mastery-path" className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors">Practice lab</Link>
             </div>
           </div>
         </div>

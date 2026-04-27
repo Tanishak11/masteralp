@@ -233,7 +233,7 @@ const API_DOCS = {
     "/api/student/gamification": { get: { summary: "Get badges, XP, quests", tags: ["Student"], security: [{ session: [] }] } },
     "/api/student/notifications": { get: { summary: "Get student notifications", tags: ["Student"], security: [{ session: [] }] } },
     "/api/student/interventions": { get: { summary: "Get interventions directed at this student", tags: ["Student"], security: [{ session: [] }] } },
-    "/api/student/study-plans": { get: { summary: "Get student study plans", tags: ["Student"], security: [{ session: [] }] } },
+    "/api/student/mastery-paths": { get: { summary: "Get student study plans", tags: ["Student"], security: [{ session: [] }] } },
     "/api/student/practice-score": { post: { summary: "Record a practice session score", tags: ["Student"], security: [{ session: [] }] } },
     "/api/student/boss-round": { post: { summary: "Attempt the boss round challenge", tags: ["Student"], security: [{ session: [] }] } },
 

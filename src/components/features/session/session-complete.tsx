@@ -158,7 +158,7 @@ export function SessionComplete({ result, topicName }: SessionCompleteProps) {
       <div className="space-y-2">
         <Button
           size="lg"
-          onClick={() => router.push("/student/study-plan")}
+          onClick={() => router.push("/student/mastery-path")}
           className="w-full gap-2 rounded-xl font-semibold"
         >
           Back to Study Plan

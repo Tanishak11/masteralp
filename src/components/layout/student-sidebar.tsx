@@ -36,7 +36,7 @@ const navGroups = [
   {
     items: [
       { name: "Dashboard", href: "/student/dashboard", icon: LayoutDashboard, shortcut: "1" },
-      { name: "Mastery Path", href: "/student/study-plan", icon: BookMarked, shortcut: "2", highlight: true },
+      { name: "Mastery Path", href: "/student/mastery-path", icon: BookMarked, shortcut: "2", highlight: true },
     ],
   },
   {

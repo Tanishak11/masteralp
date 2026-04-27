@@ -7,12 +7,12 @@ import { notFound, redirect } from "next/navigation";
 //  from RemediationPlan + DiagnosticProfile. That was the second of the
 //  TWO PARALLEL "what to study after an assessment" pipelines that caused
 //  the mismatch the user reported: the per-attempt page and the dedicated
-//  /student/study-plan tab showed completely different content.
+//  /student/mastery-path tab showed completely different content.
 //
 //  Now this route is a thin server redirect to the unified study plan
 //  view. The student is sent to:
 //
-//    /student/study-plan?course=<courseId>&fromAttempt=<attemptId>
+//    /student/mastery-path?course=<courseId>&fromAttempt=<attemptId>
 //
 //  The main study plan page reads `fromAttempt` and surfaces an
 //  attempt-context banner ("From your <Assessment X> attempt — 67%")
@@ -33,9 +33,6 @@ export default async function StudentStudyPlanDetailPage({
 
   const { assessmentId, attemptId } = await params;
 
-  // Verify ownership AND fetch the courseId we need for the redirect
-  // target. We deliberately do the minimum query here — the unified page
-  // re-fetches everything it needs from /api/student/study-plan/smart.
   const attempt = await db.assessmentAttempt.findUnique({
     where: { id: attemptId, studentId: session.user.id },
     select: {
@@ -50,10 +47,10 @@ export default async function StudentStudyPlanDetailPage({
 
   const courseId = attempt.assessment.courseId;
   if (!courseId) {
-    redirect("/student/study-plan");
+    redirect("/student/mastery-path");
   }
 
   redirect(
-    `/student/study-plan?course=${courseId}&fromAttempt=${attemptId}`
+    `/student/mastery-path?course=${courseId}&fromAttempt=${attemptId}`
   );
 }

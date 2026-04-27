@@ -96,7 +96,7 @@ export default async function StudentProgressPage() {
         description="See where you stand across all your courses."
       >
         <Link
-          href="/student/study-plan/progress"
+          href="/student/mastery-path"
           className="inline-flex items-center gap-1.5 text-sm font-medium text-primary hover:underline"
         >
           View in Study Plan

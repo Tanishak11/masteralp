@@ -270,7 +270,7 @@ export default async function StudentCourseDetailPage({
                       )}
                     </div>
                     <Link
-                      href="/student/study-plan"
+                      href="/student/mastery-path"
                       className="text-sm font-medium text-primary hover:underline inline-flex items-center gap-1"
                     >
                       Open plan
@@ -538,7 +538,7 @@ export default async function StudentCourseDetailPage({
                 )}
               </div>
               <Link
-                href="/student/study-plan"
+                href="/student/mastery-path"
                 className="text-sm font-medium text-primary hover:underline inline-flex items-center gap-1"
               >
                 Open plan
