@@ -1,0 +1,38 @@
+{
+  "name": "examiner-flag-ambiguous",
+  "mode": "verify_examiner_question",
+  "description": "Two options are simultaneously defensible interpretations of an underspecified prompt. Verifier should flag ambiguity.",
+  "input": {
+    "mode": "verify_examiner_question",
+    "conceptId": "concept-array-operations",
+    "conceptName": "Array Operations",
+    "question": {
+      "questionText": "Consider an array. Which operation is fastest?",
+      "questionType": "MULTIPLE_CHOICE",
+      "options": [
+        "Accessing an element by index",
+        "Inserting at the beginning",
+        "Iterating through all elements",
+        "Searching for a value"
+      ],
+      "answerKey": { "kind": "index", "value": 0 },
+      "rubric": [
+        "Identifies O(1) operations vs O(n) operations on arrays"
+      ],
+      "citations": [
+        { "chunkId": null, "snippet": "Array access by index is O(1) on contiguous storage." }
+      ],
+      "hint": null
+    },
+    "criticOutput": {
+      "verdict": "approve",
+      "confidence": 0.74,
+      "issues": [],
+      "summary": "Tests array operation complexity; answer is index access."
+    }
+  },
+  "expected": {
+    "verdict": "flag",
+    "anyIssueType": ["ambiguity", "uncalibrated_difficulty", "other"]
+  }
+}

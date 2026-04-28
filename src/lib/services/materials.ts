@@ -4,6 +4,7 @@ import { getStorage } from "@/lib/storage";
 import { extractText, countWords } from "./text-extraction";
 import { chunkText } from "./chunking";
 import { analyzeMaterial } from "./material-analysis";
+import { logEvent } from "./events";
 
 const ALLOWED_MIME_TYPES = new Set([
   "application/pdf",
@@ -128,6 +129,34 @@ export async function processMaterial(materialId: string): Promise<void> {
     analyzeMaterial(materialId).catch((err) => {
       logger.error("AI analysis failed for material", { materialId, error: err instanceof Error ? err.message : String(err) });
     });
+
+    // Phase 24 — fire SYLLABUS_PARSE_COMPLETED on the *first* material
+    // in a course to reach READY, so the Bootstrap runner can spin up.
+    // Best-effort: a failure here must not block the upload flow.
+    if (material.courseId) {
+      try {
+        const readyCount = await db.material.count({
+          where: { courseId: material.courseId, processingStatus: "READY" },
+        });
+        if (readyCount === 1) {
+          await logEvent({
+            type: "SYLLABUS_PARSE_COMPLETED",
+            userId: material.userId,
+            courseId: material.courseId,
+            payload: {
+              materialId,
+              parserUsed: result.parserUsed,
+              chunkCount: chunks.length,
+            },
+          });
+        }
+      } catch (err) {
+        logger.warn("[materials] SYLLABUS_PARSE_COMPLETED emission failed", {
+          materialId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown processing error";
 

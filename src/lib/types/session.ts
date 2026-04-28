@@ -133,6 +133,32 @@ export interface SessionQuestionPublic {
 
 // ─── Answer feedback (returned after each answer) ─────────────────────────
 
+/**
+ * Phase 2 — Director's in-session intervention. Null when the engine
+ * proceeds normally (the vast majority of answers). Populated when the
+ * Director's heuristic fires for BRANCH_TO_PREREQ / ABORT / DEEPEN.
+ *
+ * The chosenPhase is informational for now (the engine continues on its
+ * own track); reasoningLine is what the SessionPlayer ribbon displays.
+ * Future phases will let the engine actually act on the chosenPhase.
+ */
+export interface DirectorIntervention {
+  chosenPhase:
+    | "WARMUP"
+    | "TEACH"
+    | "GUIDED"
+    | "MIXED"
+    | "BOSS"
+    | "RESCUE"
+    | "REFLECT"
+    | "BRANCH_TO_PREREQ"
+    | "ABORT"
+    | "DEEPEN"
+    | "COMPLETE";
+  reasoningLine: string;
+  agentsCalled: string[];
+}
+
 export interface AnswerFeedback {
   isCorrect: boolean;
   /** 0.0–1.0 score for text answers; 0 or 1 for MC. */
@@ -151,6 +177,8 @@ export interface AnswerFeedback {
   /** The next unanswered question, if any. */
   nextQuestion?: SessionQuestionPublic;
   progress: SessionProgress;
+  /** Phase 2: Director's in-session decision, when one fired. */
+  directorIntervention?: DirectorIntervention | null;
 }
 
 // ─── Progress tracking ────────────────────────────────────────────────────

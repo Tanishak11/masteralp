@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 
 import type { AgentTrace } from "@/lib/agents/types";
 import type {
@@ -23,7 +24,7 @@ interface Props {
   /// not. We always have a vm in this client — cold-start "no plan yet" is
   /// handled upstream by the server component returning <PlannerError /> or
   /// the page-level skeleton.
-  source: "lru" | "postgres" | "fresh";
+  source: "lru" | "postgres" | "fresh" | "director-cached" | "director-fresh";
   /// Stored agent trace, if available. LRU hits don't carry one — that's fine,
   /// the replay helper synthesizes equal-duration steps from the canonical
   /// narrative when no real durations exist.
@@ -51,6 +52,7 @@ type WhySource =
  * sheet animates in.
  */
 export function JourneyPathClient({ vm, courseId, source, trace, role }: Props) {
+  const router = useRouter();
   const [overlayVisible, setOverlayVisible] = useState(true);
   const [whyOpen, setWhyOpen] = useState(false);
   const [whySource, setWhySource] = useState<WhySource | null>(null);
@@ -66,8 +68,74 @@ export function JourneyPathClient({ vm, courseId, source, trace, role }: Props) 
     return () => clearTimeout(t);
   }, [status]);
 
+  // Subscribe to the Director SSE so the path tab live-updates when the
+  // working memory or plan changes. On state_patch we re-run the RSC; the
+  // page rebuilds its ViewModel with fresh data.
+  useEffect(() => {
+    const ctrl = new AbortController();
+    let cancelled = false;
+    let lastVersion = -1;
+
+    (async () => {
+      try {
+        const res = await fetch(
+          `/api/mastery-path/director/stream?courseId=${encodeURIComponent(courseId)}`,
+          { signal: ctrl.signal },
+        );
+        if (!res.ok || !res.body) return;
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buf = "";
+        while (!cancelled) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += decoder.decode(value, { stream: true });
+          const frames = buf.split("\n\n");
+          buf = frames.pop() ?? "";
+          for (const frame of frames) {
+            const lines = frame.split("\n");
+            let event = "";
+            let data = "";
+            for (const line of lines) {
+              if (line.startsWith("event: ")) event = line.slice(7);
+              else if (line.startsWith("data: ")) data = line.slice(6);
+            }
+            if (!event || !data) continue;
+            try {
+              const parsed = JSON.parse(data) as { version?: number };
+              if (event === "hello") {
+                if (typeof parsed.version === "number") {
+                  lastVersion = parsed.version;
+                }
+              } else if (event === "state_patch") {
+                if (
+                  typeof parsed.version === "number" &&
+                  parsed.version !== lastVersion
+                ) {
+                  lastVersion = parsed.version;
+                  // Director state changed — re-run the RSC to pick up
+                  // the fresh plan.
+                  router.refresh();
+                }
+              }
+            } catch {
+              // Malformed frame — ignore and continue.
+            }
+          }
+        }
+      } catch {
+        // Stream errored or aborted — fall back to whatever's on screen.
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      ctrl.abort();
+    };
+  }, [courseId, router]);
+
   const headline =
-    source === "fresh"
+    source === "fresh" || source === "director-fresh"
       ? "Building your personal path…"
       : "Replaying your last plan";
 

@@ -1,0 +1,15 @@
+{
+  "name": "low-transit",
+  "description": "Slow-learning concept: pTransit near the floor. Posterior should still discriminate, but EM has less signal so the param-error bound is looser.",
+  "params": {
+    "pInit": 0.1,
+    "pSlip": 0.08,
+    "pGuess": 0.3,
+    "pTransit": 0.06
+  },
+  "students": 8,
+  "T": 30,
+  "seed": 7,
+  "minPassRatio": 0.8,
+  "emMaxParamError": 0.35
+}

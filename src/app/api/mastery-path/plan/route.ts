@@ -3,7 +3,7 @@ import { z } from "zod/v4";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { apiError, isErrorResponse, requireAuth } from "@/lib/api-utils";
-import { getPathPlan } from "@/lib/agents/path-planner-runner";
+import { getDirectorPlan } from "@/lib/agents/director/runner";
 
 const querySchema = z.object({
   courseId: z.string().min(1),
@@ -37,7 +37,7 @@ export async function GET(req: Request) {
   if (!enrollment) return apiError("Not enrolled in this course", 404);
 
   try {
-    const plan = await getPathPlan({
+    const plan = await getDirectorPlan({
       studentId: auth.userId,
       courseId: enrollment.courseId,
       universityId: enrollment.course.universityId,
@@ -70,7 +70,7 @@ export async function POST(req: Request) {
   if (!enrollment) return apiError("Not enrolled in this course", 404);
 
   try {
-    const plan = await getPathPlan({
+    const plan = await getDirectorPlan({
       studentId: auth.userId,
       courseId: enrollment.courseId,
       universityId: enrollment.course.universityId,

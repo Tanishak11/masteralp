@@ -1,0 +1,29 @@
+{
+  "name": "diagnostician-flag-weak-evidence",
+  "mode": "verify_diagnostician_inference",
+  "description": "Posterior is heavily concentrated on a single misconception but evidenceCitations is empty AND only two responses are in the trace. Verifier should flag weak_evidence.",
+  "input": {
+    "mode": "verify_diagnostician_inference",
+    "studentId": "eval-student-diag-3",
+    "courseId": "eval-course-cs47",
+    "conceptId": "concept-tree-traversal",
+    "inference": {
+      "posteriorOverMisconceptions": [
+        { "misconceptionId": "mc-stack-vs-queue", "label": "Confuses DFS (stack) with BFS (queue)", "probability": 0.91 }
+      ],
+      "unknownBucketProb": 0.09,
+      "prereqGap": null,
+      "evidenceCitations": [],
+      "recommendedAction": "worked_example",
+      "rationale": "Student is confusing DFS and BFS."
+    },
+    "recentResponses": [
+      { "questionId": "q-tree-1", "isCorrect": false, "confidence": "MEDIUM", "timeMs": 30000, "errorTag": null },
+      { "questionId": "q-tree-2", "isCorrect": false, "confidence": "LOW",    "timeMs": 28000, "errorTag": null }
+    ]
+  },
+  "expected": {
+    "verdict": "flag",
+    "anyIssueType": ["weak_evidence", "posterior_inconsistency", "other"]
+  }
+}

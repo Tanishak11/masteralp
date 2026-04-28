@@ -11,6 +11,18 @@
     {
       "path": "/api/cron/weekly-digest",
       "schedule": "0 14 * * 0"
+    },
+    {
+      "path": "/api/cron/irt-calibrate",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/cron/bkt-fit",
+      "schedule": "30 4 * * *"
+    },
+    {
+      "path": "/api/cron/coverage-fill",
+      "schedule": "45 4 * * *"
     }
   ]
 }

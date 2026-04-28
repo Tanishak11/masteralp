@@ -9,16 +9,22 @@ import type {
   ExplainResponse,
   SessionPhase,
   ReflectionData,
+  DirectorIntervention,
 } from "@/lib/types/session";
 
 // Extended cache shape — adds a staging area for the next question so
 // feedback stays visible on the CURRENT question. The page component
 // calls `promoteNextQuestion()` when the user clicks "Next Question".
+//
+// Phase 2: also carries the Director's most recent intervention so the
+// SessionPlayer can render the streamed reasoning ribbon. Persists
+// across renders until the next mutation (or session navigation).
 export interface SessionCacheState extends SessionState {
   _pendingNext?: {
     question?: SessionQuestionPublic;
     phase: SessionPhase;
   };
+  _directorIntervention?: DirectorIntervention | null;
 }
 
 export function useSession(sessionId: string) {
@@ -79,6 +85,7 @@ export function useSession(sessionId: string) {
             question: feedback.nextQuestion,
             phase: feedback.nextPhase,
           },
+          _directorIntervention: feedback.directorIntervention ?? null,
         };
       });
 

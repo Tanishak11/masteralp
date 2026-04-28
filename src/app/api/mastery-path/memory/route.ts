@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import type { AgentMemoryType } from "@/generated/prisma/client";
 import { invalidatePathPlanCache } from "@/lib/agents/path-planner-runner";
+import { embedAndPersistNow } from "@/lib/services/embeddings";
 
 const MEMORY_TYPES = ["MISCONCEPTION", "PREFERENCE", "GOAL", "FACT", "BEHAVIOR"] as const;
 
@@ -100,6 +101,14 @@ export async function POST(req: Request) {
       courseId: true,
       updatedAt: true,
     },
+  });
+
+  // Phase 4 — embed the newly-created memory so semantic dedup works
+  // when agents later write similar entries. Best-effort, fire-and-forget.
+  void embedAndPersistNow({
+    refType: "AgentMemory",
+    refId: row.id,
+    text: parsed.data.content,
   });
 
   if (parsed.data.courseId) {

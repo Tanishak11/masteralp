@@ -5,7 +5,7 @@ interface Props {
   courseName: string;
   projectedGrade: { score: number; label: string };
   generatedAt: string;
-  source: "lru" | "postgres" | "fresh";
+  source: "lru" | "postgres" | "fresh" | "director-cached" | "director-fresh";
 }
 
 export function TodayHero({ studentName, courseName, projectedGrade, generatedAt, source }: Props) {

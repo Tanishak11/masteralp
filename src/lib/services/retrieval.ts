@@ -1,4 +1,6 @@
 import { db } from "@/lib/db";
+import { logger } from "@/lib/logger";
+import { embedText, vectorLiteral } from "@/lib/services/embeddings";
 
 // ───────────────────────────────────────────────────────────────────────────
 //  MasterAlp retrieval v2
@@ -522,4 +524,126 @@ export function extractCitedChunkIds(text: string | null | undefined): string[] 
     out.add(m[1]);
   }
   return Array.from(out);
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+//  Phase 4 — semantic retrieval (pgvector)
+//  ─────────────────
+//  Adjacent helper to retrieveChunks(). Pure cosine-similarity over chunks
+//  whose embedding column has been backfilled. Caller opts in by importing
+//  retrieveChunksSemantic() directly. Returns `RetrievedChunk[]` so it
+//  drops into the same downstream code path as the v2 pipeline.
+//
+//  The two helpers are intentionally separate during the cutover window
+//  so a pgvector hiccup never breaks the existing flow. Once the
+//  backfill is complete and recall benchmarks beat the v2 baseline,
+//  retrieveChunks() will start blending cosine into its v2 score.
+// ───────────────────────────────────────────────────────────────────────────
+
+export interface SemanticRetrievalOptions {
+  query: string;
+  /** Limit search to these materials. Empty = entire course / corpus. */
+  materialIds?: string[];
+  /** Max chunks to return. */
+  topK?: number;
+  /** Lower bound on cosine similarity. Below this, the chunk is dropped
+   *  even if it would otherwise rank in the top-k. */
+  minSimilarity?: number;
+  /** Audience filter. "student" excludes professor-only materials. */
+  audience?: "student" | "professor";
+}
+
+/**
+ * Pure semantic retrieval. Returns null when the query can't be embedded
+ * or when no chunks have embeddings yet — caller falls back to v2.
+ */
+export async function retrieveChunksSemantic(
+  options: SemanticRetrievalOptions,
+): Promise<RetrievedChunk[] | null> {
+  const {
+    query,
+    materialIds,
+    topK = 8,
+    minSimilarity = 0.2,
+    audience = "professor",
+  } = options;
+
+  const queryVec = await embedText(query);
+  if (!queryVec) return null;
+
+  const lit = vectorLiteral(queryVec);
+  // pgvector cosine distance: 1 - cosine_similarity. Order ASC.
+  // The `embedding IS NOT NULL` filter dodges legacy rows mid-backfill.
+  const filterByMat =
+    materialIds && materialIds.length > 0
+      ? `AND mc."materialId" = ANY($2::text[])`
+      : "";
+  const studentAudience = audience === "student";
+  const studentFilter = studentAudience ? `AND m."studentUse" = TRUE` : "";
+
+  const sql = `
+    SELECT
+      mc."id"            AS id,
+      mc."materialId"    AS "materialId",
+      m."title"          AS "materialTitle",
+      mc."text"          AS text,
+      mc."chunkIndex"    AS "chunkIndex",
+      mc."pageNumber"    AS "pageNumber",
+      mc."sectionTitle"  AS "sectionTitle",
+      mc."semanticLabel" AS "semanticLabel",
+      m."qualityScore"   AS "materialQuality",
+      (1 - (mc."embedding" <=> $1::vector)) AS similarity
+    FROM "material_chunks" mc
+    JOIN "materials" m ON m."id" = mc."materialId"
+    WHERE mc."embedding" IS NOT NULL
+      ${filterByMat}
+      ${studentFilter}
+    ORDER BY mc."embedding" <=> $1::vector ASC
+    LIMIT ${Math.max(1, Math.min(50, topK))}
+  `;
+
+  let rows: Array<{
+    id: string;
+    materialId: string;
+    materialTitle: string;
+    text: string;
+    chunkIndex: number;
+    pageNumber: number | null;
+    sectionTitle: string | null;
+    semanticLabel: string | null;
+    materialQuality: number | null;
+    similarity: number;
+  }> = [];
+
+  try {
+    rows =
+      materialIds && materialIds.length > 0
+        ? await db.$queryRawUnsafe(sql, lit, materialIds)
+        : await db.$queryRawUnsafe(sql, lit);
+  } catch (err) {
+    logger.warn("retrieveChunksSemantic: query failed", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
+
+  if (rows.length === 0) return [];
+
+  return rows
+    .filter((r) => Number.isFinite(r.similarity) && r.similarity >= minSimilarity)
+    .map((r) => ({
+      id: r.id,
+      materialId: r.materialId,
+      materialTitle: r.materialTitle,
+      text: r.text,
+      chunkIndex: r.chunkIndex,
+      pageNumber: r.pageNumber,
+      sectionTitle: r.sectionTitle,
+      relevanceScore: r.similarity,
+      matchReasons: [
+        `semantic match (cosine ${r.similarity.toFixed(3)})`,
+      ],
+      materialQuality: r.materialQuality,
+      semanticLabel: r.semanticLabel,
+    }));
 }

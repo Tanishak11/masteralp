@@ -1,0 +1,15 @@
+{
+  "name": "skewed-cohort",
+  "description": "High-ability cohort (mean θ = 1.0) on the same balanced bank. Tests that the selector adapts and doesn't waste items at θ = 0.",
+  "studentCount": 30,
+  "bankSize": 60,
+  "studentAbilityMean": 1.0,
+  "studentAbilityStd": 0.8,
+  "bankBMin": -2.0,
+  "bankBMax": 2.0,
+  "bankAMin": 0.7,
+  "bankAMax": 1.5,
+  "seed": 73,
+  "maxMeanItems": 12,
+  "maxMAE": 0.45
+}

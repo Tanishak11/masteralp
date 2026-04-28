@@ -13,6 +13,11 @@ import {
   computeRetention,
 } from "@/lib/services/forgetting-risk";
 import { invalidatePathPlanCache } from "@/lib/agents/path-planner-runner";
+import {
+  readKnowledgeState,
+  safeUpdateKnowledgeState,
+} from "@/lib/services/knowledge-state";
+import { DEFAULT_BKT_PARAMS } from "@/lib/services/bkt";
 
 function calculateMasteryFromResponses(
   responses: ConceptResponse[]
@@ -83,6 +88,7 @@ export async function updateConceptMastery(
       isCorrect: { not: null },
     },
     select: {
+      id: true,
       isCorrect: true,
       confidence: true,
       attempt: { select: { submittedAt: true } },
@@ -96,7 +102,30 @@ export async function updateConceptMastery(
     answeredAt: r.attempt.submittedAt ?? new Date(),
   }));
 
-  const result = calculateMasteryFromResponses(mapped);
+  const heuristic = calculateMasteryFromResponses(mapped);
+
+  // ── Phase 8: BKT update ──────────────────────────────────────────────
+  // Walk the suffix of responses that haven't been seen by KnowledgeState
+  // yet (one BKT step per response, in order). The pKnown returned by
+  // the *final* update is the source of truth for the persisted score.
+  const existingKS = await readKnowledgeState(studentId, conceptId);
+  const alreadyProcessed = existingKS?.responseCount ?? 0;
+  const unprocessed = responses.slice(alreadyProcessed);
+  let pKnown = existingKS?.pKnown ?? DEFAULT_BKT_PARAMS.pInit;
+  for (const r of unprocessed) {
+    const updated = await safeUpdateKnowledgeState({
+      studentId,
+      conceptId,
+      courseId,
+      isCorrect: r.isCorrect!,
+      responseId: r.id,
+      at: r.attempt.submittedAt ?? new Date(),
+    });
+    if (updated) pKnown = updated.pKnown;
+  }
+
+  const score = Math.round(pKnown * 100);
+  const level = masteryLevelFromScore(score);
 
   const existing = await db.conceptMastery.findUnique({
     where: { studentId_conceptId: { studentId, conceptId } },
@@ -131,9 +160,9 @@ export async function updateConceptMastery(
 
   const snapshot: MasterySnapshot = {
     date: new Date().toISOString(),
-    score: result.score,
-    level: result.level,
-    hasMisconceptions: result.hasMisconceptions,
+    score,
+    level,
+    hasMisconceptions: heuristic.hasMisconceptions,
     stability: newStability,
     retention,
   };
@@ -142,10 +171,10 @@ export async function updateConceptMastery(
   await db.conceptMastery.upsert({
     where: { studentId_conceptId: { studentId, conceptId } },
     update: {
-      score: result.score,
-      level: result.level,
-      hasMisconceptions: result.hasMisconceptions,
-      isUnstable: result.isUnstable,
+      score,
+      level,
+      hasMisconceptions: heuristic.hasMisconceptions,
+      isUnstable: heuristic.isUnstable,
       responseCount: mapped.length,
       lastAssessedAt: new Date(),
       history: JSON.parse(JSON.stringify(history)),
@@ -154,15 +183,23 @@ export async function updateConceptMastery(
       studentId,
       conceptId,
       courseId,
-      score: result.score,
-      level: result.level,
-      hasMisconceptions: result.hasMisconceptions,
-      isUnstable: result.isUnstable,
+      score,
+      level,
+      hasMisconceptions: heuristic.hasMisconceptions,
+      isUnstable: heuristic.isUnstable,
       responseCount: mapped.length,
       lastAssessedAt: new Date(),
       history: JSON.parse(JSON.stringify(history)),
     },
   });
+
+  const result: MasteryScore = {
+    score,
+    level,
+    hasMisconceptions: heuristic.hasMisconceptions,
+    isUnstable: heuristic.isUnstable,
+    misconceptionCount: heuristic.misconceptionCount,
+  };
 
   await logEvent({
     type: "MASTERY_UPDATED",
@@ -170,12 +207,13 @@ export async function updateConceptMastery(
     courseId,
     conceptId,
     payload: {
-      score: result.score,
-      level: result.level,
-      hasMisconceptions: result.hasMisconceptions,
-      isUnstable: result.isUnstable,
+      score,
+      level,
+      hasMisconceptions: heuristic.hasMisconceptions,
+      isUnstable: heuristic.isUnstable,
       stability: newStability,
       retention,
+      pKnown,
     },
   });
 

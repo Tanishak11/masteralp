@@ -8,6 +8,7 @@ import { TodayHero } from "@/components/features/mastery-path/today/TodayHero";
 import { BestNextAction } from "@/components/features/mastery-path/today/BestNextAction";
 import { PlannerError } from "@/components/features/mastery-path/today/PlannerError";
 import { ResumeTutorCard } from "@/components/features/mastery-path/today/ResumeTutorCard";
+import { NudgeBanner } from "@/components/features/mastery-path/nudges/NudgeBanner";
 
 export const dynamic = "force-dynamic";
 
@@ -54,6 +55,8 @@ export default async function TodayPage({ params }: Props) {
         generatedAt={plan.generatedAt}
         source={plan.source}
       />
+      {/* Phase 6 — Atlas Pings. Renders only when an urgent nudge exists. */}
+      <NudgeBanner courseId={enrollment.courseId} />
       <BestNextAction action={plan.payload.bestNextAction} courseId={enrollment.courseId} />
       <ResumeTutorCard studentId={session.user.id} courseId={enrollment.courseId} />
     </div>

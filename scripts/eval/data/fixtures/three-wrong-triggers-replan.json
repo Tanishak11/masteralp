@@ -1,0 +1,14 @@
+{
+  "name": "three-wrong-triggers-replan",
+  "description": "Exercises THREE_WRONG: three consecutive wrong RESPONSE_ANSWERED events must elevate from tick to replan on the third wrong.",
+  "events": [
+    { "type": "RESPONSE_ANSWERED", "payload": { "isCorrect": false, "conceptId": "c1" } },
+    { "type": "RESPONSE_ANSWERED", "payload": { "isCorrect": false, "conceptId": "c1" } },
+    { "type": "RESPONSE_ANSWERED", "payload": { "isCorrect": false, "conceptId": "c1" } }
+  ],
+  "expected": {
+    "finalConsecutiveCorrect": 0,
+    "finalConsecutiveWrong": 3,
+    "expectAtLeastOneReplan": true
+  }
+}

@@ -3,7 +3,7 @@
 import { useState, useCallback, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
-import { Loader2 } from "lucide-react";
+import { Loader2, Sparkles } from "lucide-react";
 import { useSession } from "@/hooks/use-session";
 import { SessionTopBar } from "@/components/features/session/session-top-bar";
 import { LearnPhase } from "@/components/features/session/learn-phase";
@@ -169,6 +169,11 @@ export function SessionPlayer({ sessionId, exitHref, topChrome, onReflectionSubm
         </div>
       )}
 
+      {/* Phase 2 — Director's reasoning ribbon. Shown when the in-session
+          decision engine fired an intervention on the last answer. Soft,
+          non-blocking; fades out on the next mutation. */}
+      <DirectorRibbon intervention={state._directorIntervention} />
+
       <div className="flex-1">
         <AnimatePresence mode="wait">
           {state.currentPhase === "WARMUP" && state.currentQuestion && (
@@ -322,6 +327,7 @@ export function SessionPlayer({ sessionId, exitHref, topChrome, onReflectionSubm
                   session.submitReflection.isPending ||
                   session.completeSession.isPending
                 }
+                sessionId={sessionId}
               />
             </motion.div>
           )}
@@ -338,5 +344,49 @@ export function SessionPlayer({ sessionId, exitHref, topChrome, onReflectionSubm
         </AnimatePresence>
       </div>
     </div>
+  );
+}
+
+/**
+ * Phase 2 — Director's reasoning ribbon.
+ *
+ * Renders the one-line rationale streamed from the in-session decision
+ * engine after the last answer. Three intervention kinds get distinct
+ * tones (DEEPEN = celebratory, BRANCH_TO_PREREQ = soft, ABORT = warm).
+ * Returns null when no intervention is active.
+ */
+function DirectorRibbon({
+  intervention,
+}: {
+  intervention?: import("@/lib/types/session").DirectorIntervention | null;
+}) {
+  if (!intervention) return null;
+
+  const tone =
+    intervention.chosenPhase === "DEEPEN"
+      ? "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-100"
+      : intervention.chosenPhase === "ABORT"
+        ? "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-100"
+        : "border-sky-200 bg-sky-50 text-sky-900 dark:border-sky-900 dark:bg-sky-950/50 dark:text-sky-100";
+
+  return (
+    <motion.div
+      key={`director-ribbon-${intervention.chosenPhase}-${intervention.reasoningLine}`}
+      initial={{ opacity: 0, y: -6 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, y: -6 }}
+      transition={{ duration: 0.24 }}
+      data-testid="director-ribbon"
+      className="mx-auto w-full max-w-2xl px-4 pt-3 sm:px-6"
+    >
+      <div
+        role="status"
+        aria-live="polite"
+        className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-sm ${tone}`}
+      >
+        <Sparkles className="mt-0.5 size-4 shrink-0" aria-hidden />
+        <p className="leading-snug">{intervention.reasoningLine}</p>
+      </div>
+    </motion.div>
   );
 }

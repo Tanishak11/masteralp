@@ -18,7 +18,19 @@ function createPrismaClient() {
 }
 
 function getPrismaClient(): PrismaClient {
-  if (globalForPrisma.prisma && !("studySession" in globalForPrisma.prisma)) {
+  // Drop a stale cached client when the schema has grown new models the
+  // running process doesn't know about yet (dev hot-reload after a
+  // `prisma generate`). Add new models here as they're introduced.
+  if (
+    globalForPrisma.prisma &&
+    (!("studySession" in globalForPrisma.prisma) ||
+      !("directorState" in globalForPrisma.prisma) ||
+      !("sessionDirectorDecision" in globalForPrisma.prisma) ||
+      !("embeddingJob" in globalForPrisma.prisma) ||
+      !("strategicPlan" in globalForPrisma.prisma) ||
+      !("atlasNudge" in globalForPrisma.prisma) ||
+      !("reflectionScore" in globalForPrisma.prisma))
+  ) {
     globalForPrisma.prisma = undefined as unknown as PrismaClient;
   }
   if (!globalForPrisma.prisma) {

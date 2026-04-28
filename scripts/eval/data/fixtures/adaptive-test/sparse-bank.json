@@ -1,0 +1,15 @@
+{
+  "name": "sparse-bank",
+  "description": "Tighter bank (only 20 items) tests robustness when the selector runs out of well-bracketed items and has to settle.",
+  "studentCount": 25,
+  "bankSize": 20,
+  "studentAbilityMean": 0.0,
+  "studentAbilityStd": 1.0,
+  "bankBMin": -1.5,
+  "bankBMax": 1.5,
+  "bankAMin": 0.8,
+  "bankAMax": 1.4,
+  "seed": 421,
+  "maxMeanItems": 12,
+  "maxMAE": 0.55
+}

@@ -1,0 +1,10 @@
+{
+  "generatedAt": "2026-04-27T00:00:00.000Z",
+  "model": null,
+  "_comment": "Placeholder baseline — n=0 disables the 2σ guard until a real baseline is seeded. Run `pnpm tsx scripts/eval/verifier-snapshot.ts --update-baseline` once the harness is producing stable agreement rates (n ≥ ~10 per mode for the 2σ band to be meaningful). Live LLM eval — runs nightly, not per-PR.",
+  "modes": {
+    "strategist": { "agreementRate": 0, "n": 0 },
+    "examiner": { "agreementRate": 0, "n": 0 },
+    "diagnostician": { "agreementRate": 0, "n": 0 }
+  }
+}

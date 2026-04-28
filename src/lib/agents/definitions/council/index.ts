@@ -1,0 +1,76 @@
+/**
+ * The Council — seven specialist agents.
+ *
+ * Wired live in Phase 3+:
+ *   - Tactician      (hot — Phase 3 hot path)
+ *   - Strategist     (warm — Phase 5)
+ *   - Diagnostician  (hot — Phase 2 in-session loop, Phase 13 cohort)
+ *   - Pedagogue      (hot — Phase 2)
+ *   - Curator        (warm — Phase 5+)
+ *   - Coach          (hot — Phase 6 nudges, Phase 35 density)
+ *   - Examiner       (heavy — Phase 7)
+ *
+ * All seven definitions live behind a typed CouncilAgentDef. The
+ * `councilCall` dispatcher in `../../council/dispatch.ts` is the only
+ * entry point — direct `runAgent` against a council agent is allowed
+ * for tests but never in production code.
+ */
+
+export { tacticianAgent, tacticianInputSchema } from "./tactician";
+export type { TacticianInput } from "./tactician";
+
+export { strategistAgent, strategistInputSchema, strategistOutputSchema } from "./strategist";
+export type { StrategistInput, StrategistOutput } from "./strategist";
+
+export { diagnosticianAgent, diagnosticianInputSchema, diagnosticianOutputSchema } from "./diagnostician";
+export type { DiagnosticianInput, DiagnosticianOutput } from "./diagnostician";
+
+export { pedagogueAgent, pedagogueInputSchema, pedagogueOutputSchema } from "./pedagogue";
+export type { PedagogueInput, PedagogueOutput } from "./pedagogue";
+
+export { curatorAgent, curatorInputSchema, curatorOutputSchema } from "./curator";
+export type { CuratorInput, CuratorOutput } from "./curator";
+
+export { coachAgent, coachInputSchema, coachOutputSchema } from "./coach";
+export type { CoachInput, CoachOutput } from "./coach";
+
+export { examinerAgent, examinerInputSchema, examinerOutputSchema } from "./examiner";
+export type { ExaminerInput, ExaminerOutput } from "./examiner";
+
+export { criticAgent, criticInputSchema, criticOutputSchema } from "./critic";
+export type { CriticInput, CriticOutput } from "./critic";
+
+// Phase 26 — Verifier. Selective second-look on high-stakes upstream outputs.
+export { verifierAgent, verifierInputSchema, verifierOutputSchema } from "./verifier";
+export type { VerifierInput, VerifierOutput } from "./verifier";
+
+// Phase 24 — Bootstrap Council. Cold-start trio for day-one course skeleton.
+export {
+  curriculumArchitectAgent,
+  curriculumArchitectInputSchema,
+  curriculumArchitectOutputSchema,
+} from "./bootstrap/curriculum-architect";
+export type {
+  CurriculumArchitectInput,
+  CurriculumArchitectOutput,
+} from "./bootstrap/curriculum-architect";
+
+export {
+  misconceptionHypothesizerAgent,
+  misconceptionHypothesizerInputSchema,
+  misconceptionHypothesizerOutputSchema,
+} from "./bootstrap/misconception-hypothesizer";
+export type {
+  MisconceptionHypothesizerInput,
+  MisconceptionHypothesizerOutput,
+} from "./bootstrap/misconception-hypothesizer";
+
+export {
+  questionComposerColdstartAgent,
+  questionComposerColdstartInputSchema,
+  questionComposerColdstartOutputSchema,
+} from "./bootstrap/question-composer-coldstart";
+export type {
+  QuestionComposerColdstartInput,
+  QuestionComposerColdstartOutput,
+} from "./bootstrap/question-composer-coldstart";

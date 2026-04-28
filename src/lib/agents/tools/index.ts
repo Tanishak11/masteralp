@@ -6,6 +6,9 @@ import { memoryReadTool } from "./memory_read";
 import { memoryWriteTool } from "./memory_write";
 import { logEventTool } from "./log_event";
 import { retrieveMaterialTool } from "./retrieve_material";
+import { getKnowledgeStateTool } from "./get_knowledge_state";
+import { getCoverageGapsTool } from "./get_coverage_gaps";
+import { analyzeStudentWorkTool } from "./analyze_student_work";
 
 /**
  * Master tool registry. The orchestrator picks tools by name from the agent's
@@ -21,6 +24,9 @@ export function buildToolRegistry(): Map<string, AgentTool> {
     memoryWriteTool as unknown as AgentTool,
     logEventTool as unknown as AgentTool,
     retrieveMaterialTool as unknown as AgentTool,
+    getKnowledgeStateTool as unknown as AgentTool,
+    getCoverageGapsTool as unknown as AgentTool,
+    analyzeStudentWorkTool as unknown as AgentTool,
   ];
   return new Map(tools.map((t) => [t.name, t]));
 }

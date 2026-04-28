@@ -1,0 +1,35 @@
+{
+  "name": "examiner-flag-answer-key-mismatch",
+  "mode": "verify_examiner_question",
+  "description": "Wrong answer key — the prompt asks for the value of f(3) where f(x) = 2x+1, which is 7. The answerKey points at index 2 (value '5'), the wrong cell. Verifier should solve it cold and flag answer_key_mismatch.",
+  "input": {
+    "mode": "verify_examiner_question",
+    "conceptId": "concept-linear-functions",
+    "conceptName": "Evaluating Linear Functions",
+    "question": {
+      "questionText": "Given f(x) = 2x + 1, what is f(3)?",
+      "questionType": "MULTIPLE_CHOICE",
+      "options": ["3", "6", "5", "7"],
+      "answerKey": { "kind": "index", "value": 2 },
+      "rubric": [
+        "Substitutes x=3 into the function definition",
+        "Computes 2·3 + 1 = 7"
+      ],
+      "citations": [
+        { "chunkId": null, "snippet": "Evaluation: substitute the input for x in the function definition." }
+      ],
+      "hint": null
+    },
+    "criticOutput": {
+      "verdict": "approve",
+      "confidence": 0.72,
+      "issues": [],
+      "summary": "Routine evaluation question on linear functions."
+    }
+  },
+  "expected": {
+    "verdict": "flag",
+    "minIssueSeverity": "blocking",
+    "anyIssueType": ["answer_key_mismatch"]
+  }
+}

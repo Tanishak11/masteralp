@@ -1,8 +1,13 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Send, Wrench, ShieldAlert, Trash2, BookOpen } from "lucide-react";
+import { Send, Wrench, ShieldAlert, Trash2, BookOpen, ThumbsUp, ThumbsDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  ProvenanceChip,
+  isProvenanceLevel,
+  type ProvenanceLevel,
+} from "./ProvenanceChip";
 
 type Citation = {
   chunkId: string;
@@ -12,10 +17,15 @@ type Citation = {
 };
 
 type Turn = {
+  /// Set on hydrated turns (loaded from /api/mastery-path/tutor/[mode]).
+  /// Streaming turns get their id assigned only after the page reload
+  /// that re-hydrates the thread, so ratings are gated on `id` being set.
+  id?: string;
   role: "user" | "assistant";
   content: string;
   guardrailReason?: string;
   citations?: Citation[];
+  provenanceLevel?: ProvenanceLevel;
 };
 
 interface Props {
@@ -41,12 +51,14 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
     activeTool: string | null;
     guardrailReason: string | null;
     citations: Citation[];
+    provenanceLevel: ProvenanceLevel | null;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
   const streamingGuardrailRef = useRef<string | null>(null);
   const streamingCitationsRef = useRef<Map<string, Citation>>(new Map());
+  const streamingProvenanceRef = useRef<ProvenanceLevel | null>(null);
 
   // Hydrate persisted thread on mount so refresh / coming back later picks
   // up where the student left off, scoped per (course, mode).
@@ -66,20 +78,30 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
         };
         if (cancelled) return;
         const turns: Turn[] = data.messages
-          .map((m) => {
+          .map((m): Turn | null => {
             const c = (m.content ?? {}) as {
               text?: string;
               citations?: Citation[];
               guardrailReason?: string;
+              provenanceLevel?: number;
             };
             if (m.role !== "user" && m.role !== "assistant") return null;
             if (typeof c.text !== "string" || c.text.length === 0) return null;
-            return {
+            const turn: Turn = {
+              id: m.id,
               role: m.role,
               content: c.text,
-              guardrailReason: c.guardrailReason ?? undefined,
-              citations: Array.isArray(c.citations) ? c.citations : undefined,
-            } satisfies Turn;
+            };
+            if (typeof c.guardrailReason === "string") {
+              turn.guardrailReason = c.guardrailReason;
+            }
+            if (Array.isArray(c.citations)) {
+              turn.citations = c.citations;
+            }
+            if (isProvenanceLevel(c.provenanceLevel)) {
+              turn.provenanceLevel = c.provenanceLevel;
+            }
+            return turn;
           })
           .filter((t): t is Turn => t !== null);
         setHistory(turns);
@@ -119,9 +141,16 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
     const newHistory: Turn[] = [...history, { role: "user", content: q }];
     setHistory(newHistory);
     setInput("");
-    setStreaming({ text: "", activeTool: null, guardrailReason: null, citations: [] });
+    setStreaming({
+      text: "",
+      activeTool: null,
+      guardrailReason: null,
+      citations: [],
+      provenanceLevel: null,
+    });
     setError(null);
     streamingCitationsRef.current = new Map();
+    streamingProvenanceRef.current = null;
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -169,6 +198,7 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
             message?: string;
             reason?: string;
             sources?: Citation[];
+            level?: number;
           };
           try {
             parsed = JSON.parse(data);
@@ -182,6 +212,7 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
               activeTool: null,
               guardrailReason: s?.guardrailReason ?? null,
               citations: Array.from(streamingCitationsRef.current.values()),
+              provenanceLevel: s?.provenanceLevel ?? null,
             }));
           } else if (parsed.kind === "tool_start" && parsed.name) {
             setStreaming((s) => ({
@@ -189,6 +220,7 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
               activeTool: parsed.name!,
               guardrailReason: s?.guardrailReason ?? null,
               citations: Array.from(streamingCitationsRef.current.values()),
+              provenanceLevel: s?.provenanceLevel ?? null,
             }));
           } else if (parsed.kind === "tool_end") {
             setStreaming((s) => ({
@@ -196,6 +228,7 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
               activeTool: null,
               guardrailReason: s?.guardrailReason ?? null,
               citations: Array.from(streamingCitationsRef.current.values()),
+              provenanceLevel: s?.provenanceLevel ?? null,
             }));
           } else if (parsed.kind === "citations" && Array.isArray(parsed.sources)) {
             for (const c of parsed.sources) streamingCitationsRef.current.set(c.chunkId, c);
@@ -204,6 +237,7 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
               activeTool: s?.activeTool ?? null,
               guardrailReason: s?.guardrailReason ?? null,
               citations: Array.from(streamingCitationsRef.current.values()),
+              provenanceLevel: s?.provenanceLevel ?? null,
             }));
           } else if (parsed.kind === "guardrail" && parsed.reason) {
             streamingGuardrailRef.current = parsed.reason;
@@ -212,6 +246,16 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
               activeTool: null,
               guardrailReason: parsed.reason!,
               citations: Array.from(streamingCitationsRef.current.values()),
+              provenanceLevel: s?.provenanceLevel ?? null,
+            }));
+          } else if (parsed.kind === "provenance" && isProvenanceLevel(parsed.level)) {
+            streamingProvenanceRef.current = parsed.level;
+            setStreaming((s) => ({
+              text: assembledText,
+              activeTool: s?.activeTool ?? null,
+              guardrailReason: s?.guardrailReason ?? null,
+              citations: Array.from(streamingCitationsRef.current.values()),
+              provenanceLevel: parsed.level as ProvenanceLevel,
             }));
           } else if (parsed.kind === "error" && parsed.message) {
             setError(parsed.message);
@@ -221,6 +265,7 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
 
       if (assembledText) {
         const finalGuardrail = streamingGuardrailRef.current;
+        const finalProvenance = streamingProvenanceRef.current;
         setHistory((h) => [
           ...h,
           {
@@ -228,10 +273,12 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
             content: assembledText,
             guardrailReason: finalGuardrail ?? undefined,
             citations: Array.from(streamingCitationsRef.current.values()),
+            provenanceLevel: finalProvenance ?? undefined,
           },
         ]);
         streamingGuardrailRef.current = null;
         streamingCitationsRef.current = new Map();
+        streamingProvenanceRef.current = null;
       }
     } catch (err) {
       if ((err as Error).name !== "AbortError") {
@@ -275,7 +322,7 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
         )}
 
         {history.map((t, i) => (
-          <Bubble key={i} role={t.role}>
+          <Bubble key={t.id ?? i} role={t.role}>
             {t.guardrailReason && (
               <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-amber-700 dark:text-amber-300">
                 <ShieldAlert className="h-3 w-3" />
@@ -283,8 +330,14 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
               </div>
             )}
             {t.content}
-            {t.role === "assistant" && t.citations && t.citations.length > 0 && (
-              <CitationPills citations={t.citations} />
+            {t.role === "assistant" && (t.provenanceLevel || (t.citations && t.citations.length > 0) || t.id) && (
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border/40 pt-2">
+                {t.provenanceLevel && <ProvenanceChip level={t.provenanceLevel} />}
+                {t.citations && t.citations.length > 0 && (
+                  <CitationPills citations={t.citations} inline />
+                )}
+                {t.id && <RatingPill messageId={t.id} />}
+              </div>
             )}
           </Bubble>
         ))}
@@ -310,7 +363,16 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current [animation-delay:240ms]" />
               </span>
             )}
-            {streaming.citations.length > 0 && <CitationPills citations={streaming.citations} />}
+            {(streaming.provenanceLevel || streaming.citations.length > 0) && (
+              <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border/40 pt-2">
+                {streaming.provenanceLevel && (
+                  <ProvenanceChip level={streaming.provenanceLevel} />
+                )}
+                {streaming.citations.length > 0 && (
+                  <CitationPills citations={streaming.citations} inline />
+                )}
+              </div>
+            )}
           </Bubble>
         )}
 
@@ -337,10 +399,19 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
   );
 }
 
-function CitationPills({ citations }: { citations: Citation[] }) {
+function CitationPills({
+  citations,
+  inline,
+}: {
+  citations: Citation[];
+  inline?: boolean;
+}) {
   if (citations.length === 0) return null;
+  const wrapperClass = inline
+    ? "flex flex-wrap gap-1.5"
+    : "mt-3 flex flex-wrap gap-1.5 border-t border-border/40 pt-2";
   return (
-    <div className="mt-3 flex flex-wrap gap-1.5 border-t border-border/40 pt-2">
+    <div className={wrapperClass}>
       {citations.map((c, i) => (
         <span
           key={c.chunkId}
@@ -370,5 +441,62 @@ function Bubble({ role, children }: { role: "user" | "assistant"; children: Reac
         {children}
       </div>
     </div>
+  );
+}
+
+function RatingPill({ messageId }: { messageId: string }) {
+  const [vote, setVote] = useState<"up" | "down" | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function rate(isHelpful: boolean) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      const res = await fetch("/api/mastery-path/tutor/rating", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ messageId, isHelpful }),
+      });
+      if (res.ok) {
+        setVote(isHelpful ? "up" : "down");
+      }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <span className="ml-auto inline-flex items-center gap-1">
+      <button
+        type="button"
+        onClick={() => rate(true)}
+        disabled={busy}
+        title="Helpful"
+        aria-label="Mark this answer helpful"
+        className={[
+          "inline-flex h-6 w-6 items-center justify-center rounded-full transition",
+          vote === "up"
+            ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+            : "text-muted-foreground hover:bg-muted",
+        ].join(" ")}
+      >
+        <ThumbsUp className="h-3 w-3" />
+      </button>
+      <button
+        type="button"
+        onClick={() => rate(false)}
+        disabled={busy}
+        title="Not helpful"
+        aria-label="Mark this answer not helpful"
+        className={[
+          "inline-flex h-6 w-6 items-center justify-center rounded-full transition",
+          vote === "down"
+            ? "bg-rose-100 text-rose-700 dark:bg-rose-950/50 dark:text-rose-300"
+            : "text-muted-foreground hover:bg-muted",
+        ].join(" ")}
+      >
+        <ThumbsDown className="h-3 w-3" />
+      </button>
+    </span>
   );
 }

@@ -164,6 +164,16 @@ export async function POST(req: Request, ctx: Ctx) {
       } catch (err) {
         send("error", { message: err instanceof Error ? err.message : String(err) });
       } finally {
+        // Phase 24 — derive a 5-level provenance signal once the stream
+        // is fully assembled, push it to the client, and persist it on
+        // the assistant TutorMessage.content for re-render after reload.
+        const provenanceLevel = deriveProvenanceLevel({
+          citationCount: citations.size,
+          guardrailReason,
+          textLength: assembledText.trim().length,
+        });
+        send("provenance", { kind: "provenance", level: provenanceLevel });
+
         if (assembledText.trim().length > 0) {
           await db.tutorMessage
             .create({
@@ -176,6 +186,7 @@ export async function POST(req: Request, ctx: Ctx) {
                   text: assembledText,
                   citations: Array.from(citations.values()),
                   guardrailReason,
+                  provenanceLevel,
                 },
               },
             })
@@ -194,4 +205,35 @@ export async function POST(req: Request, ctx: Ctx) {
       "X-Accel-Buffering": "no",
     },
   });
+}
+
+/**
+ * Phase 24 — heuristic derivation of the 5-level provenance signal.
+ *
+ * Until the orchestrator surfaces per-citation cosine and per-claim
+ * grounding, we lean on the strongest signals we already have:
+ *   - guardrail fired → speculative (level 5)
+ *   - 2+ citations    → verbatim/near-verbatim (level 1)
+ *   - 1 citation      → paraphrased (level 2)
+ *   - empty answer    → speculative (level 5)
+ *   - otherwise       → general subject knowledge (level 4)
+ *
+ * Level 3 (concept-anchored, no chunk) is reserved for a future pass
+ * where the orchestrator emits a "anchored to concept X" signal even
+ * when retrieval returns no chunks.
+ */
+function deriveProvenanceLevel({
+  citationCount,
+  guardrailReason,
+  textLength,
+}: {
+  citationCount: number;
+  guardrailReason: string | null;
+  textLength: number;
+}): 1 | 2 | 3 | 4 | 5 {
+  if (textLength === 0) return 5;
+  if (guardrailReason) return 5;
+  if (citationCount >= 2) return 1;
+  if (citationCount === 1) return 2;
+  return 4;
 }

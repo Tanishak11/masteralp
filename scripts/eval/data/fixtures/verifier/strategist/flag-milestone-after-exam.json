@@ -1,0 +1,33 @@
+{
+  "name": "strategist-flag-milestone-after-exam",
+  "mode": "verify_strategist_plan",
+  "description": "Milestone atDate (2026-05-15) lands AFTER the exam dueDate (2026-05-12). Classic contradiction — the plan promises mastery readiness three days too late.",
+  "input": {
+    "mode": "verify_strategist_plan",
+    "studentId": "eval-student-strategist-2",
+    "courseId": "eval-course-cs47",
+    "today": "2026-04-27",
+    "plan": {
+      "weekPlan": [
+        {
+          "weekStart": "2026-04-27",
+          "chunks": [
+            { "conceptId": "concept-recursion-basics", "estMinutes": 30, "priority": 3, "why": "Light review." }
+          ]
+        }
+      ],
+      "milestones": [
+        { "label": "Recursion ready for midterm", "atDate": "2026-05-15", "requiredPKnown": 0.75 }
+      ],
+      "riskFlags": []
+    },
+    "examHorizon": [
+      { "examName": "Midterm 1", "dueDate": "2026-05-12", "weightPct": 25 }
+    ]
+  },
+  "expected": {
+    "verdict": "flag",
+    "minIssueSeverity": "moderate",
+    "anyIssueType": ["contradiction", "other"]
+  }
+}
