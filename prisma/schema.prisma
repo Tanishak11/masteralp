@@ -278,6 +278,12 @@ enum LearningEventType {
   /// Phase 12 — operator promoted a new RetrievalWeights version; it now
   /// drives retrieveChunks() blend constants for every audience.
   RETRIEVAL_WEIGHTS_PROMOTED
+  /// Phase 12 — operator promoted a new PhasePolicyVersion. The Director
+  /// will consult it on every phase decision (PR-3b).
+  PHASE_POLICY_PROMOTED
+  /// Phase 12 — Tactician decision logged with stateFingerprint. The 24h
+  /// joiner cron later patches the row with the observed outcome.
+  PHASE_DECISION_LOGGED
 }
 
 enum SessionStatus {
@@ -505,6 +511,10 @@ model User {
   /// Phase 11 — line-by-line vision analyses of photographed work.
   workAnalyses WorkAnalysis[]
 
+  /// Phase 12 — every Tactician phase choice for this student, joined to
+  /// the next 24h of behavior by the outcome-joiner cron.
+  phaseDecisionOutcomes PhaseDecisionOutcome[]
+
   @@index([universityId])
   @@index([role])
   @@index([approvalStatus, role])
@@ -585,6 +595,9 @@ model Course {
 
   /// Phase 11 — vision-tutor analyses scoped to this course.
   workAnalyses WorkAnalysis[]
+
+  /// Phase 12 — Tactician phase decisions scoped to this course.
+  phaseDecisionOutcomes PhaseDecisionOutcome[]
 
   @@unique([code, term, universityId])
   @@index([professorId])
@@ -3386,6 +3399,66 @@ model PromptCandidate {
   @@index([agentId, generatedAt(sort: Desc)])
   @@index([agentId, promotedAt(sort: Desc)])
   @@map("prompt_candidates")
+}
+
+/// Phase 12 — versioned phase-decision policy artifact. PR-3a ships the
+/// schema only (rows accumulate as the trainer lands in PR-3b once
+/// production data is sufficient). The `policyJson` payload is opaque;
+/// callers will hold an ONNX artifact pointer + metadata.
+/// At most one row is "active" (promotedAt set, retiredAt null) — enforced
+/// by a partial unique index defined in the migration.
+model PhasePolicyVersion {
+  id          String    @id
+  version     Int       @unique
+  policyJson  Json
+  evalScore   Float?
+  promotedAt  DateTime?
+  promotedBy  String?
+  retiredAt   DateTime?
+  createdAt   DateTime  @default(now())
+  notes       String?
+
+  @@index([promotedAt(sort: Desc)])
+  @@map("phase_policy_versions")
+}
+
+/// Phase 12 — every Tactician phase decision is logged here. The 24h
+/// outcome-joiner cron (scripts/jobs/phase-outcomes-join.ts) backfills
+/// `outcomePayload` + `masteredWithinHours` once enough time has passed
+/// to observe how the student responded.
+///
+/// This becomes the offline RL training corpus for PR-3b; v1 just
+/// accumulates rows. `policyVersion` and `policyOverrideApplied` are
+/// populated only after PR-3b's live override seam ships.
+model PhaseDecisionOutcome {
+  id                    String    @id @default(cuid())
+  decisionAt            DateTime  @default(now())
+  studentId             String
+  courseId              String
+  conceptId             String?
+  /// Soft FK to director_ticks. Useful for cross-referencing the trace
+  /// the Tactician produced for this decision.
+  directorTickId        String?
+  /// Normalized JSON state vector at decision time — the input the
+  /// future RL policy will be trained on.
+  stateFingerprint      Json
+  /// Discrete phase the Tactician picked (e.g. bestNextAction.kind).
+  chosenPhase           String
+  tacticianConfidence   Float?
+  policyVersion         Int?
+  policyOverrideApplied Boolean   @default(false)
+  /// Filled in by the 24h joiner cron with attempts, mastery delta, etc.
+  outcomePayload        Json?
+  /// Denormalized convenience field — null until joined.
+  masteredWithinHours   Float?
+  outcomeJoinedAt       DateTime?
+
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, courseId, decisionAt])
+  @@index([conceptId, decisionAt])
+  @@map("phase_decision_outcomes")
 }
 
 /// Phase 12 — versioned blend constants for src/lib/services/retrieval.ts.

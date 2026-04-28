@@ -44,6 +44,13 @@ export default async function OpsLearningLoopPage() {
     rwActive,
     rwPending,
     rwHistory,
+    pdoCount7d,
+    pdoUnjoinedCount,
+    pdoOverrideCount,
+    pdoByPhase,
+    pdoOldest,
+    ppActive,
+    ppHistory,
   ] = await Promise.all([
     db.promptCandidate.findMany({
       where: { promotedAt: null, retiredAt: null },
@@ -81,7 +88,52 @@ export default async function OpsLearningLoopPage() {
       orderBy: { version: "desc" },
       take: 10,
     }),
+    db.phaseDecisionOutcome.count({
+      where: { decisionAt: { gte: since7 } },
+    }),
+    db.phaseDecisionOutcome.count({
+      where: { outcomeJoinedAt: null },
+    }),
+    db.phaseDecisionOutcome.count({
+      where: {
+        decisionAt: { gte: since7 },
+        policyOverrideApplied: true,
+      },
+    }),
+    db.phaseDecisionOutcome.groupBy({
+      by: ["chosenPhase"],
+      where: { decisionAt: { gte: since7 }, outcomeJoinedAt: { not: null } },
+      _count: { id: true },
+      _avg: { masteredWithinHours: true },
+    }),
+    db.phaseDecisionOutcome.findFirst({
+      orderBy: { decisionAt: "asc" },
+      select: { decisionAt: true },
+    }),
+    db.phasePolicyVersion.findFirst({
+      where: { promotedAt: { not: null }, retiredAt: null },
+      orderBy: { promotedAt: "desc" },
+    }),
+    db.phasePolicyVersion.findMany({
+      orderBy: { version: "desc" },
+      take: 10,
+    }),
   ]);
+
+  // Mastery-rate per phase (count of rows where masteredWithinHours not null
+  // / total joined for that phase). groupBy can't compute conditionals.
+  const pdoMasteryByPhase = await db.phaseDecisionOutcome.groupBy({
+    by: ["chosenPhase"],
+    where: {
+      decisionAt: { gte: since7 },
+      outcomeJoinedAt: { not: null },
+      masteredWithinHours: { not: null },
+    },
+    _count: { id: true },
+  });
+  const pdoMasteryMap = new Map(
+    pdoMasteryByPhase.map((r) => [r.chosenPhase, r._count.id]),
+  );
 
   // Pass rate per agent (last 30d). groupBy can't compute conditionals so do
   // a second pass with a manual count.
@@ -518,21 +570,166 @@ export default async function OpsLearningLoopPage() {
         </CardContent>
       </Card>
 
-      {/* ── Pillar 3 placeholder ─────────────────────────────────────────── */}
+      {/* ── Pillar 3: Phase-decision policy ──────────────────────────────── */}
       <Card>
         <CardHeader>
-          <CardTitle className="font-medium text-muted-foreground">
-            Pillar 3 — Phase-decision policy{" "}
-            <Badge variant="secondary" className="ml-2">
-              next PR
-            </Badge>
+          <CardTitle className="font-medium">
+            Pillar 3 — Phase-decision policy
           </CardTitle>
           <CardDescription>
-            <code>PhaseDecisionOutcome</code> logging + override seam land in
-            PR-3a; offline CQL trainer + ONNX inference in PR-3b once enough
-            production decisions accumulate (~3 weeks post-launch).
+            Every Tactician phase choice is logged with a state fingerprint;
+            the 24h joiner cron patches the row with the observed outcome.
+            Once enough decisions accumulate, PR-3b ships an offline CQL
+            trainer + ONNX inference and the override seam goes live.
           </CardDescription>
         </CardHeader>
+        <CardContent>
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 mb-4">
+            <StatCard
+              label="Decisions · 7d"
+              value={pdoCount7d.toLocaleString()}
+              icon={Activity}
+              trend={{
+                value: pdoOldest?.decisionAt
+                  ? `since ${format(pdoOldest.decisionAt, "MMM d")}`
+                  : "no data",
+                positive: true,
+              }}
+            />
+            <StatCard
+              label="Unjoined backlog"
+              value={pdoUnjoinedCount.toLocaleString()}
+              icon={Clock}
+              trend={{
+                value: pdoUnjoinedCount === 0 ? "all caught up" : "joiner pending",
+                positive: pdoUnjoinedCount === 0,
+              }}
+            />
+            <StatCard
+              label="Override rate · 7d"
+              value={
+                pdoCount7d > 0
+                  ? `${((pdoOverrideCount / pdoCount7d) * 100).toFixed(1)}%`
+                  : "—"
+              }
+              icon={Sparkles}
+              trend={{
+                value: ppActive ? `policy v${ppActive.version} active` : "no policy",
+                positive: ppActive !== null,
+              }}
+            />
+            <StatCard
+              label="Active policy"
+              value={ppActive ? `v${ppActive.version}` : "—"}
+              icon={CheckCircle2}
+              trend={{
+                value:
+                  ppActive?.evalScore !== null && ppActive?.evalScore !== undefined
+                    ? `eval ${(ppActive.evalScore * 100).toFixed(1)}%`
+                    : "stub seam",
+                positive: ppActive !== null,
+              }}
+            />
+          </div>
+
+          <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Outcomes by phase (7d, joined only)
+          </div>
+          {pdoByPhase.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-2">
+              No joined outcomes yet. The joiner cron at 05:15 UTC backfills
+              rows older than 24h. Decisions accumulate as soon as the
+              Director runs.
+            </p>
+          ) : (
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-xs text-muted-foreground text-left">
+                  <th className="pb-1">Phase</th>
+                  <th className="pb-1 tabular-nums text-right">Decisions</th>
+                  <th className="pb-1 tabular-nums text-right">Mastery rate</th>
+                  <th className="pb-1 tabular-nums text-right">
+                    Mean hrs to mastery
+                  </th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {pdoByPhase
+                  .sort((a, b) => b._count.id - a._count.id)
+                  .map((row) => {
+                    const mastered = pdoMasteryMap.get(row.chosenPhase) ?? 0;
+                    const masteryRate =
+                      row._count.id > 0 ? mastered / row._count.id : 0;
+                    return (
+                      <tr key={row.chosenPhase}>
+                        <td className="py-1.5 font-mono text-xs">
+                          {row.chosenPhase}
+                        </td>
+                        <td className="py-1.5 tabular-nums text-right">
+                          {row._count.id}
+                        </td>
+                        <td className="py-1.5 tabular-nums text-right">
+                          {(masteryRate * 100).toFixed(1)}%
+                        </td>
+                        <td className="py-1.5 tabular-nums text-right">
+                          {row._avg.masteredWithinHours !== null
+                            ? row._avg.masteredWithinHours.toFixed(1)
+                            : "—"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+              </tbody>
+            </table>
+          )}
+
+          <div className="mb-2 mt-6 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Policy version history
+          </div>
+          {ppHistory.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-2">
+              No policy versions yet. The d3rlpy trainer ships in PR-3b once
+              ~10K decisions are logged (≈3 weeks of production data).
+            </p>
+          ) : (
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-xs text-muted-foreground text-left">
+                  <th className="pb-1">Version</th>
+                  <th className="pb-1">Created</th>
+                  <th className="pb-1">Promoted</th>
+                  <th className="pb-1">Retired</th>
+                  <th className="pb-1 tabular-nums text-right">Eval</th>
+                  <th className="pb-1">Notes</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {ppHistory.map((row) => (
+                  <tr key={row.id}>
+                    <td className="py-1.5 font-mono text-xs">v{row.version}</td>
+                    <td className="py-1.5 text-xs text-muted-foreground">
+                      {format(row.createdAt, "MMM d, HH:mm")}
+                    </td>
+                    <td className="py-1.5 text-xs text-muted-foreground">
+                      {row.promotedAt ? format(row.promotedAt, "MMM d, HH:mm") : "—"}
+                    </td>
+                    <td className="py-1.5 text-xs text-muted-foreground">
+                      {row.retiredAt ? format(row.retiredAt, "MMM d, HH:mm") : "—"}
+                    </td>
+                    <td className="py-1.5 tabular-nums text-right">
+                      {row.evalScore !== null
+                        ? `${(row.evalScore * 100).toFixed(1)}%`
+                        : "—"}
+                    </td>
+                    <td className="py-1.5 text-xs text-muted-foreground max-w-md truncate">
+                      {row.notes ?? "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </CardContent>
       </Card>
     </>
   );

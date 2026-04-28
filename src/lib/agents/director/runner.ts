@@ -9,6 +9,11 @@ import {
   seedDirectorState,
   updateDirectorState,
 } from "./state";
+import {
+  buildStateFingerprint,
+  logPhaseDecisionOutcome,
+  maybeApplyPhasePolicyOverride,
+} from "./phase-policy";
 
 /**
  * Director runner — Phase 1 entry point.
@@ -104,7 +109,43 @@ export async function getDirectorPlan(opts: {
     },
   });
 
-  const payload: PathPlannerOutput = result.output;
+  // Phase 12c — phase-decision policy override seam. v1 always returns
+  // null; PR-3b swaps in ONNX inference behind the same contract so this
+  // runner doesn't change again. The Tactician's output is the floor;
+  // override only fires when the policy is more confident.
+  const tacticianOutput = result.output;
+  const tacticianConfidence =
+    typeof tacticianOutput.bestNextAction?.why?.evidence?.confidencePct === "number"
+      ? tacticianOutput.bestNextAction.why.evidence.confidencePct / 100
+      : null;
+  const decisionConceptId = tacticianOutput.bestNextAction?.conceptId ?? null;
+  const stateFingerprint = buildStateFingerprint({
+    workingMemory: cachedSnapshot?.workingMemory ?? null,
+    tacticianOutput,
+  });
+  const policyOverride = await maybeApplyPhasePolicyOverride({
+    studentId,
+    courseId,
+    conceptId: decisionConceptId,
+    stateFingerprint,
+    tacticianOutput,
+    tacticianConfidence,
+  });
+  const payload: PathPlannerOutput = policyOverride?.payload ?? tacticianOutput;
+
+  // Fire-and-forget log for the offline RL training corpus. NEVER block a
+  // plan refresh on this write — the row is observability + future training,
+  // not a user-facing path.
+  void logPhaseDecisionOutcome({
+    studentId,
+    courseId,
+    conceptId: decisionConceptId,
+    directorTickId: null,
+    stateFingerprint,
+    chosenPhase: tacticianOutput.bestNextAction?.kind ?? "unknown",
+    tacticianConfidence,
+    policyOverride,
+  });
 
   const generatedAt = new Date();
   const expiresAt = new Date(generatedAt.getTime() + SOFT_TTL_MS);
