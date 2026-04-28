@@ -2,6 +2,14 @@ import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import type { PathPlannerOutput } from "../definitions/path-planner";
 import type { WorkingMemory } from "./state";
+import {
+  featurizeState,
+  getActivePolicy,
+  runInference,
+  type PolicyAction,
+} from "./phase-policy-inference";
+
+const POLICY_OVERRIDE_MARGIN = 0.10;
 
 // ───────────────────────────────────────────────────────────────────────────
 //  Phase 12 Pillar 3 — Phase-decision policy override seam.
@@ -64,8 +72,21 @@ export type PhasePolicyOverrideResult = {
 
 /**
  * Consult the active PhasePolicyVersion (if any) and decide whether to
- * override the Tactician's chosen action. v1 always returns null — see
- * the file header for the PR-3b contract.
+ * override the Tactician's chosen action.
+ *
+ * Override fires when:
+ *   1. there is an active (promotedAt set, retiredAt null) PhasePolicyVersion;
+ *   2. the policy's argmax differs from the Tactician's bestNextAction.kind;
+ *   3. policyConfidence ≥ tacticianConfidence + POLICY_OVERRIDE_MARGIN.
+ *
+ * When all three hold, return the Tactician's payload with `bestNextAction.kind`
+ * swapped to the policy's prediction. Other fields (title, why, evidence,
+ * estimatedMinutes) are kept verbatim — the dashboard logs the override
+ * and the trainer's next iteration can use the (state, override) pair as
+ * a positive or negative example based on the joined outcome.
+ *
+ * Returns null on any failure (no active policy, weights validation
+ * failed, inference threw). Failures must NEVER block a plan refresh.
  */
 export async function maybeApplyPhasePolicyOverride(args: {
   studentId: string;
@@ -75,13 +96,55 @@ export async function maybeApplyPhasePolicyOverride(args: {
   tacticianOutput: PathPlannerOutput;
   tacticianConfidence: number | null;
 }): Promise<PhasePolicyOverrideResult | null> {
-  // PR-3a stub: no policy promoted yet, so nothing to override.
-  // PR-3b implementation will:
-  //   1. const active = await getActivePhasePolicy()
-  //   2. const inference = await runOnnx(active.modelPath, stateFingerprint)
-  //   3. if (inference.confidence > (tacticianConfidence ?? 0) + 0.10) return override
-  //   4. else return null
-  return null;
+  let active: Awaited<ReturnType<typeof getActivePolicy>> = null;
+  try {
+    active = await getActivePolicy();
+  } catch (err) {
+    logger.warn("maybeApplyPhasePolicyOverride: getActivePolicy threw", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
+  if (!active) return null;
+
+  let inference: ReturnType<typeof runInference>;
+  try {
+    inference = runInference(featurizeState(args.stateFingerprint), active.weights);
+  } catch (err) {
+    logger.warn("maybeApplyPhasePolicyOverride: inference threw", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
+
+  const tacticianKind = args.tacticianOutput.bestNextAction?.kind as
+    | PolicyAction
+    | undefined;
+  if (!tacticianKind) return null;
+  if (inference.predictedAction === tacticianKind) {
+    // Policy agrees — no override, but the agreement is itself useful
+    // training signal. Caller is responsible for logging.
+    return null;
+  }
+  const tacticianFloor = args.tacticianConfidence ?? 0;
+  if (inference.confidence < tacticianFloor + POLICY_OVERRIDE_MARGIN) {
+    return null;
+  }
+
+  // Override the Tactician's kind. The bestNextAction enum is the same
+  // shape as ACTION_SPACE, so the swap is type-safe.
+  const overridden: PathPlannerOutput = {
+    ...args.tacticianOutput,
+    bestNextAction: {
+      ...args.tacticianOutput.bestNextAction,
+      kind: inference.predictedAction,
+    },
+  };
+  return {
+    payload: overridden,
+    policyVersion: active.version,
+    reason: `policy v${active.version} predicted ${inference.predictedAction} @ confidence=${inference.confidence.toFixed(3)} vs tactician=${tacticianFloor.toFixed(3)} (margin ${POLICY_OVERRIDE_MARGIN})`,
+  };
 }
 
 /**

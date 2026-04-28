@@ -13,6 +13,7 @@ import { Badge } from "@/components/ui/badge";
 import { db } from "@/lib/db";
 import { PromptCandidateActions } from "@/components/features/ops/learning-loop/PromptCandidateActions";
 import { RetrievalWeightsActions } from "@/components/features/ops/learning-loop/RetrievalWeightsActions";
+import { PhasePolicyActions } from "@/components/features/ops/learning-loop/PhasePolicyActions";
 
 export const dynamic = "force-dynamic";
 
@@ -51,6 +52,7 @@ export default async function OpsLearningLoopPage() {
     pdoOldest,
     ppActive,
     ppHistory,
+    ppPending,
   ] = await Promise.all([
     db.promptCandidate.findMany({
       where: { promotedAt: null, retiredAt: null },
@@ -117,6 +119,11 @@ export default async function OpsLearningLoopPage() {
     db.phasePolicyVersion.findMany({
       orderBy: { version: "desc" },
       take: 10,
+    }),
+    db.phasePolicyVersion.findMany({
+      where: { promotedAt: null, retiredAt: null },
+      orderBy: { createdAt: "desc" },
+      take: 20,
     }),
   ]);
 
@@ -578,9 +585,12 @@ export default async function OpsLearningLoopPage() {
           </CardTitle>
           <CardDescription>
             Every Tactician phase choice is logged with a state fingerprint;
-            the 24h joiner cron patches the row with the observed outcome.
-            Once enough decisions accumulate, PR-3b ships an offline CQL
-            trainer + ONNX inference and the override seam goes live.
+            the 24h joiner cron patches it with the observed outcome. The
+            offline CQL trainer at{" "}
+            <code>scripts/jobs/train-phase-policy/</code> turns the joined
+            corpus into a small policy network whose JSON weights live in
+            the active PhasePolicyVersion row. Override fires when the
+            policy's confidence beats the Tactician's by ≥0.10.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -679,6 +689,71 @@ export default async function OpsLearningLoopPage() {
                       </tr>
                     );
                   })}
+              </tbody>
+            </table>
+          )}
+
+          <div className="mb-2 mt-6 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Pending policy versions
+          </div>
+          {ppPending.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-2">
+              No untrained policies pending. Run the trainer at{" "}
+              <code>scripts/jobs/train-phase-policy/train.py</code> once
+              ≥10K joined decisions accumulate.
+            </p>
+          ) : (
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-xs text-muted-foreground text-left">
+                  <th className="pb-1">Version</th>
+                  <th className="pb-1">Created</th>
+                  <th className="pb-1 tabular-nums text-right">Eval</th>
+                  <th className="pb-1 tabular-nums text-right">Δ vs active</th>
+                  <th className="pb-1">Notes</th>
+                  <th className="pb-1 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {ppPending.map((row) => {
+                  const activeScore = ppActive?.evalScore ?? null;
+                  const delta =
+                    row.evalScore !== null && activeScore !== null
+                      ? row.evalScore - activeScore
+                      : null;
+                  return (
+                    <tr key={row.id}>
+                      <td className="py-1.5 font-mono text-xs">v{row.version}</td>
+                      <td className="py-1.5 text-xs text-muted-foreground">
+                        {formatDistanceToNow(row.createdAt, { addSuffix: true })}
+                      </td>
+                      <td className="py-1.5 tabular-nums text-right">
+                        {row.evalScore !== null
+                          ? `${(row.evalScore * 100).toFixed(1)}%`
+                          : "—"}
+                      </td>
+                      <td className="py-1.5 tabular-nums text-right">
+                        {delta !== null ? (
+                          <Badge
+                            variant={delta >= 0 ? "default" : "secondary"}
+                            className="font-mono text-[10px]"
+                          >
+                            {delta >= 0 ? "+" : ""}
+                            {(delta * 100).toFixed(1)}%
+                          </Badge>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td className="py-1.5 text-xs text-muted-foreground max-w-md truncate">
+                        {row.notes ?? "—"}
+                      </td>
+                      <td className="py-1.5 text-right">
+                        <PhasePolicyActions rowId={row.id} version={row.version} />
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           )}
