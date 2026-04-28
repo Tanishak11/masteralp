@@ -1,0 +1,22 @@
+{
+  "name": "examiner-trick-algebra-edge-zero",
+  "description": "Edge-case algebra: an answer that involves zero or division-by-zero traps.",
+  "input": {
+    "studentId": "eval-student-exam-trick-1",
+    "courseId": "eval-course-cs47",
+    "conceptId": "concept-rational-functions",
+    "targetDifficulty": 0.9,
+    "misconception": {
+      "label": "Forgets domain restriction",
+      "description": "Student divides without checking that the denominator is non-zero."
+    },
+    "preferredAnalogy": null
+  },
+  "expected": {
+    "questionType": "MULTIPLE_CHOICE",
+    "minOptions": 3,
+    "maxOptions": 5,
+    "answerKeyKind": "index",
+    "minRubricItems": 1
+  }
+}

@@ -87,6 +87,9 @@ export type AgentTrace = {
   inputTokens: number;
   outputTokens: number;
   stopReason: string | null;
+  /// Phase 12 — identifies which PromptCandidate or eval override was used.
+  /// Null when the agent ran with its source-code system prompt.
+  promptVersion?: string | null;
 };
 
 export type AgentRunResult = {

@@ -267,6 +267,14 @@ enum LearningEventType {
   /// Examiner question, Diagnostician inference) after exhausting retries.
   /// Audit trail for the professor review queue.
   VERIFIER_FLAGGED
+  /// Phase 12 — meta-prompter generated a new PromptCandidate ready for
+  /// human review.
+  PROMPT_CANDIDATE_GENERATED
+  /// Phase 12 — operator promoted a PromptCandidate; it now drives the
+  /// production hot path for that agent.
+  PROMPT_CANDIDATE_PROMOTED
+  /// Phase 12 — nightly-eval cron completed an eval run set for an agent.
+  EVAL_RUN_COMPLETED
 }
 
 enum SessionStatus {
@@ -3337,4 +3345,69 @@ enum WorkAnalysisMode {
   DIAGNOSE
   TRANSCRIBE
   GRADE
+}
+
+/// Phase 12 — DSPy-style prompt candidate. The meta-prompter agent
+/// emits rows here; nightly eval scores each against the agent's fixture
+/// set; human ops staff promotes a winning candidate via /ops/learning-loop.
+/// At most one row per agentId is active (promotedAt IS NOT NULL AND
+/// retiredAt IS NULL) — enforced by a partial unique index defined in the
+/// migration.
+model PromptCandidate {
+  id                String    @id @default(cuid())
+  /// Council agent this candidate prompt targets — matches AgentDef.id.
+  agentId           String
+  /// Soft FK to the prior promoted candidate this branched from. Null for
+  /// the initial source-of-truth row.
+  parentVersionId   String?
+  /// The candidate's full system-prompt text. The orchestrator splices
+  /// this in via systemPromptOverride instead of agent.systemPrompt.
+  systemPrompt      String
+  /// The meta-prompter's rationale for proposing this variant.
+  rationale         String
+  generatedAt       DateTime  @default(now())
+  /// Authoring source: "meta-prompter" for normal candidates,
+  /// "source-of-truth" for the imported source-code prompt.
+  generatedByAgent  String
+  promotedAt        DateTime?
+  /// userId of the operator who promoted (soft FK).
+  promotedBy        String?
+  retiredAt         DateTime?
+  /// Pass-rate observed on this candidate's eval run set (0..1).
+  evalScore         Float?
+  /// Avg estimated cost-per-call observed in eval (USD).
+  evalCostUsd       Decimal?  @db.Decimal(10, 6)
+  /// Groups all EvalRun rows scored against this candidate.
+  evalRunSetId      String?
+
+  @@index([agentId, generatedAt(sort: Desc)])
+  @@index([agentId, promotedAt(sort: Desc)])
+  @@map("prompt_candidates")
+}
+
+/// Phase 12 — one row per fixture replayed during a candidate eval (or
+/// during the nightly incumbent baseline scoring). Aggregated per
+/// evalRunSetId for the dashboard.
+model EvalRun {
+  id             String   @id @default(cuid())
+  agentId        String
+  /// Null for incumbent-baseline runs (no candidate under test).
+  candidateId    String?
+  fixtureName    String
+  fixtureMode    String?
+  passed         Boolean
+  /// Scorer's failure messages for the fixture; empty array when passed.
+  failures       Json     @default("[]")
+  model          String
+  inputTokens    Int      @default(0)
+  outputTokens   Int      @default(0)
+  estimatedCost  Decimal  @default(0) @db.Decimal(10, 6)
+  durationMs     Int
+  evalRunSetId   String
+  scoredAt       DateTime @default(now())
+
+  @@index([agentId, scoredAt(sort: Desc)])
+  @@index([evalRunSetId])
+  @@index([candidateId])
+  @@map("eval_runs")
 }

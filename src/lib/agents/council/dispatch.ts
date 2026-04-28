@@ -4,6 +4,7 @@ import { runAgent } from "../orchestrator";
 import { buildToolRegistry } from "../tools";
 import type { AgentTool, AgentContext } from "../types";
 import type { CouncilAgentDef, CouncilCallResult } from "./types";
+import { getActiveSystemPrompt } from "./active-prompt";
 
 /**
  * Council dispatch — Phase 3 entry point.
@@ -33,10 +34,35 @@ export async function councilCall<
   registry?: Map<string, AgentTool>;
   /// Optional override; defaults to 1 (one retry on validation failure).
   validationRetries?: number;
+  /// Phase 12 — explicit prompt override (used by the eval runner). When
+  /// omitted, dispatch consults the active-prompt cache for any
+  /// PromptCandidate promoted for this agent.id; cache miss = source-code
+  /// prompt.
+  systemPromptOverride?: string;
+  /// Phase 12 — explicit promptVersion label paired with an override. When
+  /// omitted alongside `systemPromptOverride`, defaults to "override". The
+  /// active-prompt cache supplies the candidate's id automatically.
+  promptVersion?: string;
 }): Promise<CouncilCallResult<Out>> {
   const { agent, ctx } = args;
   const registry = args.registry ?? buildToolRegistry();
   const maxRetries = args.validationRetries ?? 1;
+
+  // Phase 12 prompt resolution. Explicit overrides win (eval runs supply
+  // their own); otherwise consult the active-prompt cache for any
+  // PromptCandidate the operator has promoted for this agent. Cache miss
+  // (no row, expired entry, or DB error) leaves the override undefined and
+  // the orchestrator uses agent.systemPrompt.
+  let effectiveOverride = args.systemPromptOverride;
+  let effectiveVersion = args.promptVersion;
+  if (effectiveOverride && !effectiveVersion) effectiveVersion = "override";
+  if (!effectiveOverride) {
+    const active = await getActiveSystemPrompt(agent.id);
+    if (active) {
+      effectiveOverride = active.systemPrompt;
+      effectiveVersion = active.promptVersion;
+    }
+  }
 
   // Validate input on the way in so misuse fails close to the caller.
   const inputParse = agent.inputSchema.safeParse(args.input);
@@ -60,6 +86,8 @@ export async function councilCall<
       ctx,
       toolRegistry: registry,
       input: inputContent,
+      systemPromptOverride: effectiveOverride,
+      promptVersion: effectiveVersion ?? null,
     });
 
     if (!result.text) {
@@ -94,6 +122,7 @@ export async function councilCall<
       agentId: agent.id,
       output: validated.data as z.infer<Out>,
       trace: result.trace,
+      promptVersion: effectiveVersion,
     };
   }
 

@@ -1,0 +1,22 @@
+{
+  "name": "examiner-trick-loops-off-by-one",
+  "description": "Off-by-one loop bound — classic CS misconception.",
+  "input": {
+    "studentId": "eval-student-exam-trick-3",
+    "courseId": "eval-course-cs47",
+    "conceptId": "concept-loop-bounds",
+    "targetDifficulty": 0.7,
+    "misconception": {
+      "label": "Inclusive vs exclusive bound",
+      "description": "Student treats `i < n` and `i <= n` as interchangeable; misses the off-by-one."
+    },
+    "preferredAnalogy": null
+  },
+  "expected": {
+    "questionType": "MULTIPLE_CHOICE",
+    "minOptions": 3,
+    "maxOptions": 5,
+    "answerKeyKind": "index",
+    "minRubricItems": 1
+  }
+}

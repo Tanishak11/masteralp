@@ -1,0 +1,19 @@
+{
+  "name": "examiner-medium-types-generics",
+  "description": "Read a generic-typed function signature; identify what type the call returns.",
+  "input": {
+    "studentId": "eval-student-exam-med-4",
+    "courseId": "eval-course-cs47",
+    "conceptId": "concept-generics",
+    "targetDifficulty": 0.4,
+    "misconception": null,
+    "preferredAnalogy": null
+  },
+  "expected": {
+    "questionType": "MULTIPLE_CHOICE",
+    "minOptions": 3,
+    "maxOptions": 5,
+    "answerKeyKind": "index",
+    "minRubricItems": 1
+  }
+}

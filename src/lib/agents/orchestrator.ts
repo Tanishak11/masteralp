@@ -31,8 +31,16 @@ export async function runAgent(opts: {
   /// Either a one-shot prompt string OR a full message history (for tutor
   /// chat where prior turns matter).
   input: string | ChatMessageInput[];
+  /// Phase 12 — when set, replaces the agent's source-code systemPrompt for
+  /// this single call. Memory injection is still appended on top. Used by
+  /// the eval runner (candidate prompts) and by the active-prompt cache
+  /// (promoted PromptCandidate rows on the production hot path).
+  systemPromptOverride?: string;
+  /// Phase 12 — attribution label for the override. Flows into trace and
+  /// AIUsageEvent.feature so /ops/ai-spend slices spend by prompt version.
+  promptVersion?: string | null;
 }): Promise<AgentRunResult> {
-  const { agent, ctx, toolRegistry, input } = opts;
+  const { agent, ctx, toolRegistry, input, systemPromptOverride, promptVersion } = opts;
   const client = getAgentClient();
   const tools = pickTools(toolRegistry, agent.toolNames);
   const toolByName = new Map(tools.map((t) => [t.name, t]));
@@ -45,9 +53,10 @@ export async function runAgent(opts: {
         types: agent.memoryReadTypes,
       })
     : "";
+  const basePrompt = systemPromptOverride ?? agent.systemPrompt;
   const system = memoryBlock
-    ? `${agent.systemPrompt}\n\n## What you know about this student\n${memoryBlock}`
-    : agent.systemPrompt;
+    ? `${basePrompt}\n\n## What you know about this student\n${memoryBlock}`
+    : basePrompt;
 
   const messages: ChatMessage[] = [
     { role: "system", content: system },
@@ -65,6 +74,7 @@ export async function runAgent(opts: {
     inputTokens: 0,
     outputTokens: 0,
     stopReason: null,
+    promptVersion: promptVersion ?? null,
   };
 
   const maxTurns = agent.maxTurns ?? 8;
@@ -170,7 +180,7 @@ export async function runAgent(opts: {
     model,
     inputTokens: trace.inputTokens,
     outputTokens: trace.outputTokens,
-    feature: `agent:${agent.id}`,
+    feature: promptVersion ? `agent:${agent.id}:${promptVersion}` : `agent:${agent.id}`,
     userId: ctx.studentId,
     universityId: ctx.universityId ?? undefined,
     courseId: ctx.courseId ?? undefined,

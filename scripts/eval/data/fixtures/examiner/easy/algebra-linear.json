@@ -1,0 +1,19 @@
+{
+  "name": "examiner-easy-algebra-linear",
+  "description": "Easy linear equation; student is just learning to isolate the variable.",
+  "input": {
+    "studentId": "eval-student-exam-easy-1",
+    "courseId": "eval-course-cs47",
+    "conceptId": "concept-linear-equation",
+    "targetDifficulty": -1.0,
+    "misconception": null,
+    "preferredAnalogy": null
+  },
+  "expected": {
+    "questionType": "MULTIPLE_CHOICE",
+    "minOptions": 3,
+    "maxOptions": 5,
+    "answerKeyKind": "index",
+    "minRubricItems": 1
+  }
+}

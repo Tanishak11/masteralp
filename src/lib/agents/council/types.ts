@@ -41,6 +41,10 @@ export type CouncilCallResult<Out extends z.ZodTypeAny> = {
   output: z.infer<Out>;
   trace: AgentTrace;
   humanReviewRequired?: boolean;
+  /// Phase 12 — identifies the PromptCandidate / override version used for
+  /// this call. Mirrors trace.promptVersion. Undefined when the source-code
+  /// prompt is in effect.
+  promptVersion?: string;
 };
 
 /**

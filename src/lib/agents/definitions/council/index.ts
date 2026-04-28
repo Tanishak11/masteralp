@@ -74,3 +74,15 @@ export type {
   QuestionComposerColdstartInput,
   QuestionComposerColdstartOutput,
 } from "./bootstrap/question-composer-coldstart";
+
+// Phase 12 — Meta-Prompter. Generates candidate replacement system prompts
+// for underperforming council agents. Invoked nightly by the eval optimizer.
+export {
+  metaPrompterAgent,
+  metaPrompterInputSchema,
+  metaPrompterOutputSchema,
+} from "./meta-prompter";
+export type {
+  MetaPrompterInput,
+  MetaPrompterOutput,
+} from "./meta-prompter";

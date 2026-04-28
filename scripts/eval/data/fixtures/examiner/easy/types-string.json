@@ -1,0 +1,19 @@
+{
+  "name": "examiner-easy-types-string",
+  "description": "Easy type question — string vs number — for an introductory programmer.",
+  "input": {
+    "studentId": "eval-student-exam-easy-4",
+    "courseId": "eval-course-cs47",
+    "conceptId": "concept-types-primitive",
+    "targetDifficulty": -1.0,
+    "misconception": null,
+    "preferredAnalogy": null
+  },
+  "expected": {
+    "questionType": "MULTIPLE_CHOICE",
+    "minOptions": 3,
+    "maxOptions": 5,
+    "answerKeyKind": "index",
+    "minRubricItems": 1
+  }
+}
