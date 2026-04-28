@@ -12,6 +12,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { db } from "@/lib/db";
 import { PromptCandidateActions } from "@/components/features/ops/learning-loop/PromptCandidateActions";
+import { RetrievalWeightsActions } from "@/components/features/ops/learning-loop/RetrievalWeightsActions";
 
 export const dynamic = "force-dynamic";
 
@@ -34,32 +35,53 @@ export default async function OpsLearningLoopPage() {
   const since7 = subDays(new Date(), 7);
   const since30 = subDays(new Date(), 30);
 
-  const [pending, promotedThisWeek, recentPromotions, runs7d, runs30dByAgent] =
-    await Promise.all([
-      db.promptCandidate.findMany({
-        where: { promotedAt: null, retiredAt: null },
-        orderBy: { generatedAt: "desc" },
-        take: 25,
-      }),
-      db.promptCandidate.count({
-        where: { promotedAt: { gte: since7 } },
-      }),
-      db.promptCandidate.findMany({
-        where: { promotedAt: { not: null } },
-        orderBy: { promotedAt: "desc" },
-        take: 10,
-      }),
-      db.evalRun.aggregate({
-        where: { scoredAt: { gte: since7 } },
-        _count: { id: true },
-        _sum: { inputTokens: true, outputTokens: true, estimatedCost: true },
-      }),
-      db.evalRun.groupBy({
-        by: ["agentId"],
-        where: { scoredAt: { gte: since30 } },
-        _count: { id: true },
-      }),
-    ]);
+  const [
+    pending,
+    promotedThisWeek,
+    recentPromotions,
+    runs7d,
+    runs30dByAgent,
+    rwActive,
+    rwPending,
+    rwHistory,
+  ] = await Promise.all([
+    db.promptCandidate.findMany({
+      where: { promotedAt: null, retiredAt: null },
+      orderBy: { generatedAt: "desc" },
+      take: 25,
+    }),
+    db.promptCandidate.count({
+      where: { promotedAt: { gte: since7 } },
+    }),
+    db.promptCandidate.findMany({
+      where: { promotedAt: { not: null } },
+      orderBy: { promotedAt: "desc" },
+      take: 10,
+    }),
+    db.evalRun.aggregate({
+      where: { scoredAt: { gte: since7 } },
+      _count: { id: true },
+      _sum: { inputTokens: true, outputTokens: true, estimatedCost: true },
+    }),
+    db.evalRun.groupBy({
+      by: ["agentId"],
+      where: { scoredAt: { gte: since30 } },
+      _count: { id: true },
+    }),
+    db.retrievalWeights.findFirst({
+      where: { promotedAt: { not: null }, retiredAt: null },
+      orderBy: { promotedAt: "desc" },
+    }),
+    db.retrievalWeights.findMany({
+      where: { promotedAt: null, retiredAt: null },
+      orderBy: { createdAt: "desc" },
+      take: 20,
+    }),
+    db.retrievalWeights.findMany({
+      orderBy: { version: "desc" },
+      take: 10,
+    }),
+  ]);
 
   // Pass rate per agent (last 30d). groupBy can't compute conditionals so do
   // a second pass with a manual count.
@@ -323,22 +345,177 @@ export default async function OpsLearningLoopPage() {
         </CardContent>
       </Card>
 
-      {/* ── Pillar 2 placeholder ─────────────────────────────────────────── */}
+      {/* ── Pillar 2: Retrieval weights ──────────────────────────────────── */}
       <Card className="mb-6">
         <CardHeader>
-          <CardTitle className="font-medium text-muted-foreground">
-            Pillar 2 — Retrieval weights{" "}
-            <Badge variant="secondary" className="ml-2">
-              next PR
-            </Badge>
+          <CardTitle className="font-medium">
+            Pillar 2 — Retrieval weights
           </CardTitle>
           <CardDescription>
-            Cosine/signal blend integration + Bayesian weight tuning. Schema
-            and active-version cache land in PR-2 (Phase 12b). Until then,
-            retrieval uses the magic-number constants compiled into{" "}
-            <code>src/lib/services/retrieval.ts</code>.
+            Active blend constants for{" "}
+            <code>retrieveChunks()</code>. Tuned weekly by the Latin-Hypercube
+            optimizer over <code>scripts/eval/data/fixtures/retrieval/</code>.
+            Promote / reject from the pending queue below.
           </CardDescription>
         </CardHeader>
+        <CardContent>
+          {rwActive ? (
+            <div className="mb-4">
+              <p className="text-xs text-muted-foreground mb-1.5">
+                Active version{" "}
+                <Badge variant="default" className="font-mono ml-1">
+                  v{rwActive.version}
+                </Badge>{" "}
+                — promoted{" "}
+                {rwActive.promotedAt
+                  ? formatDistanceToNow(rwActive.promotedAt, {
+                      addSuffix: true,
+                    })
+                  : "—"}
+                {rwActive.evalScore !== null
+                  ? ` · recall@K=${(rwActive.evalScore * 100).toFixed(1)}%`
+                  : ""}
+              </p>
+              <pre className="text-[11px] bg-muted/40 rounded p-3 overflow-x-auto font-mono">
+                {JSON.stringify(rwActive.weights, null, 2)}
+              </pre>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground py-2">
+              No active row. Retrieval is using compiled defaults from{" "}
+              <code>retrieval-weights.ts</code>.
+            </p>
+          )}
+
+          <div className="mb-2 mt-4 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Pending optimizer trials
+          </div>
+          {rwPending.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-2">
+              No candidates waiting. The weekly tuner runs Sunday 06:00 UTC
+              and queues any trial that beats baseline; if{" "}
+              <code>scripts/eval/data/fixtures/retrieval/</code> is empty the
+              cron skips.
+            </p>
+          ) : (
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-xs text-muted-foreground text-left">
+                  <th className="pb-1">Version</th>
+                  <th className="pb-1">Generated</th>
+                  <th className="pb-1 tabular-nums text-right">α (signal)</th>
+                  <th className="pb-1 tabular-nums text-right">β (cosine)</th>
+                  <th className="pb-1 tabular-nums text-right">recall@K</th>
+                  <th className="pb-1 tabular-nums text-right">Δ vs active</th>
+                  <th className="pb-1 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {rwPending.map((row) => {
+                  const w = row.weights as Record<string, number> | null;
+                  const alpha = w?.alphaSignal ?? null;
+                  const beta = w?.betaCosine ?? null;
+                  const activeWeights = rwActive?.weights as
+                    | Record<string, number>
+                    | null;
+                  const activeScore = rwActive?.evalScore ?? null;
+                  const delta =
+                    row.evalScore !== null && activeScore !== null
+                      ? row.evalScore - activeScore
+                      : null;
+                  return (
+                    <tr key={row.id}>
+                      <td className="py-1.5 font-mono text-xs">
+                        v{row.version}
+                      </td>
+                      <td className="py-1.5 text-xs text-muted-foreground">
+                        {formatDistanceToNow(row.createdAt, {
+                          addSuffix: true,
+                        })}
+                      </td>
+                      <td className="py-1.5 tabular-nums text-right font-mono text-xs">
+                        {alpha !== null ? alpha.toFixed(3) : "—"}
+                      </td>
+                      <td className="py-1.5 tabular-nums text-right font-mono text-xs">
+                        {beta !== null ? beta.toFixed(3) : "—"}
+                      </td>
+                      <td className="py-1.5 tabular-nums text-right">
+                        {row.evalScore !== null
+                          ? `${(row.evalScore * 100).toFixed(1)}%`
+                          : "—"}
+                      </td>
+                      <td className="py-1.5 tabular-nums text-right">
+                        {delta !== null ? (
+                          <Badge
+                            variant={delta >= 0 ? "default" : "secondary"}
+                            className="font-mono text-[10px]"
+                          >
+                            {delta >= 0 ? "+" : ""}
+                            {(delta * 100).toFixed(1)}%
+                          </Badge>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td className="py-1.5 text-right">
+                        <RetrievalWeightsActions
+                          rowId={row.id}
+                          version={row.version}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          )}
+
+          <div className="mb-2 mt-6 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            Version history
+          </div>
+          {rwHistory.length === 0 ? (
+            <p className="text-sm text-muted-foreground py-2">—</p>
+          ) : (
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-xs text-muted-foreground text-left">
+                  <th className="pb-1">Version</th>
+                  <th className="pb-1">Created</th>
+                  <th className="pb-1">Promoted</th>
+                  <th className="pb-1">Retired</th>
+                  <th className="pb-1 tabular-nums text-right">recall@K</th>
+                  <th className="pb-1">Notes</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {rwHistory.map((row) => (
+                  <tr key={row.id}>
+                    <td className="py-1.5 font-mono text-xs">v{row.version}</td>
+                    <td className="py-1.5 text-xs text-muted-foreground">
+                      {format(row.createdAt, "MMM d, HH:mm")}
+                    </td>
+                    <td className="py-1.5 text-xs text-muted-foreground">
+                      {row.promotedAt
+                        ? format(row.promotedAt, "MMM d, HH:mm")
+                        : "—"}
+                    </td>
+                    <td className="py-1.5 text-xs text-muted-foreground">
+                      {row.retiredAt ? format(row.retiredAt, "MMM d, HH:mm") : "—"}
+                    </td>
+                    <td className="py-1.5 tabular-nums text-right">
+                      {row.evalScore !== null
+                        ? `${(row.evalScore * 100).toFixed(1)}%`
+                        : "—"}
+                    </td>
+                    <td className="py-1.5 text-xs text-muted-foreground max-w-md truncate">
+                      {row.notes ?? "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </CardContent>
       </Card>
 
       {/* ── Pillar 3 placeholder ─────────────────────────────────────────── */}

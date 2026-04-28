@@ -275,6 +275,9 @@ enum LearningEventType {
   PROMPT_CANDIDATE_PROMOTED
   /// Phase 12 — nightly-eval cron completed an eval run set for an agent.
   EVAL_RUN_COMPLETED
+  /// Phase 12 — operator promoted a new RetrievalWeights version; it now
+  /// drives retrieveChunks() blend constants for every audience.
+  RETRIEVAL_WEIGHTS_PROMOTED
 }
 
 enum SessionStatus {
@@ -3383,6 +3386,27 @@ model PromptCandidate {
   @@index([agentId, generatedAt(sort: Desc)])
   @@index([agentId, promotedAt(sort: Desc)])
   @@map("prompt_candidates")
+}
+
+/// Phase 12 — versioned blend constants for src/lib/services/retrieval.ts.
+/// At most one row per agentId is "active" (promotedAt set, retiredAt
+/// null) — enforced by a partial unique index in the migration.
+/// The shape of `weights` is RetrievalWeightsBag (see retrieval-weights.ts);
+/// stored as opaque JSON so future tuning targets plug in without a schema
+/// migration.
+model RetrievalWeights {
+  id          String    @id
+  version     Int       @unique
+  weights     Json
+  evalScore   Float?
+  promotedAt  DateTime?
+  promotedBy  String?
+  retiredAt   DateTime?
+  createdAt   DateTime  @default(now())
+  notes       String?
+
+  @@index([promotedAt(sort: Desc)])
+  @@map("retrieval_weights")
 }
 
 /// Phase 12 — one row per fixture replayed during a candidate eval (or
