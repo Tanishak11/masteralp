@@ -1,5 +1,6 @@
 import type { z } from "zod/v4";
 import type { AgentMemoryType } from "@/generated/prisma/client";
+import type { AgentCapturePayload } from "@/lib/types/atlas-edu";
 
 /**
  * Context threaded into every tool call. Injected by the orchestrator from the
@@ -95,4 +96,8 @@ export type AgentTrace = {
 export type AgentRunResult = {
   text: string;
   trace: AgentTrace;
+  /// Phase 20 — populated only when `ATLAS_EDU_TRACE_CAPTURE=1`. Carries the
+  /// full chat-completion request + raw OpenAI response + tool-call log so
+  /// `councilCall` can persist a training trace via `captureTrace`.
+  capture?: AgentCapturePayload;
 };

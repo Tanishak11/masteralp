@@ -4,6 +4,7 @@ import { strategistOutputSchema } from "./strategist";
 import { examinerOutputSchema } from "./examiner";
 import { criticOutputSchema } from "./critic";
 import { diagnosticianOutputSchema } from "./diagnostician";
+import { openResponseGraderOutputSchema } from "./open-response-grader";
 
 /**
  * Verifier — Phase 26. Selective second-look agent on high-stakes outputs.
@@ -47,6 +48,30 @@ const examHorizonEntrySchema = z.object({
   weightPct: z.number().min(0).max(100),
 });
 
+/// Phase 18 — sandbox / math correctness signal shapes the Verifier
+/// audits in `verify_rubric_grade`. These mirror the OpenResponseGrader
+/// input shape so callers don't have to translate.
+const sandboxResultShape = z
+  .object({
+    status: z.enum(["success", "failure", "timeout", "error"]),
+    testResults: z.array(
+      z.object({
+        name: z.string(),
+        passed: z.boolean(),
+        runtimeMs: z.number().nullable(),
+        errorMessage: z.string().nullable(),
+      }),
+    ),
+  })
+  .nullable();
+
+const mathResultShape = z
+  .object({
+    equal: z.boolean(),
+    simplifiedDiff: z.string().nullable(),
+  })
+  .nullable();
+
 export const verifierInputSchema = z.discriminatedUnion("mode", [
   z.object({
     mode: z.literal("verify_strategist_plan"),
@@ -77,6 +102,32 @@ export const verifierInputSchema = z.discriminatedUnion("mode", [
     /// Verifier checks whether the inference is consistent with this trace.
     recentResponses: z.array(recentResponseSchema).max(20),
   }),
+  /// Phase 18 — second-look on an Open-Response Grader output. Catches:
+  /// (a) per-criterion scores not justified by the student answer;
+  /// (b) `correctnessScore` disagreeing with the deterministic signal
+  ///     (sandbox tests / SymPy equality) by more than ±0.1.
+  z.object({
+    mode: z.literal("verify_rubric_grade"),
+    conceptId: z.string().nullable(),
+    conceptName: z.string().nullable(),
+    extendedType: z
+      .enum(["CODE", "MATH_DERIVATION", "PROOF", "OPEN_RESPONSE_RUBRIC"])
+      .nullable(),
+    questionPrompt: z.string().max(4000),
+    studentAnswer: z.string().max(40_000),
+    rubric: z
+      .array(
+        z.object({
+          name: z.string().max(120),
+          description: z.string().max(560),
+          maxScore: z.number().positive(),
+        }),
+      )
+      .max(8),
+    graderOutput: openResponseGraderOutputSchema,
+    sandboxResult: sandboxResultShape,
+    mathResult: mathResultShape,
+  }),
 ]);
 
 export type VerifierInput = z.infer<typeof verifierInputSchema>;
@@ -96,6 +147,13 @@ export const verifierOutputSchema = z.object({
           "missing_prereq",
           "uncalibrated_difficulty",
           "posterior_inconsistency",
+          /// Phase 18 — a per-criterion rubric score isn't justified by
+          /// the student's answer.
+          "rubric_mismatch",
+          /// Phase 18 — the grader's `correctnessScore` disagrees with
+          /// the deterministic signal (sandbox tests / SymPy equality)
+          /// by more than ±0.1.
+          "correctness_signal_mismatch",
           "other",
         ]),
         severity: z.enum(["minor", "moderate", "blocking"]),
@@ -141,6 +199,14 @@ Audit the inference against the recentResponses trace:
 - weak_evidence: posterior mass is concentrated but evidenceCitations is empty or thin → flag.
 - missing_prereq: prereqGap is null but recentResponses show consistent failures on a known prereq concept → flag.
 Use get_knowledge_state to confirm the BKT posterior is consistent with the diagnosis. Use get_concept_graph to verify prereq claims.
+
+== verify_rubric_grade ==
+Audit the grader's per-criterion scores + correctnessScore against the student's answer and (where present) the deterministic signal.
+- correctness_signal_mismatch: when sandboxResult is present, the grader's correctnessScore should equal (passed tests / total tests) within ±0.1. When mathResult is present, correctnessScore should be 1.0 if mathResult.equal else 0.0. Beyond ±0.1 deviation → flag with severity=blocking.
+- rubric_mismatch: each rubricScores[i] must be justified by specific text in the student answer. If a criterion is rated near-max but no part of the student answer addresses that criterion → flag.
+- weak_evidence: feedback is generic ("good attempt", "could be improved") without citing specific student text → flag (severity=minor).
+- For PROOF / OPEN_RESPONSE_RUBRIC (no deterministic signal): independently judge correctness. If your judgment differs from graderOutput.correctnessScore by more than 0.3 → flag with severity=moderate.
+Issue evidence: quote the specific student-answer span or rubric criterion you're flagging — not "the score seems too high".
 
 == Output discipline ==
 - If the upstream output is internally consistent and well-grounded, return verdict="pass" with empty issues — quickly. The expensive cases are flags, not passes.

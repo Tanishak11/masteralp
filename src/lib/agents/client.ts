@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import { getModalClient } from "./clients/modal-client";
 
 /**
  * Singleton OpenAI client for Mastery Path v2 agents. Separate from
@@ -15,6 +16,20 @@ export function getAgentClient(): OpenAI {
     });
   }
   return globalForOpenAI.openaiAgent;
+}
+
+/**
+ * Phase 20 — model-name-keyed client routing. Returns the Modal-hosted
+ * Atlas-Edu-LM client for any model whose name starts with `atlas-edu`;
+ * everything else falls through to the OpenAI singleton. Both clients
+ * speak the OpenAI Chat Completions API, so the orchestrator's tool-call
+ * loop is agnostic to which one returned the response.
+ */
+export function getModelClient(modelName: string): OpenAI {
+  if (modelName.startsWith("atlas-edu")) {
+    return getModalClient();
+  }
+  return getAgentClient();
 }
 
 /**

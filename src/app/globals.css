@@ -9,7 +9,7 @@
   --color-foreground: var(--foreground);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-geist-mono);
-  --font-heading: var(--font-sans);
+  --font-heading: var(--font-display, var(--font-sans));
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
@@ -45,170 +45,306 @@
   --color-warning-foreground: var(--warning-foreground);
   --color-info: var(--info);
   --color-info-foreground: var(--info-foreground);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+
+  /* UX Wave 1 — Duolingo-warm semantic accents exposed as utilities */
+  --color-progress:        var(--accent-progress);
+  --color-progress-deep:   var(--accent-progress-deep);
+  --color-progress-soft:   var(--accent-progress-soft);
+  --color-momentum:        var(--accent-momentum);
+  --color-momentum-deep:   var(--accent-momentum-deep);
+  --color-momentum-soft:   var(--accent-momentum-soft);
+  --color-thinking:        var(--accent-thinking);
+  --color-thinking-soft:   var(--accent-thinking-soft);
+  --color-summit:          var(--accent-summit);
+  --color-summit-soft:     var(--accent-summit-soft);
+  --color-spark:           var(--accent-spark);
+
+  --radius-sm:   calc(var(--radius) * 0.6);
+  --radius-md:   calc(var(--radius) * 0.8);
+  --radius-lg:   var(--radius);
+  --radius-xl:   calc(var(--radius) * 1.4);
+  --radius-2xl:  calc(var(--radius) * 1.8);
+  --radius-3xl:  calc(var(--radius) * 2.2);
+  --radius-4xl:  calc(var(--radius) * 2.6);
+  --radius-card: 20px;
+  --radius-sheet: 28px;
+  --radius-tile: 14px;
+  --radius-pebble: 32px;
+  --radius-pill: 9999px;
+
+  --shadow-depth-1:  0 1px 0 rgb(60 40 20 / 0.04), 0 0 0 1px rgb(60 40 20 / 0.05);
+  --shadow-depth-2:  0 1px 2px rgb(60 40 20 / 0.05), 0 6px 16px rgb(60 40 20 / 0.07);
+  --shadow-depth-3:  0 4px 18px rgb(60 40 20 / 0.09), 0 18px 50px rgb(60 40 20 / 0.10);
+  --shadow-depth-floating: 0 12px 40px rgb(60 40 20 / 0.18), 0 4px 8px rgb(60 40 20 / 0.10);
+
+  --ease-snap:        cubic-bezier(0.2, 0, 0, 1);
+  --ease-spring:      cubic-bezier(0.34, 1.56, 0.64, 1);
+  --ease-anticipate:  cubic-bezier(0.68, -0.55, 0.27, 1.55);
 }
 
-/* ── Brand palette override (spec-exact hex for teal-* and blue-*) ── */
+/* ── Legacy hex scales (kept under their original names so any inline
+   `text-teal-500` / `bg-blue-100` callers still resolve) — but the values
+   are reassigned to the warm palette so the brand is consistent end-to-end.
+   We preserve the *names* (teal-*, blue-*) to avoid a 50-file rename pass;
+   the *values* are the new Duolingo-warm scale. ──────────────────────── */
 @theme {
-  --color-teal-50:  #E8F8FB;
-  --color-teal-100: #CFEFF4;
-  --color-teal-200: #9FDFE9;
-  --color-teal-300: #67CDD9;
-  --color-teal-400: #36BBC7;
-  --color-teal-500: #17A2B8;
-  --color-teal-600: #11879A;
-  --color-teal-700: #0D6F7F;
-  --color-teal-800: #0A5663;
-  --color-teal-900: #073E49;
-  --color-teal-950: #051F24;
-  --color-blue-50:  #EAF2FF;
-  --color-blue-100: #D6E6FF;
-  --color-blue-200: #ADCDFE;
-  --color-blue-300: #7EAEFD;
-  --color-blue-400: #4D8AF8;
-  --color-blue-500: #0047AB;
-  --color-blue-600: #003B8E;
-  --color-blue-700: #002D62;
-  --color-blue-800: #001F46;
-  --color-blue-900: #00152F;
-  --color-blue-950: #000A1A;
+  /* Was teal — now the progress-green scale (#58CC02 family) */
+  --color-teal-50:  #ECFCCB;
+  --color-teal-100: #D9F99D;
+  --color-teal-200: #BEF264;
+  --color-teal-300: #A3E635;
+  --color-teal-400: #84D62A;
+  --color-teal-500: #58CC02;
+  --color-teal-600: #4BB300;
+  --color-teal-700: #3D9400;
+  --color-teal-800: #2F7300;
+  --color-teal-900: #225200;
+  --color-teal-950: #112900;
+  /* Was cobalt blue — now the momentum-orange scale (#FF9600 family) */
+  --color-blue-50:  #FFF4E6;
+  --color-blue-100: #FFE3BF;
+  --color-blue-200: #FFCB83;
+  --color-blue-300: #FFB04D;
+  --color-blue-400: #FF9F1F;
+  --color-blue-500: #FF9600;
+  --color-blue-600: #E07F00;
+  --color-blue-700: #B86500;
+  --color-blue-800: #8C4D00;
+  --color-blue-900: #5C3300;
+  --color-blue-950: #2E1900;
 }
 
 /* ═══════════════════════════════════════════════════════════════
-   MASTERALP — Premium Adaptive Learning Design System
+   ATLAS — Duolingo-Warm Design System (UX Wave 1)
+   Replaces the prior MasterAlp teal+cobalt brand with a warm
+   progress-green + momentum-orange + cream palette, while preserving
+   every existing class name so downstream callers stay valid.
    ═══════════════════════════════════════════════════════════════ */
 
 :root {
-  --background: oklch(0.985 0.005 210);
-  --foreground: oklch(0.15 0.02 230);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.15 0.02 230);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.15 0.02 230);
-  --primary: oklch(0.655 0.110 212);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.965 0.008 210);
-  --secondary-foreground: oklch(0.30 0.02 230);
-  --muted: oklch(0.965 0.005 210);
-  --muted-foreground: oklch(0.45 0.02 230);
-  --accent: oklch(0.970 0.020 212);
-  --accent-foreground: oklch(0.305 0.050 212);
-  --destructive: oklch(0.55 0.22 27);
-  --success: oklch(0.55 0.19 155);
+  /* ── Core shadcn surface tokens (warm cream + paper) ───────────── */
+  --background: oklch(0.985 0.012 80);     /* cream */
+  --foreground: oklch(0.20 0.020 60);      /* warm ink-strong */
+  --card: oklch(1.000 0 0);                /* paper */
+  --card-foreground: oklch(0.20 0.020 60);
+  --popover: oklch(1.000 0 0);
+  --popover-foreground: oklch(0.20 0.020 60);
+  --primary: oklch(0.78 0.220 140);        /* progress green */
+  --primary-foreground: oklch(0.18 0.040 145);
+  --secondary: oklch(0.96 0.015 70);       /* warm light */
+  --secondary-foreground: oklch(0.30 0.020 60);
+  --muted: oklch(0.96 0.012 70);
+  --muted-foreground: oklch(0.50 0.020 60);
+  --accent: oklch(0.96 0.080 65);          /* momentum-soft */
+  --accent-foreground: oklch(0.34 0.180 65);
+  --destructive: oklch(0.62 0.220 25);
+  --success: oklch(0.72 0.180 145);
   --success-foreground: oklch(0.99 0 0);
-  --warning: oklch(0.72 0.17 75);
-  --warning-foreground: oklch(0.25 0.04 60);
-  --info: oklch(0.55 0.16 230);
+  --warning: oklch(0.80 0.160 70);
+  --warning-foreground: oklch(0.25 0.040 60);
+  --info: oklch(0.70 0.130 240);
   --info-foreground: oklch(0.99 0 0);
-  --border: oklch(0.895 0.015 212);
-  --input: oklch(0.925 0.008 210);
-  --ring: oklch(0.775 0.075 195);
-  --chart-1: oklch(0.655 0.110 212);
-  --chart-2: oklch(0.58 0.19 155);
-  --chart-3: oklch(0.68 0.17 75);
-  --chart-4: oklch(0.428 0.172 260);
-  --chart-5: oklch(0.305 0.105 256);
-  --radius: 0.75rem;
-  --sidebar: oklch(0.99 0.002 210);
-  --sidebar-foreground: oklch(0.15 0.02 230);
-  --sidebar-primary: oklch(0.655 0.110 212);
-  --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.970 0.020 212);
-  --sidebar-accent-foreground: oklch(0.30 0.06 212);
-  --sidebar-border: oklch(0.935 0.008 210);
-  --sidebar-ring: oklch(0.775 0.075 195);
+  --border: oklch(0.91 0.015 70);
+  --input: oklch(0.93 0.012 70);
+  --ring: oklch(0.78 0.180 65);            /* momentum-orange focus */
+  --chart-1: oklch(0.78 0.220 140);        /* progress */
+  --chart-2: oklch(0.78 0.180 65);         /* momentum */
+  --chart-3: oklch(0.74 0.140 250);        /* thinking */
+  --chart-4: oklch(0.84 0.150 95);         /* summit gold */
+  --chart-5: oklch(0.62 0.220 25);         /* danger */
+  --radius: 0.85rem;
+  --sidebar: oklch(0.99 0.010 70);
+  --sidebar-foreground: oklch(0.22 0.020 60);
+  --sidebar-primary: oklch(0.78 0.220 140);
+  --sidebar-primary-foreground: oklch(0.18 0.040 145);
+  --sidebar-accent: oklch(0.96 0.080 65);
+  --sidebar-accent-foreground: oklch(0.34 0.180 65);
+  --sidebar-border: oklch(0.93 0.015 70);
+  --sidebar-ring: oklch(0.78 0.180 65);
 
-  /* ── Brand scales (design system) ────────────────────────── */
-  --teal-50:  #E8F8FB;  --teal-100: #CFEFF4;  --teal-200: #9FDFE9;
-  --teal-300: #67CDD9;  --teal-400: #36BBC7;  --teal-500: #17A2B8;
-  --teal-600: #11879A;  --teal-700: #0D6F7F;  --teal-800: #0A5663;
-  --teal-900: #073E49;
-  --blue-50:  #EAF2FF;  --blue-100: #D6E6FF;  --blue-200: #ADCDFE;
-  --blue-300: #7EAEFD;  --blue-400: #4D8AF8;  --blue-500: #0047AB;
-  --blue-600: #003B8E;  --blue-700: #002D62;  --blue-800: #001F46;
-  --blue-900: #00152F;
-  --navy:     #183048;
+  /* ── UX Wave 1 — surfaces ──────────────────────────────────────── */
+  --surface-canvas:    oklch(0.985 0.012 80);
+  --surface-elevated:  oklch(1.000 0 0);
+  --surface-overlay:   oklch(1.000 0 0 / 0.88);
+  --surface-glass:     oklch(0.985 0.012 80 / 0.65);
+  --surface-warm:      oklch(0.965 0.030 70);
+  --surface-night:     oklch(0.18 0.020 60);
 
-  /* ── Brand roles ─────────────────────────────────────────── */
-  --brand-primary:         #17A2B8;
-  --brand-primary-hover:   #11879A;
-  --brand-primary-active:  #0D6F7F;
-  --brand-primary-soft:    #E8F8FB;
-  --brand-secondary:       #0047AB;
-  --brand-secondary-hover: #003B8E;
-  --brand-secondary-active:#002D62;
-  --brand-secondary-soft:  #EAF2FF;
-  --brand-anchor:          #183048;
-  --brand-focus-ring:      #67CDD9;
-  --brand-selection:       #D6E6FF;
+  /* ── Ink ──────────────────────────────────────────────────────── */
+  --ink-strong:  oklch(0.20 0.020 60);
+  --ink:         oklch(0.34 0.020 60);
+  --ink-muted:   oklch(0.56 0.020 60);
+  --ink-subtle:  oklch(0.74 0.020 60);
 
-  /* ── Brand gradients ─────────────────────────────────────── */
-  --brand-gradient:      linear-gradient(135deg, #17A2B8 0%, #0B79C9 55%, #0047AB 100%);
-  --brand-gradient-dark: linear-gradient(135deg, #17A2B8 0%, #0047AB 65%, #183048 100%);
+  /* ── Accents ──────────────────────────────────────────────────── */
+  --accent-progress:       oklch(0.78 0.220 140);
+  --accent-progress-deep:  oklch(0.62 0.220 140);
+  --accent-progress-soft:  oklch(0.96 0.080 140);
+  --accent-momentum:       oklch(0.78 0.180 65);
+  --accent-momentum-deep:  oklch(0.62 0.180 65);
+  --accent-momentum-soft:  oklch(0.96 0.080 65);
+  --accent-thinking:       oklch(0.74 0.140 250);
+  --accent-thinking-soft:  oklch(0.95 0.060 250);
+  --accent-summit:         oklch(0.84 0.150 95);
+  --accent-summit-soft:    oklch(0.97 0.060 95);
+  --accent-spark:          oklch(0.80 0.160 350);
 
-  /* ── Learning-product states ─────────────────────────────── */
-  --state-inprogress: #17A2B8;
-  --state-mastered:   #16A34A;
+  /* ── State ────────────────────────────────────────────────────── */
+  --state-success: oklch(0.72 0.180 145);
+  --state-warning: oklch(0.80 0.160 70);
+  --state-info:    oklch(0.70 0.130 240);
+  --state-danger:  oklch(0.62 0.220 25);
+
+  /* ── Depth ────────────────────────────────────────────────────── */
+  --depth-1:        0 1px 0 rgb(60 40 20 / 0.04), 0 0 0 1px rgb(60 40 20 / 0.05);
+  --depth-2:        0 1px 2px rgb(60 40 20 / 0.05), 0 6px 16px rgb(60 40 20 / 0.07);
+  --depth-3:        0 4px 18px rgb(60 40 20 / 0.09), 0 18px 50px rgb(60 40 20 / 0.10);
+  --depth-floating: 0 12px 40px rgb(60 40 20 / 0.18), 0 4px 8px rgb(60 40 20 / 0.10);
+  --depth-focus:    0 0 0 3px oklch(0.78 0.180 65 / 0.35);
+
+  /* ── Motion ───────────────────────────────────────────────────── */
+  --motion-snap:       cubic-bezier(0.2, 0, 0, 1);
+  --motion-ease:       cubic-bezier(0.4, 0, 0.2, 1);
+  --motion-spring:     cubic-bezier(0.34, 1.56, 0.64, 1);
+  --motion-anticipate: cubic-bezier(0.68, -0.55, 0.27, 1.55);
+
+  /* ── Legacy MasterAlp brand role tokens — kept for back-compat,
+       reassigned to the warm palette. Existing classes that read
+       --brand-primary etc. now render warm. ─────────────────────── */
+  --brand-primary:          #58CC02;
+  --brand-primary-hover:    #4BB300;
+  --brand-primary-active:   #3D9400;
+  --brand-primary-soft:     #ECFCCB;
+  --brand-secondary:        #FF9600;
+  --brand-secondary-hover:  #E07F00;
+  --brand-secondary-active: #B86500;
+  --brand-secondary-soft:   #FFF4E6;
+  --brand-anchor:           #2F2410;
+  --brand-focus-ring:       #FFB04D;
+  --brand-selection:        #FFE3BF;
+
+  /* ── Brand gradients (warm, used by hero CTAs etc.) ───────────── */
+  --brand-gradient:      linear-gradient(135deg, #58CC02 0%, #84D62A 50%, #FF9600 100%);
+  --brand-gradient-dark: linear-gradient(135deg, #4BB300 0%, #FF9600 60%, #FFB04D 100%);
+  --brand-gradient-warm: linear-gradient(135deg, #FFB04D 0%, #FF9600 55%, #FF7A1F 100%);
+
+  /* ── Learning-product states (re-pointed at warm palette) ─────── */
+  --state-inprogress: #FF9600;   /* momentum orange = active */
+  --state-mastered:   #58CC02;   /* progress green = mastered */
   --state-review:     #F59E0B;
   --state-atrisk:     #DC2626;
-  --state-locked:     #94A3B8;
-  --state-ai:         #0047AB;
+  --state-locked:     #B8AFA0;
+  --state-ai:         #1CB0F6;   /* thinking blue (Duolingo blue) */
+
+  /* ── Per-user generative accent (W8 sets dynamically; defaults
+       to momentum so anything reading it before W8 gets a sensible
+       brand-aligned color.) ────────────────────────────────────── */
+  --user-accent: oklch(0.78 0.180 65);
 }
 
 .dark {
-  --background: oklch(0.125 0.020 235);
-  --foreground: oklch(0.96 0.005 220);
-  --card: oklch(0.190 0.020 235);
-  --card-foreground: oklch(0.96 0.005 220);
-  --popover: oklch(0.190 0.020 235);
-  --popover-foreground: oklch(0.96 0.005 220);
-  --primary: oklch(0.725 0.100 206);
-  --primary-foreground: oklch(0.13 0.02 212);
-  --secondary: oklch(0.245 0.025 230);
-  --secondary-foreground: oklch(0.96 0.005 220);
-  --muted: oklch(0.230 0.020 230);
-  --muted-foreground: oklch(0.68 0.025 220);
-  --accent: oklch(0.245 0.025 230);
-  --accent-foreground: oklch(0.96 0.005 220);
-  --destructive: oklch(0.65 0.20 25);
-  --success: oklch(0.65 0.18 155);
-  --success-foreground: oklch(0.13 0.02 155);
-  --warning: oklch(0.75 0.14 75);
-  --warning-foreground: oklch(0.20 0.04 60);
-  --info: oklch(0.65 0.16 230);
-  --info-foreground: oklch(0.13 0.02 230);
-  --border: oklch(0.39 0.035 235);
-  --input: oklch(0.33 0.030 230);
-  --ring: oklch(0.775 0.075 195);
-  --chart-1: oklch(0.725 0.100 206);
-  --chart-2: oklch(0.65 0.18 155);
-  --chart-3: oklch(0.75 0.14 75);
-  --chart-4: oklch(0.58 0.150 260);
-  --chart-5: oklch(0.305 0.105 256);
-  --sidebar: oklch(0.190 0.020 235);
-  --sidebar-foreground: oklch(0.96 0.005 220);
-  --sidebar-primary: oklch(0.725 0.100 206);
-  --sidebar-primary-foreground: oklch(0.96 0.005 220);
-  --sidebar-accent: oklch(0.245 0.025 230);
-  --sidebar-accent-foreground: oklch(0.96 0.005 220);
-  --sidebar-border: oklch(0.39 0.035 235);
-  --sidebar-ring: oklch(0.775 0.075 195);
+  --background: oklch(0.18 0.020 60);     /* warm-tinted dark */
+  --foreground: oklch(0.96 0.012 70);
+  --card: oklch(0.22 0.020 60);
+  --card-foreground: oklch(0.96 0.012 70);
+  --popover: oklch(0.22 0.020 60);
+  --popover-foreground: oklch(0.96 0.012 70);
+  --primary: oklch(0.82 0.220 140);
+  --primary-foreground: oklch(0.14 0.040 145);
+  --secondary: oklch(0.28 0.020 60);
+  --secondary-foreground: oklch(0.96 0.012 70);
+  --muted: oklch(0.26 0.020 60);
+  --muted-foreground: oklch(0.70 0.020 60);
+  --accent: oklch(0.30 0.080 65);
+  --accent-foreground: oklch(0.96 0.012 70);
+  --destructive: oklch(0.68 0.220 25);
+  --success: oklch(0.74 0.180 145);
+  --success-foreground: oklch(0.14 0.040 145);
+  --warning: oklch(0.82 0.160 70);
+  --warning-foreground: oklch(0.20 0.040 60);
+  --info: oklch(0.72 0.130 240);
+  --info-foreground: oklch(0.14 0.040 240);
+  --border: oklch(0.34 0.020 60);
+  --input: oklch(0.30 0.020 60);
+  --ring: oklch(0.78 0.180 65);
+  --chart-1: oklch(0.82 0.220 140);
+  --chart-2: oklch(0.82 0.180 65);
+  --chart-3: oklch(0.78 0.140 250);
+  --chart-4: oklch(0.86 0.150 95);
+  --chart-5: oklch(0.68 0.220 25);
+  --sidebar: oklch(0.22 0.020 60);
+  --sidebar-foreground: oklch(0.96 0.012 70);
+  --sidebar-primary: oklch(0.82 0.220 140);
+  --sidebar-primary-foreground: oklch(0.14 0.040 145);
+  --sidebar-accent: oklch(0.30 0.080 65);
+  --sidebar-accent-foreground: oklch(0.96 0.012 70);
+  --sidebar-border: oklch(0.34 0.020 60);
+  --sidebar-ring: oklch(0.78 0.180 65);
 
-  /* ── Dark-mode brand role overrides (spec-exact) ──────────── */
-  --brand-primary:         #25B8CA;
-  --brand-primary-hover:   #36C9DA;
-  --brand-primary-active:  #159CAD;
-  --brand-primary-soft:    rgb(23 162 184 / 0.18);
-  --brand-secondary:       #4D8AF8;
-  --brand-secondary-hover: #7EAEFD;
-  --brand-secondary-active:#3C76D9;
-  --brand-secondary-soft:  rgb(0 71 171 / 0.22);
+  --surface-canvas:    oklch(0.18 0.020 60);
+  --surface-elevated:  oklch(0.22 0.020 60);
+  --surface-overlay:   oklch(0.22 0.020 60 / 0.88);
+  --surface-glass:     oklch(0.18 0.020 60 / 0.65);
+  --surface-warm:      oklch(0.24 0.030 60);
+  --surface-night:     oklch(0.14 0.020 60);
+
+  --ink-strong: oklch(0.96 0.012 70);
+  --ink:        oklch(0.84 0.012 70);
+  --ink-muted:  oklch(0.66 0.020 60);
+  --ink-subtle: oklch(0.50 0.020 60);
+
+  --accent-progress:       oklch(0.82 0.220 140);
+  --accent-progress-deep:  oklch(0.66 0.220 140);
+  --accent-progress-soft:  oklch(0.34 0.140 140);
+  --accent-momentum:       oklch(0.82 0.180 65);
+  --accent-momentum-deep:  oklch(0.66 0.180 65);
+  --accent-momentum-soft:  oklch(0.34 0.140 65);
+  --accent-thinking:       oklch(0.78 0.140 250);
+  --accent-thinking-soft:  oklch(0.30 0.110 250);
+  --accent-summit:         oklch(0.86 0.150 95);
+  --accent-summit-soft:    oklch(0.32 0.100 95);
+  --accent-spark:          oklch(0.82 0.160 350);
+
+  --depth-1:        0 1px 0 rgb(0 0 0 / 0.20), 0 0 0 1px rgb(0 0 0 / 0.20);
+  --depth-2:        0 1px 2px rgb(0 0 0 / 0.30), 0 6px 16px rgb(0 0 0 / 0.30);
+  --depth-3:        0 4px 18px rgb(0 0 0 / 0.45), 0 18px 50px rgb(0 0 0 / 0.40);
+  --depth-floating: 0 12px 40px rgb(0 0 0 / 0.55), 0 4px 8px rgb(0 0 0 / 0.30);
+  --depth-focus:    0 0 0 3px oklch(0.82 0.180 65 / 0.45);
+
+  --brand-primary:          #6FE020;
+  --brand-primary-hover:    #84D62A;
+  --brand-primary-active:   #58CC02;
+  --brand-primary-soft:     rgb(88 204 2 / 0.18);
+  --brand-secondary:        #FFB04D;
+  --brand-secondary-hover:  #FFCB83;
+  --brand-secondary-active: #FF9600;
+  --brand-secondary-soft:   rgb(255 150 0 / 0.18);
+  --brand-anchor:           #F5EFE6;
+  --brand-focus-ring:       #FFCB83;
+  --brand-selection:        rgb(255 150 0 / 0.30);
+
+  --brand-gradient:      linear-gradient(135deg, #58CC02 0%, #84D62A 45%, #FFB04D 100%);
+  --brand-gradient-dark: linear-gradient(135deg, #58CC02 0%, #FF9600 50%, #2F2410 100%);
+  --brand-gradient-warm: linear-gradient(135deg, #FFCB83 0%, #FF9600 50%, #B86500 100%);
+
+  --state-inprogress: #FFB04D;
+  --state-mastered:   #6FE020;
+  --state-review:     #FBBF24;
+  --state-atrisk:     #FB7185;
+  --state-locked:     #6E6555;
+  --state-ai:         #38BDF8;
+
+  --user-accent: oklch(0.82 0.180 65);
+}
+
+/* ── High-contrast variant (a11y W6 prep; selectable now) ─────────── */
+:root[data-theme="hc"] {
+  --foreground: oklch(0.10 0.020 60);
+  --background: oklch(1.000 0 0);
+  --primary: oklch(0.55 0.260 140);
+  --ring: oklch(0.55 0.220 65);
+  --border: oklch(0.30 0.030 60);
+  --depth-focus: 0 0 0 4px oklch(0.55 0.220 65 / 0.55);
 }
 
 @layer base {
@@ -218,6 +354,7 @@
   body {
     @apply bg-background text-foreground;
     font-feature-settings: "cv11", "ss01";
+    background-color: var(--surface-canvas);
   }
   html {
     @apply font-sans;
@@ -227,16 +364,18 @@
   }
 
   :focus-visible {
-    @apply outline-none ring-2 ring-ring/30 ring-offset-2 ring-offset-background rounded-lg;
+    @apply outline-none rounded-lg;
+    box-shadow: var(--depth-focus);
   }
 
-  /* ── Typography hierarchy ── */
-  h1 { @apply text-2xl font-bold tracking-[-0.02em] text-balance; }
+  /* ── Typography hierarchy (Duolingo-warm scale) ── */
+  h1 { @apply text-3xl font-bold tracking-[-0.02em] text-balance; }
   h2 { @apply text-xl font-bold tracking-[-0.015em] text-balance; }
   h3 { @apply text-lg font-semibold tracking-tight; }
   h4 { @apply text-base font-semibold; }
 
-  /* ── Subtle background texture ── */
+  /* ── Subtle warm radial wash on the body — replaces the prior
+       teal/cobalt radials. Time-of-day theming (W7) overrides this. ── */
   body::before {
     content: "";
     position: fixed;
@@ -244,32 +383,53 @@
     pointer-events: none;
     z-index: -1;
     background:
-      radial-gradient(ellipse 80% 50% at 50% -10%, rgb(23 162 184 / 4%), transparent 60%),
-      radial-gradient(ellipse 60% 40% at 100% 100%, rgb(0 71 171 / 3%), transparent 50%);
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgb(255 150 0 / 5%), transparent 60%),
+      radial-gradient(ellipse 60% 40% at 100% 100%, rgb(88 204 2 / 4%), transparent 50%);
   }
   .dark body::before {
     background:
-      radial-gradient(ellipse 80% 50% at 50% -10%, rgb(23 162 184 / 8%), transparent 60%),
-      radial-gradient(ellipse 60% 40% at 100% 100%, rgb(0 71 171 / 5%), transparent 50%);
+      radial-gradient(ellipse 80% 50% at 50% -10%, rgb(255 150 0 / 8%), transparent 60%),
+      radial-gradient(ellipse 60% 40% at 100% 100%, rgb(88 204 2 / 6%), transparent 50%);
+  }
+
+  ::selection {
+    background: var(--brand-selection);
+    color: var(--ink-strong);
   }
 }
 
 @layer utilities {
   .text-balance { text-wrap: balance; }
+
+  /* ── UX Wave 1 — utility classes for the new tokens ──────────── */
+  .surface-canvas    { background: var(--surface-canvas); }
+  .surface-elevated  { background: var(--surface-elevated); }
+  .surface-warm      { background: var(--surface-warm); }
+  .surface-glass     { background: var(--surface-glass); backdrop-filter: blur(8px); }
+  .surface-overlay   { background: var(--surface-overlay); backdrop-filter: blur(12px); }
+
+  .text-ink-strong { color: var(--ink-strong); }
+  .text-ink        { color: var(--ink); }
+  .text-ink-muted  { color: var(--ink-muted); }
+  .text-ink-subtle { color: var(--ink-subtle); }
+
+  .shadow-depth-1        { box-shadow: var(--depth-1); }
+  .shadow-depth-2        { box-shadow: var(--depth-2); }
+  .shadow-depth-3        { box-shadow: var(--depth-3); }
+  .shadow-depth-floating { box-shadow: var(--depth-floating); }
+
+  .ease-snap        { transition-timing-function: var(--motion-snap); }
+  .ease-spring      { transition-timing-function: var(--motion-spring); }
+  .ease-anticipate  { transition-timing-function: var(--motion-anticipate); }
 }
 
 @layer components {
 
   /* ── Entrance animations ── */
-  .animate-in-up {
-    animation: masteralp-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-  .animate-in-scale {
-    animation: masteralp-scale 0.4s cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-  .animate-in-fade {
-    animation: masteralp-fade 0.5s ease-out both;
-  }
+  .animate-in-up    { animation: masteralp-up    0.5s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .animate-in-scale { animation: masteralp-scale 0.4s cubic-bezier(0.22, 1, 0.36, 1) both; }
+  .animate-in-fade  { animation: masteralp-fade  0.5s ease-out both; }
+  .animate-in-spring{ animation: masteralp-spring 0.46s var(--motion-spring) both; }
 
   /* ── Stagger delays ── */
   .stagger-1 { animation-delay: 0.05s; }
@@ -279,104 +439,79 @@
   .stagger-5 { animation-delay: 0.25s; }
   .stagger-6 { animation-delay: 0.3s; }
 
-  /* ── Premium card surface ── */
+  /* ── Premium card surface (kept name for back-compat; warm tones) ── */
   .masteralp-card {
-    @apply relative rounded-2xl bg-card border border-border;
-    box-shadow:
-      0 1px 2px oklch(0 0 0 / 4%),
-      0 4px 12px oklch(0 0 0 / 3%);
-    transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+    @apply relative rounded-card bg-card border border-border;
+    box-shadow: var(--depth-1);
+    transition: box-shadow 0.25s var(--motion-snap), transform 0.25s var(--motion-snap);
   }
   .masteralp-card:hover {
-    box-shadow:
-      0 2px 4px oklch(0 0 0 / 5%),
-      0 8px 24px oklch(0 0 0 / 6%),
-      0 0 0 1px rgb(23 162 184 / 10%);
+    box-shadow: var(--depth-2);
     transform: translateY(-1px);
   }
-  .dark .masteralp-card {
-    box-shadow:
-      0 1px 2px oklch(0 0 0 / 15%),
-      0 4px 16px oklch(0 0 0 / 12%);
-  }
 
-  /* ── Hero gradient card ── */
+  /* ── Hero gradient card (warm) ── */
   .masteralp-hero {
-    @apply relative overflow-hidden rounded-2xl;
-    background: var(--brand-gradient-dark);
+    @apply relative overflow-hidden rounded-sheet text-white;
+    background: var(--brand-gradient);
     box-shadow:
-      0 4px 16px rgb(23 162 184 / 22%),
-      0 8px 32px rgb(24 48 72 / 14%);
+      0 4px 16px rgb(255 150 0 / 22%),
+      0 8px 32px rgb(88 204 2 / 14%);
   }
   .masteralp-hero::before {
     content: "";
     position: absolute;
     inset: 0;
     background:
-      radial-gradient(circle at 20% 50%, oklch(1 0 0 / 8%), transparent 50%),
-      radial-gradient(circle at 80% 20%, oklch(0.65 0.15 200 / 15%), transparent 40%);
+      radial-gradient(circle at 20% 50%, oklch(1 0 0 / 12%), transparent 50%),
+      radial-gradient(circle at 80% 20%, oklch(0.95 0.080 95 / 25%), transparent 40%);
   }
 
   /* ── Status indicators ── */
-  .status-critical {
-    @apply border-destructive/30 bg-destructive/5 text-destructive;
-  }
-  .status-important {
-    @apply border-warning/30 bg-warning/5 text-warning;
-  }
-  .status-normal {
-    @apply border-info/30 bg-info/5 text-info;
-  }
-  .status-success {
-    @apply border-success/30 bg-success/5 text-success;
-  }
+  .status-critical  { @apply border-destructive/30 bg-destructive/5 text-destructive; }
+  .status-important { @apply border-warning/30 bg-warning/5 text-warning; }
+  .status-normal    { @apply border-info/30 bg-info/5 text-info; }
+  .status-success   { @apply border-success/30 bg-success/5 text-success; }
 
   /* ── Mission card ── */
   .mission-card {
-    @apply relative rounded-xl border bg-card p-4 transition-all duration-200;
+    @apply relative rounded-tile border bg-card p-4 transition-all duration-200;
   }
   .mission-card:hover {
-    @apply border-primary/20 bg-accent/50;
-    box-shadow: 0 4px 12px rgb(23 162 184 / 8%);
+    @apply border-primary/30 bg-accent/40;
+    box-shadow: var(--depth-2);
     transform: translateY(-1px);
   }
-  .mission-card-critical { @apply border-l-4 border-l-destructive; }
+  .mission-card-critical  { @apply border-l-4 border-l-destructive; }
   .mission-card-important { @apply border-l-4 border-l-warning; }
-  .mission-card-normal { @apply border-l-4 border-l-info; }
+  .mission-card-normal    { @apply border-l-4 border-l-info; }
 
   /* ── Progress ring ── */
-  .progress-ring {
-    @apply relative inline-flex items-center justify-center;
-  }
-  .progress-ring-track {
-    stroke: oklch(0.93 0.005 260);
-  }
-  .dark .progress-ring-track {
-    stroke: oklch(0.22 0.015 260);
-  }
+  .progress-ring { @apply relative inline-flex items-center justify-center; }
+  .progress-ring-track { stroke: oklch(0.93 0.005 80); }
+  .dark .progress-ring-track { stroke: oklch(0.30 0.015 60); }
 
   /* ── Stat card ── */
   .masteralp-stat {
-    @apply rounded-xl border border-border bg-card p-4;
-    transition: all 0.2s ease;
+    @apply rounded-tile border border-border bg-card p-4;
+    transition: box-shadow 0.2s ease;
   }
-  .masteralp-stat:hover {
-    box-shadow: 0 2px 8px oklch(0 0 0 / 4%);
-  }
+  .masteralp-stat:hover { box-shadow: var(--depth-2); }
 
   /* ── Chip / pill ── */
   .masteralp-chip {
-    @apply inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold;
+    @apply inline-flex items-center gap-1.5 rounded-pill px-3 py-1 text-xs font-semibold;
     transition: all 0.15s ease;
   }
 
-  /* ── Sidebar premium ── */
+  /* ── Sidebar ── */
   .sidebar-link {
-    @apply flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-all duration-150;
+    @apply flex items-center gap-3 rounded-tile px-3 py-2.5 text-[13px] font-medium transition-all duration-150;
   }
   .sidebar-link-active {
-    @apply bg-primary/8 text-primary font-semibold;
-    box-shadow: inset 3px 0 0 var(--brand-primary);
+    @apply text-primary font-semibold;
+    background: var(--accent-progress-soft);
+    box-shadow: inset 3px 0 0 var(--accent-progress);
   }
   .sidebar-link-inactive {
     @apply text-muted-foreground hover:text-foreground hover:bg-muted/50;
@@ -384,35 +519,31 @@
 
   /* ── Page header ── */
   .page-title {
-    @apply text-2xl font-bold tracking-[-0.02em];
-    background: linear-gradient(135deg, oklch(0.15 0.02 230) 0%, oklch(0.245 0.05 230) 100%);
+    @apply text-3xl font-bold tracking-[-0.02em];
+    background: linear-gradient(135deg, var(--ink-strong) 0%, var(--accent-progress-deep) 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
   }
   .dark .page-title {
-    background: linear-gradient(135deg, oklch(0.96 0.005 220) 0%, oklch(0.78 0.08 212) 100%);
+    background: linear-gradient(135deg, var(--ink-strong) 0%, var(--accent-progress) 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
   }
 
   /* ── Shimmer loading ── */
-  .masteralp-shimmer {
-    @apply relative overflow-hidden;
-  }
+  .masteralp-shimmer { @apply relative overflow-hidden; }
   .masteralp-shimmer::after {
     content: "";
     position: absolute;
     inset: 0;
-    background: linear-gradient(90deg, transparent 0%, rgb(23 162 184 / 6%) 50%, transparent 100%);
+    background: linear-gradient(90deg, transparent 0%, rgb(255 150 0 / 8%) 50%, transparent 100%);
     animation: masteralp-shimmer 2s ease-in-out infinite;
   }
 
   /* ── Pulse dot ── */
-  .pulse-dot {
-    @apply relative;
-  }
+  .pulse-dot { @apply relative; }
   .pulse-dot::before {
     content: "";
     position: absolute;
@@ -423,7 +554,7 @@
     animation: masteralp-pulse 2s ease-out infinite;
   }
 
-  /* ── Brand gradient surface — hero CTAs, premium cards, onboarding ── */
+  /* ── Brand gradient surface ── */
   .brand-gradient {
     background: var(--brand-gradient);
     color: #FFFFFF;
@@ -435,7 +566,7 @@
   }
   .brand-gradient:active { filter: brightness(0.95); }
 
-  /* ── Link treatment — blue (cobalt) per spec, not teal ── */
+  /* ── Link treatment — warm momentum orange per new spec ── */
   .brand-link {
     color: var(--brand-secondary);
     text-decoration-color: color-mix(in oklab, var(--brand-secondary) 40%, transparent);
@@ -443,37 +574,33 @@
   .brand-link:hover { color: var(--brand-secondary-hover); }
 
   /* ── Learning-state chips ── */
-  .state-inprogress { color: var(--state-inprogress); background: color-mix(in oklab, var(--state-inprogress) 10%, transparent); }
-  .state-mastered   { color: var(--state-mastered);   background: color-mix(in oklab, var(--state-mastered) 10%, transparent); }
-  .state-review     { color: var(--state-review);     background: color-mix(in oklab, var(--state-review) 10%, transparent); }
-  .state-atrisk     { color: var(--state-atrisk);     background: color-mix(in oklab, var(--state-atrisk) 10%, transparent); }
+  .state-inprogress { color: var(--state-inprogress); background: color-mix(in oklab, var(--state-inprogress) 12%, transparent); }
+  .state-mastered   { color: var(--state-mastered);   background: color-mix(in oklab, var(--state-mastered)   12%, transparent); }
+  .state-review     { color: var(--state-review);     background: color-mix(in oklab, var(--state-review)     12%, transparent); }
+  .state-atrisk     { color: var(--state-atrisk);     background: color-mix(in oklab, var(--state-atrisk)     12%, transparent); }
   .state-locked     { color: var(--state-locked); }
-  .state-ai         { color: var(--state-ai);         background: color-mix(in oklab, var(--state-ai) 10%, transparent); }
+  .state-ai         { color: var(--state-ai);         background: color-mix(in oklab, var(--state-ai)         12%, transparent); }
 
-  /* ── Redesign helpers (MasterAlp mockup) ── */
-
-  /* Dark slate gradient used for hero panels on auth + landing */
-  .gradient-hero-dark {
-    background:
-      radial-gradient(ellipse at top right, rgb(7 62 73 / 0.45), transparent 55%),
-      radial-gradient(ellipse at bottom left, rgb(0 45 98 / 0.35), transparent 60%),
-      linear-gradient(135deg, #00152F 0%, #001F46 50%, #00152F 100%);
-  }
-
-  /* Soft blue/teal wash used on feature cards and hero right-rail */
+  /* ── Soft warm wash for feature cards (replaces the old gradient-card-soft) ── */
   .gradient-card-soft {
-    background: linear-gradient(135deg, #EAF2FF 0%, #E8F8FB 100%);
-    border: 1px solid rgb(23 162 184 / 0.15);
+    background: linear-gradient(135deg, var(--accent-progress-soft) 0%, var(--accent-momentum-soft) 100%);
+    border: 1px solid color-mix(in oklab, var(--accent-momentum) 18%, transparent);
   }
   .dark .gradient-card-soft {
-    background: linear-gradient(135deg, rgb(0 71 171 / 0.18) 0%, rgb(23 162 184 / 0.12) 100%);
-    border-color: rgb(23 162 184 / 0.25);
+    background: linear-gradient(135deg, color-mix(in oklab, var(--accent-progress) 18%, transparent) 0%, color-mix(in oklab, var(--accent-momentum) 14%, transparent) 100%);
+    border-color: color-mix(in oklab, var(--accent-momentum) 28%, transparent);
   }
 
-  /* Radial glow backdrop for isometric illustrations */
-  .isometric-blob {
-    position: relative;
+  /* ── Dark hero gradient (auth + landing). Now warm. ── */
+  .gradient-hero-dark {
+    background:
+      radial-gradient(ellipse at top right, rgb(88 204 2 / 0.40), transparent 55%),
+      radial-gradient(ellipse at bottom left, rgb(255 150 0 / 0.35), transparent 60%),
+      linear-gradient(135deg, #2F2410 0%, #1F1808 50%, #2F2410 100%);
   }
+
+  /* ── Isometric blob backdrop ── */
+  .isometric-blob { position: relative; }
   .isometric-blob::before {
     content: "";
     position: absolute;
@@ -481,21 +608,15 @@
     z-index: 0;
     pointer-events: none;
     background:
-      radial-gradient(circle at 30% 30%, rgb(23 162 184 / 0.22), transparent 55%),
-      radial-gradient(circle at 70% 70%, rgb(0 71 171 / 0.18), transparent 55%);
+      radial-gradient(circle at 30% 30%, rgb(88 204 2 / 0.22), transparent 55%),
+      radial-gradient(circle at 70% 70%, rgb(255 150 0 / 0.20), transparent 55%);
     filter: blur(32px);
   }
-  .isometric-blob > * {
-    position: relative;
-    z-index: 1;
-  }
+  .isometric-blob > * { position: relative; z-index: 1; }
 
-  /* Decorative confetti for billing success */
+  /* ── Confetti for celebrations (warm) ── */
   .confetti-burst {
-    position: absolute;
-    inset: 0;
-    pointer-events: none;
-    overflow: hidden;
+    position: absolute; inset: 0; pointer-events: none; overflow: hidden;
   }
   .confetti-burst::before,
   .confetti-burst::after {
@@ -503,16 +624,16 @@
     position: absolute;
     inset: 0;
     background-image:
-      radial-gradient(circle at 10% 20%, #17A2B8 0 4px, transparent 4px),
-      radial-gradient(circle at 85% 15%, #F59E0B 0 3px, transparent 3px),
-      radial-gradient(circle at 20% 80%, #0047AB 0 3px, transparent 3px),
-      radial-gradient(circle at 75% 85%, #DC2626 0 4px, transparent 4px),
-      radial-gradient(circle at 50% 10%, #16A34A 0 3px, transparent 3px),
-      radial-gradient(circle at 95% 55%, #A855F7 0 3px, transparent 3px),
-      radial-gradient(circle at 5% 55%, #F59E0B 0 3px, transparent 3px);
+      radial-gradient(circle at 10% 20%, #58CC02 0 4px, transparent 4px),
+      radial-gradient(circle at 85% 15%, #FF9600 0 3px, transparent 3px),
+      radial-gradient(circle at 20% 80%, #FFB04D 0 3px, transparent 3px),
+      radial-gradient(circle at 75% 85%, #FBBF24 0 4px, transparent 4px),
+      radial-gradient(circle at 50% 10%, #84D62A 0 3px, transparent 3px),
+      radial-gradient(circle at 95% 55%, #1CB0F6 0 3px, transparent 3px),
+      radial-gradient(circle at 5% 55%, #FF7A1F 0 3px, transparent 3px);
     background-size: 100% 100%;
     background-repeat: no-repeat;
-    opacity: 0.75;
+    opacity: 0.85;
   }
   .confetti-burst::after {
     animation: confetti-float 4s ease-in-out infinite;
@@ -522,27 +643,68 @@
     0%, 100% { transform: translateY(0) rotate(0deg); }
     50% { transform: translateY(-6px) rotate(2deg); }
   }
+
+  /* ── UX Wave 1 — soft glow used by the Today hero on first paint ── */
+  .glow-momentum {
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--accent-momentum) 25%, transparent),
+      0 12px 40px color-mix(in oklab, var(--accent-momentum) 25%, transparent),
+      0 4px 12px color-mix(in oklab, var(--accent-momentum) 18%, transparent);
+  }
+  .glow-progress {
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--accent-progress) 25%, transparent),
+      0 12px 40px color-mix(in oklab, var(--accent-progress) 22%, transparent),
+      0 4px 12px color-mix(in oklab, var(--accent-progress) 18%, transparent);
+  }
+}
+
+/* ── UX Wave 2 — Focus mode (set on <html> by FocusToggle) ─────── */
+html.focus-mode aside,
+html.focus-mode header[aria-label*="navigation"],
+html.focus-mode .hide-in-focus {
+  opacity: 0.18;
+  pointer-events: none;
+  transition: opacity 0.24s var(--motion-ease);
+}
+html.focus-mode aside:hover,
+html.focus-mode header[aria-label*="navigation"]:hover,
+html.focus-mode .hide-in-focus:hover {
+  opacity: 0.85;
+  pointer-events: auto;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.focus-mode aside,
+  html.focus-mode header[aria-label*="navigation"],
+  html.focus-mode .hide-in-focus {
+    transition: none;
+  }
 }
 
 @keyframes masteralp-up {
   from { opacity: 0; transform: translateY(12px); }
-  to { opacity: 1; transform: translateY(0); }
+  to   { opacity: 1; transform: translateY(0); }
 }
 @keyframes masteralp-scale {
   from { opacity: 0; transform: scale(0.95); }
-  to { opacity: 1; transform: scale(1); }
+  to   { opacity: 1; transform: scale(1); }
 }
 @keyframes masteralp-fade {
   from { opacity: 0; }
-  to { opacity: 1; }
+  to   { opacity: 1; }
+}
+@keyframes masteralp-spring {
+  0%   { opacity: 0; transform: translateY(8px) scale(0.96); }
+  60%  { opacity: 1; transform: translateY(-3px) scale(1.02); }
+  100% { opacity: 1; transform: translateY(0) scale(1); }
 }
 @keyframes masteralp-shimmer {
   from { transform: translateX(-100%); }
-  to { transform: translateX(100%); }
+  to   { transform: translateX(100%); }
 }
 @keyframes masteralp-pulse {
-  0% { transform: scale(1); opacity: 0.4; }
-  70% { transform: scale(2.5); opacity: 0; }
+  0%   { transform: scale(1);   opacity: 0.4; }
+  70%  { transform: scale(2.5); opacity: 0; }
   100% { transform: scale(2.5); opacity: 0; }
 }
 
@@ -551,21 +713,21 @@
   animation: pulse-subtle 2s ease-in-out 1;
 }
 @keyframes pulse-subtle {
-  0% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.4); }
-  50% { box-shadow: 0 0 0 8px rgba(255, 255, 255, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0); }
+  0%   { box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent-momentum) 50%, transparent); }
+  50%  { box-shadow: 0 0 0 12px color-mix(in oklab, var(--accent-momentum) 0%, transparent); }
+  100% { box-shadow: 0 0 0 0 color-mix(in oklab, var(--accent-momentum) 0%, transparent); }
 }
 
-/* ── Mastery-path v2 journey scene ───────────────────────────────────── */
+/* ── Mastery-path v2 journey scene (kept; replaced by 3D in W7) ──── */
 :root {
   --journey-bg-image: url("/images/journey/forest-twilight.webp");
 }
 .journey-scene {
-  background-color: #0b1018;
+  background-color: #2A1F0F;
   background-image:
-    radial-gradient(ellipse 65% 60% at 38% 58%, rgba(252, 191, 73, 0.32), transparent 70%),
-    radial-gradient(ellipse 90% 45% at 50% 100%, rgba(4, 8, 16, 0.55), transparent 75%),
-    linear-gradient(180deg, rgba(10, 14, 26, 0.35) 0%, rgba(10, 14, 26, 0) 40%, rgba(10, 14, 26, 0.25) 100%),
+    radial-gradient(ellipse 65% 60% at 38% 58%, rgba(255, 176, 77, 0.42), transparent 70%),
+    radial-gradient(ellipse 90% 45% at 50% 100%, rgba(20, 14, 6, 0.55), transparent 75%),
+    linear-gradient(180deg, rgba(20, 14, 6, 0.35) 0%, rgba(20, 14, 6, 0) 40%, rgba(20, 14, 6, 0.25) 100%),
     var(--journey-bg-image);
   background-size: cover, cover, cover, cover;
   background-position: center;
@@ -574,14 +736,100 @@
 @media (prefers-reduced-motion: no-preference) {
   @keyframes journey-today-pulse {
     0%, 100% { opacity: 0.55; transform: translate(-50%, -50%) scale(1); }
-    50% { opacity: 0.85; transform: translate(-50%, -50%) scale(1.12); }
+    50%      { opacity: 0.85; transform: translate(-50%, -50%) scale(1.12); }
   }
 }
 
 /* ── Scrollbar styling ── */
 ::-webkit-scrollbar { width: 6px; height: 6px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: oklch(0.80 0.005 260); border-radius: 999px; }
-::-webkit-scrollbar-thumb:hover { background: oklch(0.65 0.01 260); }
-.dark ::-webkit-scrollbar-thumb { background: oklch(0.30 0.01 260); }
-.dark ::-webkit-scrollbar-thumb:hover { background: oklch(0.40 0.01 260); }
+::-webkit-scrollbar-thumb { background: oklch(0.82 0.030 70); border-radius: 999px; }
+::-webkit-scrollbar-thumb:hover { background: oklch(0.66 0.040 70); }
+.dark ::-webkit-scrollbar-thumb { background: oklch(0.34 0.020 60); }
+.dark ::-webkit-scrollbar-thumb:hover { background: oklch(0.46 0.020 60); }
+
+/* ═══════════════════════════════════════════════════════════════
+   UX Wave 6 — User-preference body classes
+   Mounted by <PreferencesBodyClasses /> in the authenticated layouts.
+   Each class is set on <html> when the corresponding preference is on.
+   ═══════════════════════════════════════════════════════════════ */
+
+/* Dyslexia-friendly font.
+   Uses OpenDyslexic when the asset is present at /fonts/open-dyslexic/
+   (OFL-licensed — drop the .woff2 files in /public/fonts/open-dyslexic/
+   on deploy). Falls back to the system serif stack so the layout still
+   shifts toward dyslexia-friendly characteristics even without the
+   custom face. */
+@font-face {
+  font-family: "OpenDyslexic";
+  src: url("/fonts/open-dyslexic/OpenDyslexic-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: "OpenDyslexic";
+  src: url("/fonts/open-dyslexic/OpenDyslexic-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+html.dyslexia-font,
+html.dyslexia-font body {
+  font-family: "OpenDyslexic", "Comic Sans MS", "Andika", "Atkinson Hyperlegible", system-ui, sans-serif;
+  letter-spacing: 0.01em;
+  word-spacing: 0.06em;
+  line-height: 1.65;
+}
+
+/* User-elected reduced motion (in addition to the OS-level
+   prefers-reduced-motion media query). Setting via Settings →
+   Accessibility lets a user opt in even when their OS setting is off. */
+html.user-reduced-motion *,
+html.user-reduced-motion *::before,
+html.user-reduced-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+
+/* Screen-reader optimization adds extra outline visibility around
+   focused interactive elements so SR + sighted dual-mode users can
+   confirm where focus landed. */
+html.user-screen-reader :focus-visible {
+  outline: 3px solid var(--accent-momentum);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 6px color-mix(in oklab, var(--accent-momentum) 22%, transparent);
+}
+
+/* Font-size scale. Apply only at the document root so cascading rem
+   units in the design system pick up the change everywhere. */
+html.user-font-small  { font-size: 14px; }
+html.user-font-default { font-size: 16px; }
+html.user-font-large  { font-size: 18px; }
+
+/* High-contrast theme. Mirrors :root[data-theme="hc"] tokens — the
+   scaffolding is here and gets full treatment in W7's adaptive theme
+   layer. AAA contrast on body text. */
+:root[data-theme="hc"] {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.10 0 0);
+  --ink-strong: oklch(0.05 0 0);
+  --ink: oklch(0.10 0 0);
+  --ink-muted: oklch(0.20 0 0);
+  --ink-subtle: oklch(0.30 0 0);
+  --border: oklch(0.20 0 0);
+  --primary: oklch(0.45 0.230 140);
+  --primary-foreground: oklch(1 0 0);
+  --ring: oklch(0.45 0.230 140);
+}
+:root[data-theme="hc"].dark {
+  --background: oklch(0.06 0 0);
+  --foreground: oklch(0.98 0 0);
+  --ink-strong: oklch(1 0 0);
+  --ink: oklch(0.96 0 0);
+  --ink-muted: oklch(0.86 0 0);
+  --ink-subtle: oklch(0.74 0 0);
+  --border: oklch(0.85 0 0);
+}

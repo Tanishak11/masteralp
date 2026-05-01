@@ -35,6 +35,10 @@
     {
       "path": "/api/cron/phase-outcomes-join",
       "schedule": "15 5 * * *"
+    },
+    {
+      "path": "/api/cron/universal-skill-graph",
+      "schedule": "0 3 * * *"
     }
   ]
 }

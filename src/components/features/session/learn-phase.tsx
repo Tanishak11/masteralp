@@ -12,6 +12,7 @@ import {
   Sparkles,
   ArrowRight,
   Loader2,
+  type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { LearnContent, MaterialAnchorPublic, ExplainResponse } from "@/lib/types/session";
@@ -32,7 +33,7 @@ function CollapsibleSection({
   defaultOpen = false,
 }: {
   title: string;
-  icon: React.ElementType;
+  icon: LucideIcon;
   children: React.ReactNode;
   defaultOpen?: boolean;
 }) {

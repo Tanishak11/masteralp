@@ -5,6 +5,8 @@ import { JourneyHeader } from "./JourneyHeader";
 import { JourneyNode } from "./JourneyNode";
 import { JourneySummit } from "./JourneySummit";
 import { JourneyTrail } from "./JourneyTrail";
+import { Use3D } from "@/components/3d/Use3D";
+import { MountainScene, type MountainLandmarkVM } from "@/components/3d/MountainScene";
 import type { JourneyNodeVM, JourneyViewModel } from "@/lib/services/path-view-model";
 
 interface Props {
@@ -28,13 +30,42 @@ export function JourneyPath({ vm, courseId, overlay, onExplainWhy }: Props) {
   const todayIdx = vm.nodes.findIndex((n) => n.state === "today");
   const todayAnchor = todayIdx >= 0 ? (anchors.trail[todayIdx] ?? null) : null;
 
+  // UX Wave 7 — 3D landmark VMs from the same anchor data the SVG mountain
+  // uses. State is mapped from JourneyNodeVM.state so the 3D scene mirrors
+  // the 2D view. Decorative=true so existing JourneyNode DOM overlays
+  // continue to drive clicks; the 3D scene is a visual backdrop.
+  const landmarks: MountainLandmarkVM[] = vm.nodes.map((n, i) => {
+    const pos = anchors.trail[i] ?? { x: 0.5, y: 0.5 };
+    const state =
+      n.state === "today"
+        ? "active"
+        : n.state === "mastered"
+          ? "mastered"
+          : "unlearned";
+    return { id: n.id, x: pos.x, y: pos.y, state, label: n.name };
+  });
+
   return (
     <div className="journey-scene relative aspect-[16/9] w-full overflow-hidden rounded-2xl ring-1 ring-white/10 sm:aspect-[16/8] lg:aspect-[16/9]">
-      <JourneyTrail
-        anchors={anchors.trailWithSummit}
-        todayAnchor={todayAnchor}
-        width={VIEW_W}
-        height={VIEW_H}
+      <Use3D
+        scene={
+          <div className="absolute inset-0">
+            <MountainScene
+              landmarks={landmarks}
+              todayIndex={todayIdx >= 0 ? todayIdx : null}
+              decorative
+              height={VIEW_H}
+            />
+          </div>
+        }
+        fallback={
+          <JourneyTrail
+            anchors={anchors.trailWithSummit}
+            todayAnchor={todayAnchor}
+            width={VIEW_W}
+            height={VIEW_H}
+          />
+        }
       />
 
       {vm.nodes.map((node, i) => {

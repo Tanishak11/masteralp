@@ -175,9 +175,14 @@ export function vectorLiteral(vec: number[]): string {
 /**
  * Persist an embedding to a target table. Validated `refType` so an
  * accidental string never lets a bug write to the wrong column.
+ *
+ * Phase 15 added "UniversalConcept" — note the `universal_concepts` table
+ * has no `embeddedAt` column (the row's `createdAt` is sufficient since
+ * the embedding is written synchronously at insert time), so its UPDATE
+ * shape is slightly different.
  */
 export async function persistEmbedding(args: {
-  refType: "MaterialChunk" | "AgentMemory";
+  refType: "MaterialChunk" | "AgentMemory" | "UniversalConcept";
   refId: string;
   vector: number[];
 }): Promise<void> {
@@ -200,6 +205,25 @@ export async function persistEmbedding(args: {
       lit,
       refId,
     );
+  } else if (refType === "UniversalConcept") {
+    await db.$executeRawUnsafe(
+      `UPDATE "universal_concepts" SET "embedding" = $1::vector WHERE "id" = $2`,
+      lit,
+      refId,
+    );
+  }
+}
+
+function tableForRefType(
+  refType: "MaterialChunk" | "AgentMemory" | "UniversalConcept",
+): string {
+  switch (refType) {
+    case "MaterialChunk":
+      return "material_chunks";
+    case "AgentMemory":
+      return "agent_memory";
+    case "UniversalConcept":
+      return "universal_concepts";
   }
 }
 
@@ -209,11 +233,10 @@ export async function persistEmbedding(args: {
  * memory writer to compare new content against existing rows.
  */
 export async function readEmbedding(args: {
-  refType: "MaterialChunk" | "AgentMemory";
+  refType: "MaterialChunk" | "AgentMemory" | "UniversalConcept";
   refId: string;
 }): Promise<number[] | null> {
-  const table =
-    args.refType === "MaterialChunk" ? "material_chunks" : "agent_memory";
+  const table = tableForRefType(args.refType);
   const rows = await db.$queryRawUnsafe<Array<{ embedding: string | null }>>(
     `SELECT "embedding"::text AS embedding FROM "${table}" WHERE "id" = $1`,
     args.refId,
@@ -227,13 +250,12 @@ export async function readEmbedding(args: {
  * { id -> vector | null } so the caller can correlate.
  */
 export async function readEmbeddings(args: {
-  refType: "MaterialChunk" | "AgentMemory";
+  refType: "MaterialChunk" | "AgentMemory" | "UniversalConcept";
   refIds: string[];
 }): Promise<Map<string, number[] | null>> {
   const out = new Map<string, number[] | null>();
   if (args.refIds.length === 0) return out;
-  const table =
-    args.refType === "MaterialChunk" ? "material_chunks" : "agent_memory";
+  const table = tableForRefType(args.refType);
   const rows = await db.$queryRawUnsafe<
     Array<{ id: string; embedding: string | null }>
   >(

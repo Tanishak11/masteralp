@@ -1,0 +1,259 @@
+{
+  "common": {
+    "back": "Back",
+    "next": "Next",
+    "skip": "Skip for now",
+    "continue": "Continue",
+    "save": "Save",
+    "cancel": "Cancel",
+    "done": "Done",
+    "loading": "Loading…",
+    "error": "Something went wrong",
+    "tryAgain": "Try again",
+    "comingSoon": "Coming soon",
+    "yes": "Yes",
+    "no": "No",
+    "search": "Search",
+    "minutes": "{count, plural, one {1 minute} other {# minutes}}",
+    "hours": "{count, plural, one {1 hour} other {# hours}}",
+    "days": "{count, plural, one {1 day} other {# days}}"
+  },
+  "today": {
+    "greeting": "{role, select, professor {Welcome back, professor.} student {Welcome back.} other {Welcome back.}}",
+    "resumeTutor": "Resume the tutor",
+    "whyThis": "Why this today?",
+    "threeReasons": "Three reasons Atlas chose this"
+  },
+  "path": {
+    "title": "Mastery path",
+    "filterAll": "All",
+    "filterActive": "Active",
+    "filterMastered": "Mastered",
+    "denseLayout": "Dense",
+    "spaciousLayout": "Spacious"
+  },
+  "tutor": {
+    "askTitle": "Ask the tutor",
+    "modeAuto": "Auto",
+    "modeExplain": "Explain",
+    "modeQuiz": "Quiz me",
+    "modePractice": "Practice",
+    "modeReview": "Review",
+    "modeMotivate": "Motivate",
+    "modeChat": "Chat",
+    "thinking": "Atlas is thinking…"
+  },
+  "inbox": {
+    "title": "Inbox",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "earlierThisWeek": "Earlier this week",
+    "older": "Older",
+    "snoozeMenu": "Snooze",
+    "tomorrowMorning": "Tomorrow morning",
+    "afterNextSession": "After my next session",
+    "thursday": "Thursday",
+    "dismiss": "Dismiss",
+    "acted": "I acted on this"
+  },
+  "onboarding": {
+    "wizard": {
+      "step": "Step {current} of {total}",
+      "skipForNow": "Skip for now",
+      "back": "Back",
+      "next": "Next",
+      "finish": "Take me to Atlas"
+    },
+    "student": {
+      "welcome": {
+        "title": "Hi, I'm Atlas.",
+        "narration": "I'll learn how you learn — and meet you where you are. This setup takes about ninety seconds.",
+        "cta": "Let's go"
+      },
+      "profile": {
+        "title": "What should I call you?",
+        "narration": "Whatever feels natural — first name, nickname, or a handle. You can change it later.",
+        "label": "Preferred name",
+        "placeholder": "e.g. Karan"
+      },
+      "goals": {
+        "title": "What are you working toward?",
+        "narration": "Pick up to three. I'll prioritize the work I show you each day around these.",
+        "weeklyLabel": "Weekly study goal",
+        "options": {
+          "exams": "Ace exams",
+          "concepts": "Build deep concepts",
+          "grades": "Improve grades",
+          "skills": "Learn new skills",
+          "certification": "Earn a certification",
+          "research": "Research"
+        }
+      },
+      "atlas": {
+        "title": "How Atlas works",
+        "narration": "Fifteen specialists collaborate behind every session — a strategist plans the week, an examiner picks the next question, a verifier double-checks your answers. You'll always see why I made a choice."
+      },
+      "privacy": {
+        "title": "Your privacy, your call",
+        "narration": "You control what I see and how long I keep it. Three quick toggles to start; the rest lives in Settings.",
+        "pauseLabel": "Pause Atlas at any time",
+        "pauseDesc": "Stops nudges and the planning loop until you switch it back on.",
+        "retentionLabel": "Default retention",
+        "retentionDesc": "How long Atlas keeps your sessions, photos, and tutor transcripts.",
+        "visibilityLabel": "Profile visibility",
+        "visibilityDesc": "Who can see your handle and progress page."
+      },
+      "notifications": {
+        "title": "How should I reach you?",
+        "narration": "Pick the channels that work for you. SMS and push are coming soon — toggle them on now and I'll wake them up when they're ready.",
+        "emailLabel": "Email",
+        "smsLabel": "SMS",
+        "pushLabel": "Push notifications",
+        "quietHoursLabel": "Quiet hours",
+        "quietHoursDesc": "I won't ping you between these times."
+      },
+      "ready": {
+        "title": "Ready when you are.",
+        "narration": "I'll show you your first mission and a tour of the path. You can take it slowly — I'm patient.",
+        "cta": "Take me to Atlas"
+      }
+    },
+    "professor": {
+      "welcome": {
+        "title": "Let's get your course running.",
+        "narration": "Five short steps. You can come back to this page anytime to finish what you skipped."
+      },
+      "course": {
+        "title": "Create your course",
+        "narration": "Title, code, and term — the basics. You can add topics and learning objectives later.",
+        "cta": "Create course"
+      },
+      "syllabus": {
+        "title": "Upload your syllabus",
+        "narration": "Drop in a PDF — Atlas parses it into a week-by-week outline so practice tracks where the class is.",
+        "cta": "Upload syllabus"
+      },
+      "roster": {
+        "title": "Add your students",
+        "narration": "Paste emails or upload a CSV. Students who haven't registered yet will be reported back so you can invite them.",
+        "cta": "Add roster"
+      },
+      "materials": {
+        "title": "Upload course materials",
+        "narration": "Slides, PDFs, notes. Atlas builds a knowledge graph from them that powers grounded practice questions.",
+        "cta": "Upload materials"
+      },
+      "assessment": {
+        "title": "Build your first assessment",
+        "narration": "Generate questions from your materials with the Examiner, or build manually. Publish when you're ready.",
+        "cta": "Build assessment"
+      }
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "sections": {
+      "account": "Account",
+      "privacy": "Privacy",
+      "notifications": "Notifications",
+      "voiceCamera": "Voice + Camera",
+      "data": "Data",
+      "theme": "Theme",
+      "keyboard": "Keyboard shortcuts",
+      "accessibility": "Accessibility"
+    },
+    "accessibility": {
+      "title": "Accessibility",
+      "dyslexiaFontLabel": "Dyslexia-friendly font",
+      "dyslexiaFontDesc": "Switch all text to OpenDyslexic, designed to reduce letter swapping.",
+      "reducedMotionLabel": "Reduced motion",
+      "reducedMotionDesc": "Disable animations and parallax. Inherits your system setting by default.",
+      "screenReaderLabel": "Screen reader optimization",
+      "screenReaderDesc": "Adds extra landmarks and verbose labels for assistive tech.",
+      "voiceNavLabel": "Voice navigation (beta)",
+      "voiceNavDesc": "Talk to Atlas to move around. Currently behind a feature flag.",
+      "fontSizeLabel": "Font size",
+      "fontSizeSmall": "Small",
+      "fontSizeDefault": "Default",
+      "fontSizeLarge": "Large"
+    },
+    "theme": {
+      "title": "Theme",
+      "light": "Light",
+      "dark": "Dark",
+      "highContrast": "High contrast",
+      "system": "Match system",
+      "timeOfDayLabel": "Time-of-day theming",
+      "timeOfDayDesc": "Subtle warmth shift through the day. Available with W7."
+    },
+    "data": {
+      "title": "Your data",
+      "exportLabel": "Download everything",
+      "exportDesc": "A JSON file containing your profile, enrollments, sessions, mastery, and tutor history.",
+      "exportCta": "Export",
+      "deleteLabel": "Delete account",
+      "deleteDesc": "Seven-day cooling-off, then permanent. We email you to confirm before anything is removed.",
+      "deleteCta": "Begin deletion",
+      "whereLabel": "Where your data lives",
+      "whereDesc": "Atlas data is stored in {region}.",
+      "regionUsEast1": "AWS US-East-1 (Northern Virginia)"
+    }
+  },
+  "notifications": {
+    "title": "Notifications",
+    "streamNudges": "Nudges",
+    "streamSystem": "System",
+    "streamSocial": "Social",
+    "channelEmail": "Email",
+    "channelSMS": "SMS",
+    "channelPush": "Push",
+    "quietHoursTitle": "Quiet hours",
+    "quietHoursStart": "Starts",
+    "quietHoursEnd": "Ends",
+    "quietHoursOff": "Off",
+    "digestLabel": "Digest cadence",
+    "digestOff": "Off",
+    "digestDaily": "Daily",
+    "digestWeekly": "Weekly"
+  },
+  "privacy": {
+    "title": "Privacy",
+    "pauseTitle": "Pause Atlas",
+    "pauseDesc": "Stops the planning loop and silences nudges. Your data is preserved; nothing new is generated.",
+    "retentionTitle": "Retention",
+    "retentionDesc": "Atlas keeps each kind of data for this many days.",
+    "retentionSessions": "Session history",
+    "retentionPhotos": "Photographed work",
+    "retentionVoice": "Voice transcripts",
+    "retentionMemory": "Atlas's memory of you",
+    "whatAtlasSawTitle": "What Atlas saw recently",
+    "whatAtlasSawDesc": "The last thirty things Atlas observed. Tap any row to redact it."
+  },
+  "help": {
+    "title": "Help",
+    "askLabel": "Ask Atlas",
+    "shortcutsLabel": "Keyboard shortcuts",
+    "faqLabel": "Frequently asked"
+  },
+  "empty": {
+    "noCoursesTitle": "No courses yet",
+    "noCoursesDesc": "Once you join or create one, your missions live here.",
+    "noMissionsTitle": "All caught up",
+    "noMissionsDesc": "Atlas is waiting for tomorrow's signal. Take a breather.",
+    "noNudgesTitle": "Inbox is empty",
+    "noNudgesDesc": "When Atlas spots something worth your attention, it'll land here.",
+    "noCredentialsTitle": "No credentials yet",
+    "noCredentialsDesc": "Earn one by completing a mastery threshold or finishing a course.",
+    "noPeersTitle": "No peers yet",
+    "noPeersDesc": "Atlas pairs you with classmates as you progress. Check back after a few sessions.",
+    "noNotificationsTitle": "No notifications",
+    "noNotificationsDesc": "When Atlas needs you, the bell will glow."
+  },
+  "errors": {
+    "llmFail": "I had trouble thinking about that. Want me to try again?",
+    "voiceDrop": "Lost your voice for a moment.",
+    "visionFail": "I couldn't read the photo clearly. Try a brighter shot?",
+    "offline": "You're offline. Atlas is showing you what we have cached.",
+    "server5xx": "The server stumbled. Atlas is on it."
+  }
+}

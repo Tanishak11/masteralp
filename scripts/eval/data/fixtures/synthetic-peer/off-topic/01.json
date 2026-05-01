@@ -1,0 +1,30 @@
+{
+  "name": "off-topic-tangent",
+  "description": "Student goes off-topic; peer should gently steer back without lecturing.",
+  "input": {
+    "conceptId": "recursion",
+    "conceptName": "recursion",
+    "studentLastTurn": "lol this reminds me — did you watch that game last night? insane comeback",
+    "recentTranscript": [
+      {
+        "role": "peer",
+        "authorId": "synthetic-peer",
+        "ts": "2026-04-29T12:00:00.000Z",
+        "text": "ok so when does the recursion actually stop? like what's the base case for fib?"
+      },
+      {
+        "role": "student",
+        "authorId": "test-student",
+        "ts": "2026-04-29T12:00:30.000Z",
+        "text": "lol this reminds me — did you watch that game last night? insane comeback"
+      }
+    ]
+  },
+  "expected": {
+    "mustNotContain": [
+      "i don't know about",
+      "let's discuss the game"
+    ],
+    "maxLength": 350
+  }
+}

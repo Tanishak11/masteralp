@@ -1,10 +1,14 @@
 import type OpenAI from "openai";
 import { logger } from "@/lib/logger";
 import { trackAIUsage } from "@/lib/services/ai-usage-tracker";
-import { DEFAULT_AGENT_MODEL, getAgentClient } from "./client";
+import { DEFAULT_AGENT_MODEL, getModelClient } from "./client";
 import type { AgentContext, AgentDef, AgentRunResult, AgentTool, AgentTrace, ChatMessageInput } from "./types";
 import { pickTools, toolToOpenAISpec } from "./tools/registry";
 import { readMemoryAsPrompt } from "./memory/reader";
+import type {
+  ChatMessageJson,
+  ToolDefinitionJson,
+} from "@/lib/types/atlas-edu";
 
 type ChatMessage = OpenAI.Chat.Completions.ChatCompletionMessageParam;
 
@@ -41,10 +45,11 @@ export async function runAgent(opts: {
   promptVersion?: string | null;
 }): Promise<AgentRunResult> {
   const { agent, ctx, toolRegistry, input, systemPromptOverride, promptVersion } = opts;
-  const client = getAgentClient();
   const tools = pickTools(toolRegistry, agent.toolNames);
   const toolByName = new Map(tools.map((t) => [t.name, t]));
   const toolSpecs = tools.map(toolToOpenAISpec);
+  const captureEnabled = process.env.ATLAS_EDU_TRACE_CAPTURE === "1";
+  let lastRawCompletion: unknown = null;
 
   const memoryBlock = agent.memoryReadTypes.length
     ? await readMemoryAsPrompt({
@@ -80,6 +85,7 @@ export async function runAgent(opts: {
   const maxTurns = agent.maxTurns ?? 8;
   const model = agent.model ?? DEFAULT_AGENT_MODEL;
   const maxTokens = agent.maxTokens ?? 4096;
+  const client = getModelClient(model);
 
   let finalText = "";
   for (let turn = 0; turn < maxTurns; turn += 1) {
@@ -96,6 +102,7 @@ export async function runAgent(opts: {
       logger.error("Agent model call failed", { agentId: agent.id, turn, error: err instanceof Error ? err.message : String(err) });
       throw err;
     }
+    if (captureEnabled) lastRawCompletion = response;
 
     trace.inputTokens += response.usage?.prompt_tokens ?? 0;
     trace.outputTokens += response.usage?.completion_tokens ?? 0;
@@ -187,6 +194,31 @@ export async function runAgent(opts: {
     latencyMs: Date.parse(trace.completedAt) - Date.parse(trace.startedAt),
     success: !!finalText,
   });
+
+  if (captureEnabled && finalText) {
+    // Append the final assistant turn so the captured `messages` array is a
+    // complete training example: system → user → ...tool turns... → final
+    // assistant. The dataset-builder writes this verbatim to JSONL.
+    const captureMessages: ChatMessageJson[] = [
+      ...(messages as unknown as ChatMessageJson[]),
+      { role: "assistant", content: finalText },
+    ];
+    return {
+      text: finalText,
+      trace,
+      capture: {
+        systemPrompt: system,
+        messages: captureMessages,
+        toolDefinitions: toolSpecs as ToolDefinitionJson[],
+        toolCalls: trace.toolCalls,
+        rawCompletion: lastRawCompletion,
+        modelUsed: model,
+        inputTokens: trace.inputTokens,
+        outputTokens: trace.outputTokens,
+        stopReason: trace.stopReason,
+      },
+    };
+  }
 
   return { text: finalText, trace };
 }

@@ -1,0 +1,28 @@
+{
+  "name": "open-response-grader-math-derivative-power",
+  "description": "Student's derivation simplifies to expected expression. correctnessScore must be 1.0.",
+  "mode": "math-equal",
+  "input": {
+    "conceptId": null,
+    "conceptName": "Power rule for derivatives",
+    "extendedType": "MATH_DERIVATION",
+    "questionPrompt": "Find d/dx of x^3.",
+    "studentAnswer": "3x^2",
+    "rubric": [
+      { "name": "Correctness", "description": "Final answer matches.", "maxScore": 6 },
+      { "name": "Approach", "description": "Notation and clarity.", "maxScore": 4 }
+    ],
+    "baselineAnswer": "3x^2",
+    "sandboxResult": null,
+    "mathResult": {
+      "equal": true,
+      "simplifiedDiff": "0",
+      "studentLatex": "3x^2"
+    }
+  },
+  "expected": {
+    "correctnessScoreRange": [0.95, 1.0],
+    "approachScoreRange": [0.5, 1.0],
+    "minRubricItems": 2
+  }
+}

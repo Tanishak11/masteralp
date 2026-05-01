@@ -129,7 +129,44 @@ export interface SessionQuestionPublic {
   hint?: string;
   /** Source topic for interleaved MIXED_CHALLENGE questions. */
   sourceTopicName?: string;
+  /**
+   * Phase 18 — open-ended question shape. Null for legacy questions.
+   * When set, the session player routes to the matching per-type
+   * component (CodeQuestion / MathQuestion / ProofQuestion /
+   * OpenResponseQuestion) and submits via `extendedAnswer`.
+   */
+  extendedType?: "CODE" | "MATH_DERIVATION" | "PROOF" | "OPEN_RESPONSE_RUBRIC" | null;
+  /**
+   * Phase 18 — client-safe slice of `Question.sandboxConfig`. Test-case
+   * `expectedStdout` / `expectedReturn` and `expectedExpression` are
+   * stripped server-side before this is sent (the student must not see
+   * the answer key). The remaining fields drive the editor + UI.
+   */
+  sandboxConfigPublic?: PublicSandboxConfig | null;
 }
+
+/** Phase 18 — redacted client view of `Question.sandboxConfig`. */
+export type PublicSandboxConfig =
+  | {
+      kind: "code";
+      language: "python" | "javascript";
+      starterCode: string | null;
+      /** Test names only — expected outputs hidden. */
+      testCaseNames: string[];
+      timeLimitMs: number;
+    }
+  | {
+      kind: "math";
+      variables: string[];
+      timeLimitMs: number;
+    }
+  | {
+      kind: "proof";
+    }
+  | {
+      kind: "open_response";
+      criteria: Array<{ name: string; description: string; maxScore: number }>;
+    };
 
 // ─── Answer feedback (returned after each answer) ─────────────────────────
 
@@ -179,6 +216,21 @@ export interface AnswerFeedback {
   progress: SessionProgress;
   /** Phase 2: Director's in-session decision, when one fired. */
   directorIntervention?: DirectorIntervention | null;
+  /**
+   * Phase 18 — per-criterion rubric breakdown for extendedType
+   * questions. The session player renders this in `RubricBreakdown.tsx`.
+   */
+  rubricBreakdown?: import("./sandbox").RubricBreakdown | null;
+  /**
+   * Phase 18 — sandbox stdout/stderr/testResults for CODE/MATH grades.
+   * Useful for the "why did this fail?" affordance.
+   */
+  sandboxArtifacts?: {
+    stdout: string | null;
+    stderr: string | null;
+    testResults: import("./sandbox").TestResult[] | null;
+    runtimeMs: number | null;
+  } | null;
 }
 
 // ─── Progress tracking ────────────────────────────────────────────────────

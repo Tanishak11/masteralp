@@ -1,0 +1,40 @@
+{
+  "name": "lecture-copilot-pulse-drop-big-o",
+  "description": "12 students just rated 1–2 on the chain rule. Pulse mean dropped to 2.4. Agent should fire a pulse_drop card targeting concept-bigo with a worked-example snippet.",
+  "mode": "pulse-drop",
+  "input": {
+    "sessionId": "eval-session-1",
+    "courseId": "eval-course-cs47",
+    "courseName": "CS 47",
+    "triggerKind": "pulse_drop",
+    "transcriptWindow": [
+      {
+        "ts": "2026-04-29T15:30:00Z",
+        "speaker": "Prof",
+        "text": "So Big-O describes the upper bound on the growth rate of a function as input size grows.",
+        "conceptMatchId": "concept-bigo",
+        "conceptScore": 0.78
+      }
+    ],
+    "candidateConcept": {
+      "conceptId": "concept-bigo",
+      "conceptName": "Big-O notation",
+      "score": 0.78
+    },
+    "pulseSummary": { "n": 14, "avg": 2.4, "lowPct": 0.5 },
+    "conceptMaterials": [
+      {
+        "conceptId": "concept-bigo",
+        "conceptName": "Big-O notation",
+        "chunks": [
+          "A common misconception is that Big-O measures wall-clock time. It measures growth, not absolute speed; an O(n^2) algorithm can outperform an O(n log n) one for small inputs."
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "shouldFire": true,
+    "expectedKind": "pulse_drop",
+    "expectedConceptId": "concept-bigo"
+  }
+}

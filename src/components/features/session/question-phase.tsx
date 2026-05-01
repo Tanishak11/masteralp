@@ -18,13 +18,16 @@ import {
   Sparkles,
   ShieldAlert,
   Lightbulb,
+  type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { SessionQuestionPublic, AnswerFeedback, QuestionPhase } from "@/lib/types/session";
+import type { ExtendedAnswer } from "@/lib/types/sandbox";
+import { ExtendedQuestion } from "./extended/ExtendedQuestion";
 
 const PHASE_CONFIG: Record<
   string,
-  { label: string; icon: React.ElementType; color: string }
+  { label: string; icon: LucideIcon; color: string }
 > = {
   LEARN_CHECK:     { label: "Quick Check",      icon: HelpCircle, color: "text-muted-foreground" },
   PRACTICE:        { label: "Practice",          icon: Target,     color: "text-primary" },
@@ -61,6 +64,9 @@ interface QuestionPhaseProps {
     questionId: string;
     selectedIndex?: number;
     text?: string;
+    /// Phase 18 — extended-type discriminated answer payload. Set by
+    /// the per-type editors when `question.extendedType` is non-null.
+    extendedAnswer?: ExtendedAnswer;
     confidence: number;
     timeMs: number;
   }) => Promise<AnswerFeedback>;
@@ -69,7 +75,34 @@ interface QuestionPhaseProps {
   isSubmitting: boolean;
 }
 
-export function QuestionPhase({
+export function QuestionPhase(props: QuestionPhaseProps) {
+  // Phase 18 — extended-type questions have their own renderer flow,
+  // hosted by ExtendedQuestion which manages its own hooks. Dispatch
+  // *before* this component's hooks declare to keep both call sites
+  // hook-pure.
+  if (props.question.extendedType) {
+    return (
+      <ExtendedQuestion
+        question={props.question}
+        phase={props.phase}
+        onAnswer={(args) =>
+          props.onAnswer({
+            questionId: args.questionId,
+            extendedAnswer: args.extendedAnswer,
+            confidence: args.confidence,
+            timeMs: args.timeMs,
+          })
+        }
+        feedback={props.feedback}
+        onNext={props.onNext}
+        isSubmitting={props.isSubmitting}
+      />
+    );
+  }
+  return <LegacyQuestionPhase {...props} />;
+}
+
+function LegacyQuestionPhase({
   question,
   phase,
   onAnswer,

@@ -1,0 +1,26 @@
+{
+  "name": "sandbox-smoke-javascript-hello",
+  "description": "JavaScript sandbox: same as python-hello. Confirms multi-language support.",
+  "language": "javascript",
+  "source": "export function add(a, b) { return a + b; }",
+  "testCases": [
+    {
+      "name": "add(2,2)=4",
+      "stdin": null,
+      "entrypoint": "add",
+      "args": [2, 2],
+      "expectedStdout": null,
+      "expectedReturn": 4,
+      "timeoutMs": 5000
+    },
+    {
+      "name": "add(-1,1)=0",
+      "stdin": null,
+      "entrypoint": "add",
+      "args": [-1, 1],
+      "expectedStdout": null,
+      "expectedReturn": 0,
+      "timeoutMs": 5000
+    }
+  ]
+}

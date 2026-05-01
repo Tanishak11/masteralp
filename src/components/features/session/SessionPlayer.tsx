@@ -6,6 +6,7 @@ import { AnimatePresence, motion } from "framer-motion";
 import { Loader2, Sparkles } from "lucide-react";
 import { useSession } from "@/hooks/use-session";
 import { SessionTopBar } from "@/components/features/session/session-top-bar";
+import { SessionAffordancesBar } from "@/components/features/session/SessionAffordancesBar";
 import { LearnPhase } from "@/components/features/session/learn-phase";
 import { TeachPhase } from "@/components/features/session/teach-phase";
 import { QuestionPhase } from "@/components/features/session/question-phase";
@@ -161,6 +162,11 @@ export function SessionPlayer({ sessionId, exitHref, topChrome, onReflectionSubm
         progress={feedback?.progress ?? state.progress}
         startedAt={startedAt}
         onExit={handleExit}
+      />
+
+      <SessionAffordancesBar
+        sessionId={sessionId}
+        currentPhase={state.currentPhase}
       />
 
       {topChrome && (

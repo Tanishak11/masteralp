@@ -13,6 +13,7 @@ import {
   PenLine,
   Brain,
   Loader2,
+  type LucideIcon,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -48,7 +49,7 @@ interface TeachPhaseProps {
 
 type WorkedExampleStep = "observe" | "fill_in" | "solve";
 
-const STEP_CONFIG: Record<WorkedExampleStep, { label: string; icon: React.ElementType; description: string }> = {
+const STEP_CONFIG: Record<WorkedExampleStep, { label: string; icon: LucideIcon; description: string }> = {
   observe: { label: "Observe", icon: Eye, description: "Watch the full solution" },
   fill_in: { label: "Fill in", icon: PenLine, description: "Complete the missing steps" },
   solve: { label: "Solve", icon: Brain, description: "Try it independently" },

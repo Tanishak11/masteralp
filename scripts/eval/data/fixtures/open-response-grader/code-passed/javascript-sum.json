@@ -1,0 +1,33 @@
+{
+  "name": "open-response-grader-code-passed-js-sum",
+  "description": "Trivial JS sum: clean code, all tests pass. Grader should award full marks.",
+  "mode": "code-passed",
+  "input": {
+    "conceptId": null,
+    "conceptName": "Functions / arithmetic",
+    "extendedType": "CODE",
+    "questionPrompt": "Export a function `sum(a, b)` that returns the sum.",
+    "studentAnswer": "export function sum(a, b) { return a + b; }",
+    "rubric": [
+      { "name": "Correctness", "description": "Returns the sum.", "maxScore": 6 },
+      { "name": "Approach", "description": "Idiomatic JS.", "maxScore": 4 }
+    ],
+    "baselineAnswer": null,
+    "sandboxResult": {
+      "status": "success",
+      "testResults": [
+        { "name": "1+2=3", "passed": true, "runtimeMs": 1, "errorMessage": null },
+        { "name": "0+0=0", "passed": true, "runtimeMs": 1, "errorMessage": null },
+        { "name": "(-1)+1=0", "passed": true, "runtimeMs": 1, "errorMessage": null }
+      ],
+      "stdout": null,
+      "stderr": null
+    },
+    "mathResult": null
+  },
+  "expected": {
+    "approachScoreRange": [0.6, 1.0],
+    "correctnessScoreRange": [0.95, 1.0],
+    "minRubricItems": 2
+  }
+}

@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireAuth, isErrorResponse, notFound, apiError } from "@/lib/api-utils";
 import { COURSE_TEMPLATES } from "@/lib/course-templates";
 import { logger } from "@/lib/logger";
+import { linkConceptsToUniversal } from "@/lib/services/universal-skill-linker";
 
 export async function POST(
   req: Request,
@@ -61,6 +62,18 @@ export async function POST(
       chapters: chapters.count,
     });
 
+    // Phase 15 — fire universal-skill-graph auto-linker on every Concept
+    // that's still unlinked in this course. Async/best-effort — the
+    // template-apply response returns immediately; the nightly backfill
+    // catches anything that misses.
+    void (async () => {
+      const unlinked = await db.concept.findMany({
+        where: { courseId: course.id, universalLink: null },
+        select: { id: true },
+      });
+      await linkConceptsToUniversal(unlinked.map((c) => c.id));
+    })().catch(() => undefined);
+
     return NextResponse.json({
       courseId: course.id,
       applied: {
@@ -102,6 +115,15 @@ export async function POST(
     courseId: course.id,
     professorId: userId,
   });
+
+  // Phase 15 — same auto-linker fire as the apply-to-existing branch.
+  void (async () => {
+    const created = await db.concept.findMany({
+      where: { courseId: course.id },
+      select: { id: true },
+    });
+    await linkConceptsToUniversal(created.map((c) => c.id));
+  })().catch(() => undefined);
 
   return NextResponse.json({ courseId: course.id }, { status: 201 });
 }

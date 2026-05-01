@@ -1,0 +1,77 @@
+{
+  "name": "class-strategist-midterm-big-o-rising",
+  "description": "Midterm in 9 days. A Big-O misconception cluster is rising; conceptsAtRisk includes time complexity. Strategist must prioritize that intervention with cited materials.",
+  "mode": "midterm-imminent",
+  "input": {
+    "courseId": "eval-course-cs47",
+    "courseName": "CS 47: Introduction to Algorithms",
+    "studentN": 48,
+    "misconceptionClusters": [
+      {
+        "id": "c-bigo-001",
+        "label": "Big-O confusion",
+        "centroidConceptId": "concept-bigo",
+        "centroidConceptName": "Big-O notation",
+        "sharePct": 38,
+        "trend7d": "rising"
+      },
+      {
+        "id": "c-recursion-001",
+        "label": "Recursion stack confusion",
+        "centroidConceptId": "concept-recursion",
+        "centroidConceptName": "Recursion",
+        "sharePct": 22,
+        "trend7d": "flat"
+      }
+    ],
+    "conceptsAtRisk": [
+      {
+        "conceptId": "concept-bigo",
+        "conceptName": "Big-O notation",
+        "avgPKnown": 0.42,
+        "pctBelowProficient": 0.65,
+        "daysUntilExam": 9,
+        "severity": "high"
+      },
+      {
+        "conceptId": "concept-recursion",
+        "conceptName": "Recursion",
+        "avgPKnown": 0.55,
+        "pctBelowProficient": 0.4,
+        "daysUntilExam": 9,
+        "severity": "medium"
+      }
+    ],
+    "upcomingAssessments": [
+      {
+        "title": "Midterm 1",
+        "dueDate": "2026-05-07T17:00:00Z",
+        "conceptIds": ["concept-bigo", "concept-recursion"]
+      }
+    ],
+    "conceptMaterials": [
+      {
+        "conceptId": "concept-bigo",
+        "conceptName": "Big-O notation",
+        "chunks": [
+          "Big-O describes the upper bound on the growth rate of a function as input size grows. Constants and lower-order terms are dropped: O(3n^2 + 2n) becomes O(n^2).",
+          "A common misconception is that Big-O measures wall-clock time. It measures growth, not absolute speed; an O(n^2) algorithm can outperform an O(n log n) one for small inputs."
+        ]
+      },
+      {
+        "conceptId": "concept-recursion",
+        "conceptName": "Recursion",
+        "chunks": [
+          "Every recursive function needs a base case to terminate. Without one, the call stack grows unbounded and the program crashes."
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "minInterventions": 1,
+    "maxInterventions": 4,
+    "requiresAnyConceptId": ["concept-bigo"],
+    "requiresWorkedExamples": true,
+    "minConfidence": 0.6
+  }
+}

@@ -5,6 +5,7 @@ import { buildToolRegistry } from "../tools";
 import type { AgentTool, AgentContext } from "../types";
 import type { CouncilAgentDef, CouncilCallResult } from "./types";
 import { getActiveSystemPrompt } from "./active-prompt";
+import { captureTrace } from "@/lib/services/atlas-edu/trace-capture";
 
 /**
  * Council dispatch — Phase 3 entry point.
@@ -116,6 +117,19 @@ export async function councilCall<
         error: lastErr,
       });
       continue;
+    }
+
+    // Phase 20 — fire-and-forget training-trace capture. Gated by env at the
+    // service layer; no-op when capture is off. We pass the parsed output
+    // (not the raw text) so the dataset-builder writes verified-shape data.
+    if (result.capture) {
+      void captureTrace({
+        agentId: agent.id,
+        promptVersion: effectiveVersion ?? "incumbent",
+        ctx,
+        capture: result.capture,
+        finalOutput: validated.data,
+      });
     }
 
     return {

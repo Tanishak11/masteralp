@@ -43,6 +43,13 @@ export type GenerateAndVerifyArgs = {
   misconception?: { label: string; description: string } | null;
   /** Optional analogy domain from PREFERENCE memory. */
   preferredAnalogy?: string | null;
+  /** Phase 18 — when set, request an extended-type question shape. */
+  targetExtendedType?:
+    | "CODE"
+    | "MATH_DERIVATION"
+    | "PROOF"
+    | "OPEN_RESPONSE_RUBRIC"
+    | null;
 };
 
 export type GenerateAndVerifyResult = {
@@ -93,6 +100,9 @@ export async function generateAndVerify(
           targetDifficulty: args.targetDifficulty ?? null,
           misconception: args.misconception ?? null,
           preferredAnalogy: args.preferredAnalogy ?? null,
+          // Phase 18 — legacy callers default to legacy MCQ/text. Extended-
+          // type generation is opted into via a new args field below.
+          targetExtendedType: args.targetExtendedType ?? null,
         },
       });
     } catch (err) {

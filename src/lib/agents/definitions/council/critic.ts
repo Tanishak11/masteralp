@@ -31,7 +31,9 @@ export const criticInputSchema = z.object({
         kind: z.literal("index"),
         value: z.number().int().nonnegative(),
       }),
-      z.object({ kind: z.literal("text"), value: z.string().max(2000) }),
+      /// Phase 18 widened the Examiner's text answer to 8000 chars so a
+      /// CODE reference solution can fit. Critic must mirror that bound.
+      z.object({ kind: z.literal("text"), value: z.string().max(8000) }),
     ]),
     rubric: z.array(z.string().max(280)).max(8),
   }),

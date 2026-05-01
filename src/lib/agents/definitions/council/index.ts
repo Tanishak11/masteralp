@@ -86,3 +86,42 @@ export type {
   MetaPrompterInput,
   MetaPrompterOutput,
 } from "./meta-prompter";
+
+// Phase 18 — Open-Response Grader. Per-criterion rubric grading for
+// CODE / MATH_DERIVATION / PROOF / OPEN_RESPONSE_RUBRIC questions.
+export {
+  openResponseGraderAgent,
+  openResponseGraderInputSchema,
+  openResponseGraderOutputSchema,
+} from "./open-response-grader";
+export type {
+  OpenResponseGraderInput,
+  OpenResponseGraderOutput,
+} from "./open-response-grader";
+
+// Phase 13 — Class Strategist. Cohort-level reasoning agent powering
+// the Class Brain dashboard's "suggested in-lecture interventions".
+export {
+  classStrategistAgent,
+  classStrategistInputSchema,
+  classStrategistOutputSchema,
+} from "./class-strategist";
+export type {
+  ClassStrategistInput,
+  ClassStrategistOutput,
+} from "./class-strategist";
+
+// Phase 14 — Lecture Copilot. Real-time whisper-card advisor.
+export {
+  lectureCopilotAgent,
+  lectureCopilotInputSchema,
+  lectureCopilotOutputSchema,
+} from "./lecture-copilot";
+export type {
+  LectureCopilotInput,
+  LectureCopilotOutput,
+} from "./lecture-copilot";
+
+// Phase 19 — Synthetic Peer. Plays a curious peer student in
+// /student/peer/synthetic chats. Never lectures, never reveals answers.
+export { syntheticPeerAgent } from "./synthetic-peer";

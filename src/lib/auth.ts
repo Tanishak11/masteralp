@@ -3,6 +3,7 @@ import Credentials from "next-auth/providers/credentials";
 import { compare } from "bcryptjs";
 import { db } from "@/lib/db";
 import { authConfig } from "@/lib/auth.config";
+import { verifyHandoffToken } from "@/lib/integrations/lti/handoff";
 
 export type UserRole =
   | "UNIVERSITY_ADMIN"
@@ -101,6 +102,40 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           throw new Error(EMAIL_NOT_VERIFIED);
         }
 
+        return {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role as UserRole,
+          universityId: user.universityId,
+        };
+      },
+    }),
+    /**
+     * Phase 17 — LTI 1.3 handoff provider.
+     *
+     * The LTI launch flow runs inside `ltijs` (catch-all route at
+     * `/api/lti/[...path]`); after provisioning, it mints a 60s
+     * single-use HMAC JWT and redirects to
+     * `/api/auth/signin/lti?token=…`. This provider verifies the
+     * token and returns the User row to set the session cookie. The
+     * password column is never touched on this path.
+     */
+    Credentials({
+      id: "lti",
+      name: "lti",
+      credentials: {
+        token: { label: "token", type: "text" },
+      },
+      async authorize(credentials) {
+        const token = (credentials?.token as string | undefined) ?? "";
+        if (!token) return null;
+        const handoff = await verifyHandoffToken(token);
+        const user = await db.user.findUnique({
+          where: { id: handoff.userId },
+        });
+        if (!user) return null;
+        if (user.deletedAt) return null;
         return {
           id: user.id,
           name: user.name,

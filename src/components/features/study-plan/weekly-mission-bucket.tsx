@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Clock, Flame, Target } from "lucide-react";
+import { ArrowRight, Clock, Flame, Target , type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -39,7 +39,7 @@ export interface WeeklyMissionBucketProps {
   id?: string;
 }
 
-const TONE_STYLES: Record<BucketTone, { ring: string; accent: string; icon: React.ElementType; iconBg: string; badge: string }> = {
+const TONE_STYLES: Record<BucketTone, { ring: string; accent: string; icon: LucideIcon; iconBg: string; badge: string }> = {
   onDeck: {
     ring: "border-2 border-primary/40 bg-gradient-to-br from-primary/[0.06] to-background",
     accent: "text-primary",

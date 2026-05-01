@@ -18,6 +18,7 @@ import {
   safeUpdateKnowledgeState,
 } from "@/lib/services/knowledge-state";
 import { DEFAULT_BKT_PARAMS } from "@/lib/services/bkt";
+import { safePushAlpScore } from "@/lib/integrations/lti/grades";
 
 function calculateMasteryFromResponses(
   responses: ConceptResponse[]
@@ -215,6 +216,18 @@ export async function updateConceptMastery(
       retention,
       pKnown,
     },
+  });
+
+  // Phase 17 — fire-and-forget AGS push to the LMS gradebook for
+  // LTI-linked courses. Best-effort: the push helper checks for LTI
+  // linkage internally and short-circuits with a recorded reason
+  // when the course or student isn't LTI-provisioned.
+  safePushAlpScore({
+    studentId,
+    courseId,
+    score,
+    maxScore: 100,
+    comment: `AlpScore for concept ${conceptId} (${level})`,
   });
 
   return result;

@@ -100,6 +100,7 @@ export const strategistAgent = defineCouncilAgent({
     "get_concept_graph",
     "get_mastery_snapshot",
     "get_knowledge_state",
+    "get_universal_skill_state",
     "memory_read",
   ] as const,
   memoryReadTypes: ["GOAL", "PREFERENCE", "FACT"],

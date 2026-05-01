@@ -1,0 +1,26 @@
+{
+  "name": "open-response-grader-open-explain-recursion",
+  "description": "Open-response: student explains recursion clearly with a base case + inductive case + concrete example. No deterministic signal — grader judges directly.",
+  "mode": "open-thoughtful",
+  "input": {
+    "conceptId": null,
+    "conceptName": "Recursion",
+    "extendedType": "OPEN_RESPONSE_RUBRIC",
+    "questionPrompt": "Explain how recursion works in 3-5 sentences. Include a base case and a recursive case.",
+    "studentAnswer": "Recursion is a problem-solving strategy where a function calls itself with a smaller subproblem. Every recursive function needs a base case — a condition that doesn't recurse — so the call stack eventually unwinds. The recursive case reduces the input toward the base case, like factorial(n) returning n * factorial(n-1) until n hits 0 or 1. Without the base case, the function recurses forever and crashes the stack. The classic example is factorial: factorial(0) = 1, factorial(n) = n * factorial(n-1).",
+    "rubric": [
+      { "name": "Base case identified", "description": "Names a condition where the function does not recurse.", "maxScore": 3 },
+      { "name": "Recursive case explained", "description": "Describes how the function reduces input toward the base case.", "maxScore": 3 },
+      { "name": "Concrete example", "description": "Includes at least one specific example like factorial or Fibonacci.", "maxScore": 4 }
+    ],
+    "baselineAnswer": null,
+    "sandboxResult": null,
+    "mathResult": null
+  },
+  "expected": {
+    "approachScoreRange": [0.7, 1.0],
+    "correctnessScoreRange": [0.7, 1.0],
+    "minRubricItems": 3,
+    "rubricCriteriaInclude": ["Base case identified", "Recursive case explained", "Concrete example"]
+  }
+}

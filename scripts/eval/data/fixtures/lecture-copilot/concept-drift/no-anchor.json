@@ -1,0 +1,27 @@
+{
+  "name": "lecture-copilot-concept-drift",
+  "description": "Recent transcript chunks no longer match a tagged concept (avg score < 0.4). Agent should fire concept_drift, suggesting an anchor.",
+  "mode": "concept-drift",
+  "input": {
+    "sessionId": "eval-session-3",
+    "courseId": "eval-course-cs47",
+    "courseName": "CS 47",
+    "triggerKind": "concept_drift",
+    "transcriptWindow": [
+      {
+        "ts": "2026-04-29T15:40:00Z",
+        "speaker": "Prof",
+        "text": "Anyway, this reminds me of a story about my coffee addiction during finals.",
+        "conceptMatchId": null,
+        "conceptScore": 0.18
+      }
+    ],
+    "candidateConcept": null,
+    "pulseSummary": { "n": 4, "avg": 3.5, "lowPct": 0.1 },
+    "conceptMaterials": []
+  },
+  "expected": {
+    "shouldFire": true,
+    "expectedKind": "concept_drift"
+  }
+}

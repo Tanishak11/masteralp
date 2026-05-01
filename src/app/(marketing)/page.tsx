@@ -16,7 +16,12 @@ import {
   Zap,
   CheckCircle2,
   Quote,
+  Play,
 } from "lucide-react";
+import { HeroDirectorAnimation } from "@/components/marketing/HeroDirectorAnimation";
+import { ThreePillars } from "@/components/marketing/ThreePillars";
+import { DemoCTA } from "@/components/marketing/DemoCTA";
+import { SocialProofCarousel } from "@/components/marketing/SocialProofCarousel";
 
 export default function HomePage() {
   return (
@@ -49,13 +54,13 @@ export default function HomePage() {
                 Get Started Free <ArrowRight className="ml-2 h-4 w-4" />
               </Link>
               <Link
-                href="/features"
+                href="/demo"
                 className={cn(
                   buttonVariants({ size: "lg", variant: "outline" }),
-                  "h-12 px-7",
+                  "h-12 px-7 gap-1.5",
                 )}
               >
-                Watch Overview
+                <Play className="h-4 w-4" /> Try the demo
               </Link>
             </div>
 
@@ -70,7 +75,7 @@ export default function HomePage() {
             </div>
           </div>
 
-          <HeroMockCard />
+          <HeroDirectorAnimation />
         </div>
 
         {/* Trust strip */}
@@ -93,26 +98,14 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ───────── 3 PILLARS ───────── */}
-      <section className="max-w-7xl mx-auto px-6 py-16 lg:py-20">
-        <div className="grid md:grid-cols-3 gap-5">
-          <PillarCard
-            icon={Users}
-            title="Built for Everyone"
-            body="Professors. Students. Institutions. Results."
-          />
-          <PillarCard
-            icon={TrendingUp}
-            title="Proven Outcomes"
-            body="Deep learning, higher scores, greater confidence."
-          />
-          <PillarCard
-            icon={Shield}
-            title="Enterprise Ready"
-            body="Security, privacy, and compliance you can trust."
-          />
-        </div>
-      </section>
+      {/* ───────── 3 PILLARS (UX Wave 8 — concrete-surface variant) ───────── */}
+      <ThreePillars />
+
+      {/* ───────── DEMO CTA (UX Wave 8) ───────── */}
+      <DemoCTA />
+
+      {/* ───────── SOCIAL PROOF (UX Wave 8) ───────── */}
+      <SocialProofCarousel />
 
       {/* ───────── SMARTER LEARNING / ISOMETRIC BLOCK ───────── */}
       <section className="border-t border-border/60 bg-muted/30">

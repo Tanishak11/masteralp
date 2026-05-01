@@ -4,8 +4,12 @@ import { logger } from "@/lib/logger";
 import { DEFAULT_AGENT_MODEL } from "@/lib/agents/client";
 import { councilCall } from "@/lib/agents/council/dispatch";
 import {
+  classStrategistAgent,
   examinerAgent,
+  lectureCopilotAgent,
+  openResponseGraderAgent,
   strategistAgent,
+  syntheticPeerAgent,
   verifierAgent,
 } from "@/lib/agents/definitions/council";
 import type { CouncilAgentDef } from "@/lib/agents/council/types";
@@ -34,6 +38,18 @@ const AGENT_REGISTRY: Record<string, CouncilAgentDef> = {
   verifier: verifierAgent,
   examiner: examinerAgent,
   strategist: strategistAgent,
+  // Phase 18 — registered so the nightly eval cron picks it up. Prompt
+  // tuning is gated until ≥200 fixtures accumulate (see plan).
+  "open-response-grader": openResponseGraderAgent,
+  // Phase 13 — Class Brain reasoning agent. Same gating policy as the
+  // Phase 18 grader — tuning waits until enough fixtures accumulate.
+  "class-strategist": classStrategistAgent,
+  // Phase 14 — real-time whisper-card advisor. Tuning gated until a
+  // baseline of accept-rate fixtures accumulates.
+  "lecture-copilot": lectureCopilotAgent,
+  // Phase 19 — synthetic peer for /student/peer/synthetic. Tuning
+  // gated until ≥200 fixture entries accumulate (mirrors P14).
+  "synthetic-peer": syntheticPeerAgent,
 };
 
 export function getCouncilAgent(agentId: string): CouncilAgentDef | null {
@@ -216,6 +232,25 @@ export function buildEvalToolRegistry(): Map<string, AgentTool> {
     stubTool("get_knowledge_state", { pKnown: 0.5, recentTrace: [] }),
     stubTool("get_coverage_gaps", { gaps: [] }),
     stubTool("analyze_student_work", { findings: [] }),
+    // Phase 18 — sandbox tools are stubbed during eval so fixtures
+    // don't depend on E2B availability. Real sandbox runs happen in
+    // scripts/eval/sandbox-smoke.ts which gates on E2B_API_KEY.
+    stubTool("run_code_sandbox", {
+      status: "success",
+      passed: 0,
+      total: 0,
+      runtimeMs: 0,
+      tests: [],
+      stdoutPreview: "",
+      stderrPreview: "",
+    }),
+    stubTool("eval_math_expression", {
+      status: "success",
+      equal: true,
+      simplifiedDiff: "0",
+      errorMessage: null,
+      runtimeMs: 0,
+    }),
   ];
   return new Map(tools.map((t) => [t.name, t]));
 }

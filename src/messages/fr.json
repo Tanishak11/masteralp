@@ -1,0 +1,9 @@
+{
+  "common": {
+    "back": "Retour",
+    "next": "Suivant",
+    "save": "Enregistrer",
+    "cancel": "Annuler",
+    "loading": "Chargement…"
+  }
+}

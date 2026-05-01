@@ -8,6 +8,7 @@ import {
   type ExaminerOutput,
   type CriticOutput,
   type DiagnosticianOutput,
+  type OpenResponseGraderOutput,
 } from "../definitions/council";
 
 /**
@@ -111,6 +112,52 @@ export async function verifyDiagnosticianInference(args: {
       conceptId: args.conceptId,
       inference: args.inference,
       recentResponses: args.recentResponses,
+    },
+  });
+}
+
+/**
+ * Phase 18 — verify a rubric grade. Trigger gated by the call site
+ * (open-response grader confidence in [0.7, 0.85) OR sandbox/math
+ * deterministic signal disagrees with grader's correctnessScore).
+ */
+export async function verifyRubricGrade(args: {
+  ctx: AgentContext;
+  conceptId: string | null;
+  conceptName: string | null;
+  extendedType: "CODE" | "MATH_DERIVATION" | "PROOF" | "OPEN_RESPONSE_RUBRIC" | null;
+  questionPrompt: string;
+  studentAnswer: string;
+  rubric: { name: string; description: string; maxScore: number }[];
+  graderOutput: OpenResponseGraderOutput;
+  sandboxResult: {
+    status: "success" | "failure" | "timeout" | "error";
+    testResults: {
+      name: string;
+      passed: boolean;
+      runtimeMs: number | null;
+      errorMessage: string | null;
+    }[];
+  } | null;
+  mathResult: {
+    equal: boolean;
+    simplifiedDiff: string | null;
+  } | null;
+}): Promise<VerifierCallResult> {
+  return councilCall({
+    agent: verifierAgent,
+    ctx: args.ctx,
+    input: {
+      mode: "verify_rubric_grade",
+      conceptId: args.conceptId,
+      conceptName: args.conceptName,
+      extendedType: args.extendedType,
+      questionPrompt: args.questionPrompt,
+      studentAnswer: args.studentAnswer,
+      rubric: args.rubric,
+      graderOutput: args.graderOutput,
+      sandboxResult: args.sandboxResult,
+      mathResult: args.mathResult,
     },
   });
 }

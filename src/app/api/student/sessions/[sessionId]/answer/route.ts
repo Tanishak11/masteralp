@@ -4,6 +4,7 @@ import { answerQuestion, advanceFromLearn } from "@/lib/services/session-engine"
 import { db } from "@/lib/db";
 import { decideNextPhase } from "@/lib/agents/director/session-loop";
 import { logger } from "@/lib/logger";
+import { ExtendedAnswerSchema } from "@/lib/types/sandbox";
 
 export async function POST(
   req: Request,
@@ -35,9 +36,26 @@ export async function POST(
       return apiError("questionId is required");
     }
 
+    /// Phase 18 — optional extended-answer payload (CODE / MATH / PROOF /
+    /// OPEN_RESPONSE_RUBRIC). Validated via the discriminated-union
+    /// Zod schema; missing payload falls through to legacy MCQ/text grading.
+    let extendedAnswer:
+      | ReturnType<typeof ExtendedAnswerSchema.safeParse>
+      | undefined;
+    if (body.extendedAnswer !== undefined) {
+      extendedAnswer = ExtendedAnswerSchema.safeParse(body.extendedAnswer);
+      if (!extendedAnswer.success) {
+        return apiError(
+          `extendedAnswer failed validation: ${extendedAnswer.error.message.slice(0, 200)}`,
+        );
+      }
+    }
+
     const feedback = await answerQuestion(sessionId, userId, questionId, {
       selectedIndex,
       text,
+      extendedAnswer:
+        extendedAnswer && extendedAnswer.success ? extendedAnswer.data : undefined,
       confidence: confidence ?? 3,
       timeMs: timeMs ?? 0,
     });

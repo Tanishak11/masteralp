@@ -1,7 +1,7 @@
 import type OpenAI from "openai";
 import { logger } from "@/lib/logger";
 import { trackAIUsage } from "@/lib/services/ai-usage-tracker";
-import { DEFAULT_AGENT_MODEL, getAgentClient } from "./client";
+import { DEFAULT_AGENT_MODEL, getModelClient } from "./client";
 import type { AgentContext, AgentDef, AgentTool, ChatMessageInput } from "./types";
 import { pickTools, toolToOpenAISpec } from "./tools/registry";
 import { readMemoryAsPrompt } from "./memory/reader";
@@ -79,7 +79,6 @@ export async function* runAgentStream(opts: {
   extraSystemContext?: string;
 }): AsyncGenerator<StreamEvent> {
   const { agent, ctx, toolRegistry, input, extraSystemContext } = opts;
-  const client = getAgentClient();
   const tools = pickTools(toolRegistry, agent.toolNames);
   const toolByName = new Map(tools.map((t) => [t.name, t]));
   const toolSpecs = tools.map(toolToOpenAISpec);
@@ -109,6 +108,7 @@ export async function* runAgentStream(opts: {
   const maxTurns = agent.maxTurns ?? 8;
   const model = agent.model ?? DEFAULT_AGENT_MODEL;
   const maxTokens = agent.maxTokens ?? 4096;
+  const client = getModelClient(model);
 
   let inputTokens = 0;
   let outputTokens = 0;

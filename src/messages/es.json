@@ -1,0 +1,9 @@
+{
+  "common": {
+    "back": "Atrás",
+    "next": "Siguiente",
+    "save": "Guardar",
+    "cancel": "Cancelar",
+    "loading": "Cargando…"
+  }
+}

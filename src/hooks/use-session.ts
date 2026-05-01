@@ -60,7 +60,17 @@ export function useSession(sessionId: string) {
   const answerMutation = useMutation<
     AnswerFeedback,
     Error,
-    { questionId: string; selectedIndex?: number; text?: string; confidence: number; timeMs: number }
+    {
+      questionId: string;
+      selectedIndex?: number;
+      text?: string;
+      /// Phase 18 — extended-type discriminated answer. The server-side
+      /// route validates against ExtendedAnswerSchema; the client just
+      /// forwards the JSON shape.
+      extendedAnswer?: import("@/lib/types/sandbox").ExtendedAnswer;
+      confidence: number;
+      timeMs: number;
+    }
   >({
     mutationFn: async (body) => {
       const res = await fetch(`/api/student/sessions/${sessionId}/answer`, {
