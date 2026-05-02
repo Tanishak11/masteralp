@@ -51,11 +51,16 @@ export function PreLectureBanner() {
 
   if (!data || !data.hasLecture) return null;
 
-  const courseHref = `/student/courses/${data.courseId}`;
+  const lectureHref = `/student/lecture/${data.lessonId}`;
+  const isLive = data.minutesUntil <= 5;
+  const ctaLabel = isLive ? "Open ›" : "Prep ›";
+  const tail = isLive
+    ? "Open the companion to mark moments as you listen."
+    : "4 minutes of prep gets you ready.";
 
   return (
     <Link
-      href={courseHref}
+      href={lectureHref}
       className={cn(
         "group mb-4 flex items-center gap-3 rounded-card border border-momentum/30",
         "bg-momentum/5 px-4 py-3 transition-colors hover:bg-momentum/10",
@@ -71,12 +76,10 @@ export function PreLectureBanner() {
           Lecture {formatLeadTime(data.minutesUntil)}:
         </span>{" "}
         <span className="text-ink">{data.title}.</span>{" "}
-        <span className="text-ink-muted">
-          4 minutes of prep gets you ready.
-        </span>
+        <span className="text-ink-muted">{tail}</span>
       </div>
       <span className="text-xs font-semibold text-momentum group-hover:text-momentum-deep">
-        Prep ›
+        {ctaLabel}
       </span>
     </Link>
   );

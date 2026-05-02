@@ -50,6 +50,17 @@ export {
 } from "./coach-today";
 export type { CoachTodayInput, CoachTodayOutput } from "./coach-today";
 
+// Phase 18 — Coach Consolidation. Post-lecture recap + notebook line.
+export {
+  coachConsolidationAgent,
+  coachConsolidationInputSchema,
+  coachConsolidationOutputSchema,
+} from "./coach-consolidation";
+export type {
+  CoachConsolidationInput,
+  CoachConsolidationOutput,
+} from "./coach-consolidation";
+
 export { examinerAgent, examinerInputSchema, examinerOutputSchema } from "./examiner";
 export type { ExaminerInput, ExaminerOutput } from "./examiner";
 
