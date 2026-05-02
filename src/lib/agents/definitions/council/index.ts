@@ -34,6 +34,22 @@ export type { CuratorInput, CuratorOutput } from "./curator";
 export { coachAgent, coachInputSchema, coachOutputSchema } from "./coach";
 export type { CoachInput, CoachOutput } from "./coach";
 
+// Phase 17 — Coach Recap. One-glance YESTERDAY headline on /today.
+export {
+  coachRecapAgent,
+  coachRecapInputSchema,
+  coachRecapOutputSchema,
+} from "./coach-recap";
+export type { CoachRecapInput, CoachRecapOutput } from "./coach-recap";
+
+// Phase 17 — Coach Today. Forward-looking TODAY action body on /today.
+export {
+  coachTodayAgent,
+  coachTodayInputSchema,
+  coachTodayOutputSchema,
+} from "./coach-today";
+export type { CoachTodayInput, CoachTodayOutput } from "./coach-today";
+
 export { examinerAgent, examinerInputSchema, examinerOutputSchema } from "./examiner";
 export type { ExaminerInput, ExaminerOutput } from "./examiner";
 

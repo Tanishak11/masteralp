@@ -1,0 +1,110 @@
+import { NextResponse } from "next/server";
+
+import { requireAuth, isErrorResponse } from "@/lib/api-utils";
+import { db } from "@/lib/db";
+import { logger } from "@/lib/logger";
+import { getDirectorPlan } from "@/lib/agents/director/runner";
+
+/**
+ * GET /api/student/today-action — Phase 17 P17/2.
+ *
+ * Sources the "TODAY" action card on the new `/today` surface.
+ * Picks the student's most recently active course (latest
+ * StudySession across all enrollments), then surfaces that
+ * course's path-plan hero action — exactly the same hero the
+ * `/path` page would render. This keeps the Today action and the
+ * Path action in sync (one source of truth).
+ *
+ * Returns:
+ *   { hasAction: false }
+ *     — no enrollments / cold start
+ *
+ *   {
+ *     hasAction: true,
+ *     courseId, courseName, pathHref,
+ *     hero: { actionText, bodyText, estimatedMinutes, questionCount, ... }
+ *   }
+ *
+ * The 3-candidate Tactician+Verifier+Coach ensemble (per plan §4.1)
+ * is the next slice — this MVP just reads from the cached director
+ * plan and surfaces it on Today.
+ */
+export async function GET() {
+  const auth = await requireAuth("STUDENT");
+  if (isErrorResponse(auth)) return auth;
+  const { userId } = auth;
+
+  // Pick the most recently touched course. Latest session beats
+  // latest enrollment so a student returning after a week lands on
+  // whatever they were last working on.
+  const lastSession = await db.studySession.findFirst({
+    where: { studentId: userId },
+    orderBy: { startedAt: "desc" },
+    select: { courseId: true },
+  });
+
+  let pickedCourseId: string | null = lastSession?.courseId ?? null;
+  if (!pickedCourseId) {
+    const enrollment = await db.enrollment.findFirst({
+      where: { studentId: userId },
+      orderBy: { enrolledAt: "desc" },
+      select: { courseId: true },
+    });
+    pickedCourseId = enrollment?.courseId ?? null;
+  }
+
+  if (!pickedCourseId) {
+    return NextResponse.json({ hasAction: false });
+  }
+
+  const enrollment = await db.enrollment.findUnique({
+    where: {
+      courseId_studentId: { courseId: pickedCourseId, studentId: userId },
+    },
+    select: {
+      courseId: true,
+      course: { select: { title: true, universityId: true } },
+    },
+  });
+  if (!enrollment) {
+    return NextResponse.json({ hasAction: false });
+  }
+
+  try {
+    const plan = await getDirectorPlan({
+      studentId: userId,
+      courseId: enrollment.courseId,
+      universityId: enrollment.course.universityId,
+    });
+
+    const next = plan.payload?.bestNextAction;
+    if (!next) {
+      logger.warn("/today-action: plan.payload.bestNextAction is missing", {
+        userId,
+        courseId: pickedCourseId,
+        payloadKeys: plan.payload ? Object.keys(plan.payload) : null,
+      });
+      return NextResponse.json({ hasAction: false });
+    }
+    return NextResponse.json({
+      hasAction: true,
+      courseId: enrollment.courseId,
+      courseName: enrollment.course.title,
+      pathHref: `/student/courses/${enrollment.courseId}/mastery-path/path`,
+      action: {
+        kind: next.kind,
+        title: next.title,
+        summary: next.why?.summary ?? "",
+        estimatedMinutes: next.estimatedMinutes,
+        confidencePct: next.why?.evidence?.confidencePct ?? null,
+      },
+    });
+  } catch (err) {
+    logger.warn("/today-action: getDirectorPlan failed", {
+      userId,
+      courseId: pickedCourseId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return NextResponse.json({ hasAction: false });
+  }
+}
