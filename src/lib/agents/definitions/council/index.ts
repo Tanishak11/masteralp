@@ -72,6 +72,17 @@ export type {
   CoachDistillOutput,
 } from "./coach-distill";
 
+// Phase 18 — Lecture Quick Check. Single MCQ on the post-lecture screen.
+export {
+  lectureQuickCheckAgent,
+  lectureQuickCheckInputSchema,
+  lectureQuickCheckOutputSchema,
+} from "./lecture-quick-check";
+export type {
+  LectureQuickCheckInput,
+  LectureQuickCheckOutput,
+} from "./lecture-quick-check";
+
 export { examinerAgent, examinerInputSchema, examinerOutputSchema } from "./examiner";
 export type { ExaminerInput, ExaminerOutput } from "./examiner";
 

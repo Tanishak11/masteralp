@@ -8,21 +8,18 @@ import {
   CheckCircle2,
   HelpCircle,
   Loader2,
+  XCircle,
 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
 /**
- * /student/lecture/[lectureId]/consolidation — Phase 18 P18/2.
+ * /student/lecture/[lectureId]/consolidation — Phase 18 P18/2 + P18/3.
  *
  * The 5-minute post-lecture wrap. Pulls Coach-written recap +
- * moment list from /api/student/lecture-consolidation/[id], lets the
- * student commit one line to their Notebook, and routes them back
- * to /today.
- *
- * Out of scope for this slice:
- *   - 2 retrieval Qs from CLICKED moments + 1 misconception check
- *     from CONFUSED moments (needs Examiner+Critic; lands in P18 3/N).
+ * moment list from /api/student/lecture-consolidation/[id], runs an
+ * inline MCQ from /lecture-quick-check (P18/3), lets the student
+ * commit one line to their Notebook, and routes them back to /today.
  */
 
 type MomentType = "CONFUSED" | "CLICKED" | "BOOKMARKED";
@@ -188,6 +185,8 @@ export default function ConsolidationPage({
         />
       </section>
 
+      <QuickCheckCard lectureId={lesson.id} />
+
       <section className="mb-6 rounded-card border border-border bg-card px-5 py-5 sm:px-6 sm:py-6">
         <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.18em] text-ink-muted">
           Save to your notebook
@@ -280,6 +279,189 @@ export default function ConsolidationPage({
         Back to Today ›
       </Link>
     </main>
+  );
+}
+
+type QuickCheckResponse =
+  | { ok: false }
+  | {
+      ok: true;
+      question: {
+        stem: string;
+        options: string[];
+        correctIndex: number;
+        rationale: string;
+      };
+    };
+
+function QuickCheckCard({ lectureId }: { lectureId: string }) {
+  const [data, setData] = useState<QuickCheckResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [picked, setPicked] = useState<number | null>(null);
+  const [submitted, setSubmitted] = useState(false);
+
+  useEffect(() => {
+    let unmounted = false;
+    (async () => {
+      try {
+        const res = await fetch(
+          `/api/student/lecture-quick-check/${lectureId}`,
+          { method: "POST" },
+        );
+        if (unmounted) return;
+        if (!res.ok) {
+          setData({ ok: false });
+          return;
+        }
+        const json = (await res.json()) as QuickCheckResponse;
+        if (unmounted) return;
+        setData(json);
+      } catch {
+        if (!unmounted) setData({ ok: false });
+      } finally {
+        if (!unmounted) setLoading(false);
+      }
+    })();
+    return () => {
+      unmounted = true;
+    };
+  }, [lectureId]);
+
+  if (loading) {
+    return (
+      <section
+        className="mb-6 rounded-card border border-border bg-card px-5 py-5 sm:px-6 sm:py-6"
+        data-testid="quick-check-loading"
+      >
+        <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.18em] text-ink-muted">
+          Quick check
+        </p>
+        <div className="flex items-center gap-2 text-sm text-ink-muted">
+          <Loader2 className="h-4 w-4 animate-spin" />
+          Drafting one question…
+        </div>
+      </section>
+    );
+  }
+
+  if (!data || !data.ok) {
+    // Silently omit the section when the agent didn't produce a question.
+    return null;
+  }
+
+  const { question } = data;
+  const correct = submitted && picked === question.correctIndex;
+  const wrong = submitted && picked !== null && picked !== question.correctIndex;
+
+  return (
+    <section
+      className="mb-6 rounded-card border border-border bg-card px-5 py-5 sm:px-6 sm:py-6"
+      data-testid="quick-check"
+    >
+      <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.18em] text-ink-muted">
+        Quick check
+      </p>
+      <p className="mb-4 text-sm font-semibold leading-relaxed text-ink">
+        {question.stem}
+      </p>
+      <ul className="space-y-2" data-testid="quick-check-options">
+        {question.options.map((opt, i) => {
+          const isPicked = picked === i;
+          const isCorrect = submitted && i === question.correctIndex;
+          const isWrongPick = submitted && isPicked && !isCorrect;
+          return (
+            <li key={i}>
+              <button
+                type="button"
+                onClick={() => {
+                  if (submitted) return;
+                  setPicked(i);
+                }}
+                disabled={submitted}
+                className={cn(
+                  "flex w-full items-start gap-3 rounded-md border px-3 py-2",
+                  "text-left text-sm transition-colors",
+                  !submitted && isPicked
+                    ? "border-momentum/60 bg-momentum/5"
+                    : "border-border hover:bg-ink/5",
+                  isCorrect && "border-emerald-500/60 bg-emerald-500/10",
+                  isWrongPick && "border-rose-500/60 bg-rose-500/10",
+                  "disabled:cursor-default",
+                )}
+                data-testid={`quick-check-option-${i}`}
+              >
+                <span
+                  className={cn(
+                    "mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center",
+                    "rounded-full border text-[11px] font-bold tabular-nums",
+                    !submitted && isPicked
+                      ? "border-momentum bg-momentum text-white"
+                      : "border-border text-ink-muted",
+                    isCorrect && "border-emerald-500 bg-emerald-500 text-white",
+                    isWrongPick && "border-rose-500 bg-rose-500 text-white",
+                  )}
+                >
+                  {String.fromCharCode(65 + i)}
+                </span>
+                <span className="flex-1 text-ink">{opt}</span>
+                {isCorrect ? (
+                  <Check
+                    className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500"
+                    aria-hidden
+                  />
+                ) : null}
+                {isWrongPick ? (
+                  <XCircle
+                    className="mt-0.5 h-4 w-4 shrink-0 text-rose-500"
+                    aria-hidden
+                  />
+                ) : null}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="mt-4 flex items-center justify-between gap-3">
+        {submitted ? (
+          <p
+            className={cn(
+              "text-xs leading-relaxed",
+              correct ? "text-emerald-500" : "text-ink-muted",
+            )}
+            data-testid="quick-check-rationale"
+          >
+            {correct ? "Locked in. " : ""}
+            {question.rationale}
+          </p>
+        ) : (
+          <span className="text-[11px] text-ink-subtle">
+            Pick one — feedback shows after you commit.
+          </span>
+        )}
+        {!submitted ? (
+          <button
+            type="button"
+            onClick={() => setSubmitted(true)}
+            disabled={picked === null}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-pill",
+              "bg-momentum px-4 py-2 text-xs font-bold text-white",
+              "shadow-[var(--depth-1)]",
+              "transition-all duration-150 ease-snap hover:bg-momentum-deep",
+              "disabled:cursor-not-allowed disabled:opacity-60",
+            )}
+            data-testid="quick-check-submit"
+          >
+            Commit
+          </button>
+        ) : null}
+      </div>
+      {wrong ? (
+        <div className="mt-3 text-[11px] text-ink-subtle">
+          Tap-through pattern suggests this one is worth a Notebook line.
+        </div>
+      ) : null}
+    </section>
   );
 }
 
