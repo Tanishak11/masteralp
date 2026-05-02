@@ -1,49 +1,94 @@
 "use client";
 
-import { useEffect } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { Loader2 } from "lucide-react";
 
 import { useHaptic } from "@/hooks/use-haptic";
+import { logger } from "@/lib/logger";
+import type { HeroAction } from "@/lib/types/path";
+import type { SessionStateV3 } from "@/lib/types/session";
 
 /**
  * StartButton — the single primary CTA on the Path hero.
  *
- * Behavior (plan §3 + §8.6 single-keystroke principle):
- * - Click or tap → spawn a session (currently routes to the existing
- *   `/session` entry; the new `start-session` POST endpoint that
- *   creates a `StudySession` with mood metadata lands in P8).
- * - Pressing **Space** or **Enter** anywhere on the page also fires this.
- * - Haptic on activation.
+ * Phase 10e.6 follow-up: now spawns a sessionVersion=3 session via
+ * `POST /api/mastery-path/session/v3/start`, then navigates to
+ * `/session/[sessionId]` where the page route's version detector
+ * renders `<SessionStageOrchestrator>`. The legacy
+ * `/session?conceptId=X` listing-page route remains the fallback when
+ * the v3 start fails.
+ *
+ * Behavior:
+ * - Click / tap → POST v3/start → route to /session/[id]. Haptic on
+ *   activation. Loading spinner while the POST is in flight.
+ * - Pressing Space or Enter anywhere on the page also fires this
+ *   (single-keystroke principle, plan §8.6).
  *
  * Client component — needs `useEffect` for the keyboard listener and
  * `useRouter` for navigation.
- *
- * The component is intentionally narrow — it does *not* know about
- * concept ids or session shape. Next phases will pass an explicit
- * `onStart` callback that posts the session-start payload.
  */
 export function StartButton({
-  conceptId,
+  action,
   courseId,
 }: {
-  conceptId?: string | null;
+  /** The chosen HeroAction from the PathViewModel — supplies the focus
+   *  concept + estimated minutes + question count to the v3 backend. */
+  action: HeroAction;
   courseId: string;
 }) {
   const router = useRouter();
   const haptic = useHaptic();
+  const [pending, setPending] = useState(false);
 
-  function start() {
+  const start = useCallback(async () => {
+    if (pending) return;
     haptic("level-up");
-    // Until P8 ships the session-start endpoint we route to the existing
-    // session listing entry; that page handles "start a new session for
-    // this concept" via its own server action.
-    const params = new URLSearchParams();
-    if (conceptId) params.set("conceptId", conceptId);
-    const qs = params.toString();
-    router.push(
-      `/student/courses/${courseId}/mastery-path/session${qs ? `?${qs}` : ""}`,
-    );
-  }
+    setPending(true);
+
+    try {
+      const r = await fetch("/api/mastery-path/session/v3/start", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          courseId,
+          action: {
+            conceptId: action.conceptId,
+            topicName: action.topicName,
+            estimatedMinutes: action.estimatedMinutes,
+            questionCount: action.questionCount,
+          },
+        }),
+      });
+      if (!r.ok) {
+        const text = await r.text();
+        throw new Error(`status ${r.status}: ${text.slice(0, 200)}`);
+      }
+      const state = (await r.json()) as SessionStateV3;
+      router.push(
+        `/student/courses/${courseId}/mastery-path/session/${state.sessionId}`,
+      );
+      // Don't clear pending — we're navigating away. If the route
+      // change is delayed, the spinner stays visible (correct UX).
+    } catch (err) {
+      logger.error("StartButton: v3/start failed, falling back to listing page", {
+        courseId,
+        conceptId: action.conceptId ?? null,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      // Fallback: navigate to the legacy session listing page so the
+      // student isn't stranded. The listing page can spawn a session
+      // via its own server action.
+      const params = new URLSearchParams();
+      if (action.conceptId) params.set("conceptId", action.conceptId);
+      const qs = params.toString();
+      router.push(
+        `/student/courses/${courseId}/mastery-path/session${qs ? `?${qs}` : ""}`,
+      );
+    } finally {
+      setPending(false);
+    }
+  }, [action, courseId, haptic, pending, router]);
 
   // Single-keystroke: Space or Enter starts the session, but only when
   // the document focus is on the body (not in an input / textarea / chat).
@@ -59,17 +104,17 @@ export function StartButton({
       // fire when no interactive element is focused.
       if (target !== document.body) return;
       e.preventDefault();
-      start();
+      void start();
     }
     document.addEventListener("keydown", handler);
     return () => document.removeEventListener("keydown", handler);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [conceptId, courseId]);
+  }, [start]);
 
   return (
     <button
       type="button"
-      onClick={start}
+      onClick={() => void start()}
+      disabled={pending}
       className="
         inline-flex items-center gap-2
         rounded-full bg-[var(--accent-momentum,#FF9600)]
@@ -78,11 +123,22 @@ export function StartButton({
         transition-transform duration-150 ease-[var(--motion-snap)]
         hover:translate-y-[-1px] active:translate-y-[1px]
         focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2
+        disabled:pointer-events-none disabled:opacity-70
       "
       aria-keyshortcuts="Space Enter"
+      aria-busy={pending}
     >
-      <span aria-hidden="true">▸</span>
-      <span>Start</span>
+      {pending ? (
+        <>
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          <span>Starting…</span>
+        </>
+      ) : (
+        <>
+          <span aria-hidden="true">▸</span>
+          <span>Start</span>
+        </>
+      )}
     </button>
   );
 }

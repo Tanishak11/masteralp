@@ -11,6 +11,7 @@ import type {
   ReflectionData,
   DirectorIntervention,
 } from "@/lib/types/session";
+import type { AnalysisSection, HintLevel, HintProgressionState } from "@/lib/types/path";
 
 // Extended cache shape — adds a staging area for the next question so
 // feedback stays visible on the CURRENT question. The page component
@@ -153,6 +154,77 @@ export function useSession(sessionId: string) {
     },
   });
 
+  // Phase 10e — attempt-strategy mutations powering AnalysisCard's
+  // "Try again" / "Show me how" / "Need a hint?" flows. All target
+  // /api/mastery-path/session/[sessionId]/* routes (path-100x namespace,
+  // not the legacy /api/student/sessions/* paths).
+  const retryQuestionMutation = useMutation<
+    { ok: true; sessionId: string },
+    Error,
+    { sessionQuestionId: string }
+  >({
+    mutationFn: async (body) => {
+      const res = await fetch(
+        `/api/mastery-path/session/${sessionId}/retry`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
+      if (!res.ok) throw new Error("Failed to retry question");
+      return res.json();
+    },
+    onSuccess: () => {
+      // Re-pull session state so the cleared question shows as
+      // unanswered again.
+      queryClient.invalidateQueries({ queryKey });
+    },
+  });
+
+  const requestWorkedExampleMutation = useMutation<
+    { workedExample: AnalysisSection; cached: boolean },
+    Error,
+    { sessionQuestionId: string }
+  >({
+    mutationFn: async (body) => {
+      const res = await fetch(
+        `/api/mastery-path/session/${sessionId}/worked-example`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
+      if (!res.ok) throw new Error("Failed to fetch worked example");
+      return res.json();
+    },
+  });
+
+  const requestHintMutation = useMutation<
+    {
+      hint: { level: HintLevel; textMarkdown: string };
+      hintsUsed: number;
+      hints: HintProgressionState["hints"];
+      cached: boolean;
+    },
+    Error,
+    { sessionQuestionId: string; level: 1 | 2 | 3 }
+  >({
+    mutationFn: async (body) => {
+      const res = await fetch(
+        `/api/mastery-path/session/${sessionId}/hint`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
+      if (!res.ok) throw new Error("Failed to fetch hint");
+      return res.json();
+    },
+  });
+
   const reflectionMutation = useMutation<SessionState, Error, ReflectionData>({
     mutationFn: async (body) => {
       const res = await fetch(`/api/student/sessions/${sessionId}/reflect`, {
@@ -176,6 +248,10 @@ export function useSession(sessionId: string) {
     completeSession: completeMutation,
     submitReflection: reflectionMutation,
     promoteNextQuestion,
+    // Phase 10e
+    retryQuestion: retryQuestionMutation,
+    requestWorkedExample: requestWorkedExampleMutation,
+    requestHint: requestHintMutation,
   };
 }
 

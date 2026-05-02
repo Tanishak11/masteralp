@@ -302,6 +302,84 @@ export interface AnsweredQuestion {
   confidence?: number;
 }
 
+// ─── Session V3 — Phase 10e.6 (Path 100×) ────────────────────────────────
+//
+// The block-driven session shape. Replaces the phase-driven `SessionState`
+// for new sessions (`StudySession.sessionVersion === 3`). Legacy sessions
+// continue to use `SessionState`; the page detects the version and
+// renders SessionStageOrchestrator (v3) or SessionPlayer (v1/v2)
+// accordingly. The v3 backend lives at `src/lib/services/session-engine-v3.ts`.
+
+import type { JourneyBlock, SessionMetadata } from "@/lib/types/path";
+
+export interface SessionStateV3 {
+  sessionId: string;
+  studentId: string;
+  courseId: string;
+  topicName: string;
+  status: SessionStatus;
+  /** Mood / warmup recall / goal preview. Persisted on
+   *  `StudySession.metadata`. Null on first load before MoodPicker. */
+  metadata: SessionMetadata | null;
+  /** The 6-block journey assembled at session start. Read-only after
+   *  start; client uses this for the JourneyStrip + BlockTitle. */
+  blocks: JourneyBlock[];
+  /** 0-indexed pointer into `blocks`. Anchor (block 0) is the entry. */
+  currentBlockIndex: number;
+  /** Number of questions answered inside the current block (drives
+   *  the JourneyStrip's per-block fill). */
+  questionsAnsweredInCurrentBlock: number;
+  /** Total questions answered across the entire session. Used by the
+   *  CalibrationNudgeBanner poll cadence (every 5 answered → check
+   *  for confidence-vs-accuracy mismatch). */
+  totalQuestionsAnswered: number;
+  /** The next question to render, or null when the current block
+   *  doesn't render questions (teach_back / rest / reflection). */
+  currentQuestion?: SessionQuestionPublic;
+  /** Most recent answer feedback — kept in state so the AnalysisCard
+   *  remains visible on the answered question while the next is
+   *  staged. Cleared on `advanceBlock` or next-question promote. */
+  lastFeedback?: AnswerFeedback | null;
+  /** Append-only audit trail of block transitions. Powers the future
+   *  Reasoning Drawer surface for "why am I in `stretch` now?". */
+  blockTransitions: BlockTransitionLog[];
+  /** True when all 6 blocks have been walked. */
+  complete: boolean;
+  /** Phase 11 — RescueCard trigger. Populated when consecutiveWrong
+   *  >= 2; null otherwise. The orchestrator renders RescueCard
+   *  instead of the next question when this is set. */
+  rescueState: RescueState | null;
+  /** Final session result, only populated when `complete === true`. */
+  result?: SessionResult;
+}
+
+export interface BlockTransitionLog {
+  fromBlockIndex: number;
+  toBlockIndex: number;
+  /** ID of the question that triggered the transition (last answered
+   *  in the previous block), or null for intro / time-based moves. */
+  atQuestionId: string | null;
+  timestamp: string; // ISO 8601
+}
+
+/**
+ * Phase 11 — RescueCard trigger. Populated on `SessionStateV3.rescueState`
+ * the moment `consecutiveWrong >= 2` so the orchestrator can interrupt
+ * with a calm RescueCard before the next question. Cleared on the next
+ * correct answer (consecutiveWrong drops to 0) — purely server-derived.
+ */
+export interface RescueState {
+  active: boolean;
+  /** The SessionQuestion the student just got wrong. The RescueCard
+   *  asks the worked-example endpoint for this question. */
+  triggerQuestionId: string;
+  /** The focus topic / concept name for the calm copy. */
+  triggerTopicName: string;
+  /** Number of consecutive wrong answers when the trigger fired
+   *  (always >= 2 when `active` is true). */
+  consecutiveWrong: number;
+}
+
 // ─── Explain response ─────────────────────────────────────────────────────
 
 export interface ExplainResponse {

@@ -31,11 +31,31 @@ export async function GET() {
   const startedAt = Date.now();
   let cursor = new Date(Date.now() - 60 * 1000); // last 60s as initial backfill
 
+  // Closed-state shared between start() and cancel(). When the client
+  // disconnects, cancel() flips this and clears the interval. The
+  // interval body checks before every enqueue so a stale tick can
+  // never call into a closed controller (which throws ERR_INVALID_STATE
+  // and crashes the dev server with an unhandled rejection).
+  let closed = false;
+  let interval: ReturnType<typeof setInterval> | null = null;
+
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
       const encoder = new TextEncoder();
+      function safeEnqueue(chunk: Uint8Array) {
+        if (closed) return;
+        try {
+          controller.enqueue(chunk);
+        } catch {
+          // Controller transitioned to closed between our check and the
+          // enqueue — likely a client disconnect mid-tick. Mark closed
+          // so subsequent ticks no-op cleanly.
+          closed = true;
+          if (interval) clearInterval(interval);
+        }
+      }
       function send(event: string, data: unknown) {
-        controller.enqueue(
+        safeEnqueue(
           encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
         );
       }
@@ -43,18 +63,22 @@ export async function GET() {
       // Initial frame so the client knows the stream is alive.
       send("hello", { ts: new Date().toISOString() });
 
-      let closed = false;
-      const interval = setInterval(async () => {
+      interval = setInterval(async () => {
         if (closed) return;
         if (Date.now() - startedAt > MAX_DURATION_MS) {
           send("timeout", { ts: new Date().toISOString() });
-          clearInterval(interval);
-          controller.close();
+          if (interval) clearInterval(interval);
           closed = true;
+          try {
+            controller.close();
+          } catch {
+            /* already closed */
+          }
           return;
         }
         try {
           const items = await fetchActivitySince(studentId, cursor);
+          if (closed) return;
           if (items.length > 0) {
             for (const item of items) {
               send("activity", item);
@@ -62,27 +86,22 @@ export async function GET() {
             cursor = new Date(items[items.length - 1]!.ts);
           } else {
             // heartbeat so proxies don't kill the connection
-            controller.enqueue(encoder.encode(`: hb\n\n`));
+            safeEnqueue(encoder.encode(`: hb\n\n`));
           }
         } catch (err) {
           send("error", { message: err instanceof Error ? err.message : "unknown" });
         }
       }, POLL_INTERVAL_MS);
-
-      // Cleanup hook — runs when the consumer cancels.
-      // Not strictly needed for closure but keeps the lint rule happy.
-      const cleanup = () => {
-        if (closed) return;
-        closed = true;
+    },
+    cancel() {
+      // Client disconnected (browser tab closed, navigation, network
+      // drop). Stop the poller; otherwise it keeps firing into a dead
+      // controller and crashes the process with ERR_INVALID_STATE.
+      closed = true;
+      if (interval) {
         clearInterval(interval);
-        try {
-          controller.close();
-        } catch {
-          /* already closed */
-        }
-      };
-      // Tie cleanup to the stream's own cancellation path
-      void cleanup;
+        interval = null;
+      }
     },
   });
 

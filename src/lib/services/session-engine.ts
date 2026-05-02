@@ -1,5 +1,14 @@
 /**
- * session-engine.ts — Mastery Path Adaptive Loop
+ * session-engine.ts — Mastery Path Adaptive Loop (legacy v1/v2)
+ *
+ * @deprecated Phase 10e.7 — Replaced by `session-engine-v3.ts` for
+ *   new sessions (sessionVersion === 3). This module continues to
+ *   serve legacy in-progress sessions; the v3 engine *bridges* to
+ *   `answerQuestion` and `startSession` from this file in P10e.6 for
+ *   grading + BKT updates, so the file stays alive until that
+ *   bridging is replaced with native block-driven question selection
+ *   in a follow-up phase. Do not add new features here — extend the
+ *   v3 engine.
  *
  * WARMUP → TEACH → GUIDED_PRACTICE → MIXED_CHALLENGE → BOSS_CHECK → REFLECTION → COMPLETE
  *
@@ -267,7 +276,10 @@ async function buildSessionState(sessionId: string): Promise<SessionState> {
 
 // ─── Question normalization ───────────────────────────────────────────────
 
-function normalizeQuestions(questions: PracticeQuestion[]): PracticeQuestion[] {
+/// Phase 10e P10e.6 follow-up — exported so `session-engine-v3` can
+/// reuse the same question normalization + storage primitives without
+/// duplicating the JSON shape parsing.
+export function normalizeQuestions(questions: PracticeQuestion[]): PracticeQuestion[] {
   return questions.filter((q) => {
     if (!q.prompt || q.prompt.length < 10) return false;
     if (q.options && q.options.length >= 2) {
@@ -280,8 +292,8 @@ function normalizeQuestions(questions: PracticeQuestion[]): PracticeQuestion[] {
   });
 }
 
-/** Generate a mix of MC + short-answer questions via AI. */
-async function generateFallbackQuestions(
+/** Generate a mix of MC + short-answer questions via AI. Exported for v3 selectors. */
+export async function generateFallbackQuestions(
   topicName: string,
   count: number,
   difficulty: "EASY" | "MEDIUM" | "HARD",
@@ -387,7 +399,7 @@ Example:
   }
 }
 
-async function storeQuestions(
+export async function storeQuestions(
   sessionId: string,
   phase: string,
   questions: PracticeQuestion[],
@@ -415,7 +427,7 @@ async function storeQuestions(
 
 // ─── Generate questions with error-targeting fallback ─────────────────────
 
-async function generateQuestionsWithFallback(
+export async function generateQuestionsWithFallback(
   studentId: string,
   courseId: string,
   topicName: string,

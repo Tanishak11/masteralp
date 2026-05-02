@@ -39,7 +39,7 @@ export function SessionStage({
   return (
     <div
       className="
-        fixed inset-0 z-20 flex flex-col
+        fixed inset-0 z-20 flex h-screen flex-col
         bg-[var(--surface-canvas,white)]
       "
       data-block={currentBlock?.kind ?? "unknown"}

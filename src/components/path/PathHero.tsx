@@ -84,7 +84,7 @@ export function PathHero({
 
       {/* Single primary CTA + Why this. */}
       <div className="flex items-center gap-6">
-        <StartButton conceptId={hero.conceptId} courseId={courseId} />
+        <StartButton action={hero} courseId={courseId} />
         <WhyThisButton vm={vm} courseId={courseId} />
       </div>
     </section>

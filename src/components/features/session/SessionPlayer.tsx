@@ -1,5 +1,19 @@
 "use client";
 
+/**
+ * @deprecated Phase 10e.7 — Legacy phase-machine session player.
+ *
+ * For new sessions (sessionVersion === 3), use
+ * `<SessionStageOrchestrator>` instead. The page route at
+ * /student/courses/[courseId]/mastery-path/session/[sessionId]/page.tsx
+ * detects the session version and renders the appropriate component.
+ *
+ * This player is retained ONLY so in-progress legacy sessions
+ * (sessionVersion 1 or 2) can complete via the old WARMUP/LEARN/TEACH/
+ * RESCUE/REFLECTION phase machinery. It will be deleted once the
+ * pilot's legacy sessions have all finished (~7-day soak window).
+ */
+
 import { useState, useCallback, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "framer-motion";
@@ -286,6 +300,7 @@ export function SessionPlayer({ sessionId, exitHref, topChrome, onReflectionSubm
               QUESTION_PHASES.includes(state.currentPhase) && (
                 <QuestionPhase
                   key={state.currentQuestion.id}
+                  sessionId={sessionId}
                   question={state.currentQuestion}
                   phase={state.currentQuestion.phase}
                   onAnswer={handleAnswer}
