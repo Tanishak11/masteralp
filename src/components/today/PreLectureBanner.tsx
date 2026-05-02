@@ -51,8 +51,10 @@ export function PreLectureBanner() {
 
   if (!data || !data.hasLecture) return null;
 
-  const lectureHref = `/student/lecture/${data.lessonId}`;
   const isLive = data.minutesUntil <= 5;
+  const lectureHref = isLive
+    ? `/student/lecture/${data.lessonId}`
+    : `/student/lecture/${data.lessonId}/prep`;
   const ctaLabel = isLive ? "Open ›" : "Prep ›";
   const tail = isLive
     ? "Open the companion to mark moments as you listen."

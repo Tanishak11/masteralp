@@ -83,6 +83,14 @@ export type {
   LectureQuickCheckOutput,
 } from "./lecture-quick-check";
 
+// Phase 18 — Lecture Prep. Pre-lecture primer + 3 priming MCQs (Act 1).
+export {
+  lecturePrepAgent,
+  lecturePrepInputSchema,
+  lecturePrepOutputSchema,
+} from "./lecture-prep";
+export type { LecturePrepInput, LecturePrepOutput } from "./lecture-prep";
+
 export { examinerAgent, examinerInputSchema, examinerOutputSchema } from "./examiner";
 export type { ExaminerInput, ExaminerOutput } from "./examiner";
 
