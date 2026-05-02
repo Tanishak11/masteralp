@@ -61,6 +61,17 @@ export type {
   CoachConsolidationOutput,
 } from "./coach-consolidation";
 
+// Phase 19 — Coach Distill. Evergreen Notebook line at session close.
+export {
+  coachDistillAgent,
+  coachDistillInputSchema,
+  coachDistillOutputSchema,
+} from "./coach-distill";
+export type {
+  CoachDistillInput,
+  CoachDistillOutput,
+} from "./coach-distill";
+
 export { examinerAgent, examinerInputSchema, examinerOutputSchema } from "./examiner";
 export type { ExaminerInput, ExaminerOutput } from "./examiner";
 

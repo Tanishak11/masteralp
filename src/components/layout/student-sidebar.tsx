@@ -15,6 +15,7 @@ import {
   Users2,
   Store,
   Brain,
+  BookOpen,
   UserPlus,
   Settings,
   LogOut,
@@ -63,6 +64,7 @@ const navGroups = [
     label: "Library",
     items: [
       { name: "Memory",      href: "/student/memory",       icon: Brain },
+      { name: "Notebook",    href: "/student/notebook",     icon: BookOpen },
       { name: "Credentials", href: "/student/credentials",  icon: Award },
       { name: "Study buddy", href: "/student/peer",         icon: Users2 },
     ],

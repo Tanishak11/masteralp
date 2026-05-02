@@ -39,6 +39,7 @@ import {
 } from "@/lib/services/session-journey";
 import { answerQuestion as legacyAnswerQuestion } from "@/lib/services/session-engine";
 import { ensureBlockQuestionsV3 } from "@/lib/services/v3-block-questions";
+import { distillSessionToNotebook } from "@/lib/services/notebook-distillation";
 import type {
   AnswerFeedback,
   SessionQuestionPublic,
@@ -440,6 +441,14 @@ export async function advanceBlockV3(
     await db.studySession.update({
       where: { id: sessionId },
       data: { status: "COMPLETED", completedAt: new Date() },
+    });
+    // Phase 19 — fire-and-forget Notebook distillation. Idempotent
+    // inside the service, so re-completing the same session is safe.
+    distillSessionToNotebook(sessionId).catch((err) => {
+      logger.warn("session-engine-v3: notebook distillation failed", {
+        sessionId,
+        error: err instanceof Error ? err.message : String(err),
+      });
     });
     return getSessionStateV3(sessionId, studentId);
   }
