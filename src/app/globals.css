@@ -207,6 +207,39 @@
   --motion-ease:       cubic-bezier(0.4, 0, 0.2, 1);
   --motion-spring:     cubic-bezier(0.34, 1.56, 0.64, 1);
   --motion-anticipate: cubic-bezier(0.68, -0.55, 0.27, 1.55);
+  /* Slow, watery — Map camera, drawers, "let me think" moments. */
+  --motion-liquid:     cubic-bezier(0.25, 0.1, 0.25, 1);
+  /* Calm fade — wrong-answer dim, "exhale" beat before Analysis Card. */
+  --motion-exhale:     cubic-bezier(0.16, 1, 0.3, 1);
+
+  /* ── Typography scale (Path 100× — one font, one ladder) ──────────
+     Codified here so components reference --type-* tokens instead of
+     ad-hoc Tailwind size classes. Consistency over freedom.
+     See plan §8.2.                                                ── */
+  --type-display:    56px;   /* Today date — only place this size lives */
+  --type-hero:       32px;   /* Path hero action sentence */
+  --type-h1:         24px;   /* Page titles (Map, Notebook, Profile) */
+  --type-h2:         20px;   /* Section headers (Analysis Card sections) */
+  --type-body-lg:    18px;   /* Question prompt */
+  --type-body:       16px;   /* Default body */
+  --type-body-sm:    14px;   /* Captions, chips */
+  --type-mono:       13px;   /* Tabular numerals */
+
+  /* Line-height pairs */
+  --leading-display: 1.1;
+  --leading-heading: 1.2;
+  --leading-body:    1.5;
+
+  /* Tracking (letter-spacing) — tighter on display, looser on small caps */
+  --tracking-display: -0.025em;
+  --tracking-body:    0;
+  --tracking-caps:    0.05em;
+
+  /* ── Time-of-day accent shifts (Path 100× — plan §6 adaptive surface) ──
+     The TimeOfDayAccent client component sets data-tod on <html>; these
+     selectors gently tune --accent-momentum across the day. The shift is
+     subliminal — never a different color, just a slightly different temp. */
+
 
   /* ── Legacy MasterAlp brand role tokens — kept for back-compat,
        reassigned to the warm palette. Existing classes that read
@@ -240,6 +273,26 @@
        to momentum so anything reading it before W8 gets a sensible
        brand-aligned color.) ────────────────────────────────────── */
   --user-accent: oklch(0.78 0.180 65);
+}
+
+/* ── Time-of-day accent variants. Override --accent-momentum and the
+   user-accent fallback so any element reading either shifts subtly.
+   Only the *temperature* changes, not the hue family. ─────────── */
+:root[data-tod="morning"] {
+  /* Brighter, cooler — closer to a lemon-tinged orange. */
+  --accent-momentum: #FFA133;
+}
+:root[data-tod="afternoon"] {
+  /* Balanced — the default token. */
+  --accent-momentum: #FF9600;
+}
+:root[data-tod="evening"] {
+  /* Warmer — slightly more amber. */
+  --accent-momentum: #FF8A1A;
+}
+:root[data-tod="night"] {
+  /* Dimmer + softer — leans coral. */
+  --accent-momentum: #E8804B;
 }
 
 .dark {

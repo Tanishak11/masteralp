@@ -2,31 +2,21 @@ import { notFound, redirect } from "next/navigation";
 
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { logger } from "@/lib/logger";
-import { getPathPlan } from "@/lib/agents/path-planner-runner";
-import { TodayHero } from "@/components/today/TodayHero";
-import { ThreeReasonsRow } from "@/components/today/ThreeReasonsRow";
-import { ResumeTutorCard } from "@/components/today/ResumeTutorCard";
-import { MountainPreviewCard } from "@/components/today/MountainPreviewCard";
-import { PlannerError } from "@/components/features/mastery-path/today/PlannerError";
-import { NudgeBanner } from "@/components/features/mastery-path/nudges/NudgeBanner";
 
 export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ courseId: string }> };
 
 /**
- * UX Wave 1 — Today (Tier 1).
+ * Today 100× — STUB (P1).
  *
- * Renders the hero ("Your move ~Nmin / <Action title>"), the Tier 2 chip
- * row of three evidence reasons, the resume-your-tutor card (if recent
- * activity), and the micro-mountain preview. Atlas Pings nudge banner
- * still surfaces as a prefix when one is urgent.
+ * The previous Today (TodayHero / ThreeReasonsRow / ResumeTutorCard /
+ * MountainPreviewCard) was deleted in P1 along with the rest of the
+ * Atlas Mountain era code. The new Today — date-framed front door with
+ * YesterdayCard, prediction sentence, Horizon, pre-lecture banner, and
+ * re-engagement patterns (Pillar 1 + 10) — lands in P17.
  *
- * The Director's "why" is sourced from the planner's
- * `bestNextAction.why.evidence` — the same data feeds both the hero
- * subtitle and the Why-this sheet so streaming feels grounded in real
- * evidence rather than ambient marketing copy.
+ * This stub preserves the route and auth so the tab nav still works.
  */
 export default async function TodayPage({ params }: Props) {
   const session = await auth();
@@ -35,65 +25,22 @@ export default async function TodayPage({ params }: Props) {
   const { courseId } = await params;
   const enrollment = await db.enrollment.findUnique({
     where: { courseId_studentId: { courseId, studentId: session.user.id } },
-    select: {
-      courseId: true,
-      course: { select: { title: true, universityId: true } },
-    },
+    select: { courseId: true, course: { select: { title: true } } },
   });
   if (!enrollment) notFound();
 
-  let plan;
-  try {
-    plan = await getPathPlan({
-      studentId: session.user.id,
-      courseId: enrollment.courseId,
-      universityId: enrollment.course.universityId,
-    });
-  } catch (err) {
-    logger.error("Today page: planner failed", {
-      userId: session.user.id,
-      courseId: enrollment.courseId,
-      error: err instanceof Error ? err.message : String(err),
-    });
-    return <PlannerError courseName={enrollment.course.title} />;
-  }
-
-  const studentName = session.user.name?.split(" ")[0];
-  const action = plan.payload.bestNextAction;
-  const startHref = action.kind === "review"
-    ? `/student/courses/${enrollment.courseId}/mastery-path/path`
-    : `/student/courses/${enrollment.courseId}/mastery-path/path`;
-  const pathHref = `/student/courses/${enrollment.courseId}/mastery-path/path`;
-
   return (
-    <div className="space-y-6">
-      {/* Phase 6 — Atlas Pings urgent nudge. Renders only when one exists. */}
-      <NudgeBanner courseId={enrollment.courseId} />
-
-      <TodayHero
-        studentName={studentName}
-        courseName={enrollment.course.title}
-        projectedLabel={plan.payload.projectedGrade.label}
-        projectedScore={plan.payload.projectedGrade.score}
-        actionTitle={action.title}
-        whySummary={action.why.summary}
-        minutes={action.estimatedMinutes}
-        startHref={startHref}
-        planSource={plan.source}
-        why={{
-          summary: action.why.summary,
-          evidence: action.why.evidence,
-        }}
-      />
-
-      <ThreeReasonsRow evidence={action.why.evidence} />
-
-      <ResumeTutorCard studentId={session.user.id} courseId={enrollment.courseId} />
-
-      <MountainPreviewCard
-        nodes={plan.payload.mountainNodes}
-        pathHref={pathHref}
-      />
+    <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3 text-center">
+      <p className="text-[var(--type-body-sm,14px)] uppercase tracking-[0.18em] text-muted-foreground">
+        Today
+      </p>
+      <h1 className="text-[var(--type-hero,32px)] font-medium tracking-tight">
+        Coming next.
+      </h1>
+      <p className="max-w-md text-balance text-muted-foreground">
+        Today becomes Atlas&apos;s daily front door — yesterday&apos;s recap,
+        today&apos;s single decision, and the week ahead.
+      </p>
     </div>
   );
 }
