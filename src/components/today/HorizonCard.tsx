@@ -39,7 +39,7 @@ type HorizonItem = {
 
 type HorizonResponse = { items: HorizonItem[] };
 
-export function HorizonCard() {
+export function HorizonCard({ courseId }: { courseId?: string } = {}) {
   const [items, setItems] = useState<HorizonItem[] | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -47,7 +47,10 @@ export function HorizonCard() {
     let unmounted = false;
     (async () => {
       try {
-        const res = await fetch("/api/student/horizon");
+        const url = courseId
+          ? `/api/student/horizon?courseId=${encodeURIComponent(courseId)}`
+          : "/api/student/horizon";
+        const res = await fetch(url);
         if (unmounted) return;
         if (!res.ok) {
           setLoading(false);
@@ -65,7 +68,7 @@ export function HorizonCard() {
     return () => {
       unmounted = true;
     };
-  }, []);
+  }, [courseId]);
 
   if (loading) {
     return (

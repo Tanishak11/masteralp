@@ -2,7 +2,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import StudentTodayPage from "@/app/student/today/page";
+import { CourseTodayPage } from "@/components/today/CourseTodayPage";
 
 export const dynamic = "force-dynamic";
 
@@ -11,12 +11,15 @@ type Props = { params: Promise<{ courseId: string }> };
 /**
  * Today tab inside the mastery-path nav.
  *
- * Renders the same body as the student-level `/student/today` page
- * (yesterday recap, today action card, exam runway, horizon, etc.) so
- * the cards stay in sync with the standalone Today surface. The course
- * context is only used here for the auth/enrollment guard — the content
- * itself is course-agnostic and surfaces the most-recent course's plan
- * via `/api/student/today-action`.
+ * Renders `CourseTodayPage` — the same Today layout as
+ * `/student/today` but every card is passed the `courseId` so its
+ * data filters to this specific course. Without that, opening BUS 284's
+ * Today tab would surface deadlines, sessions, exams, and horizon items
+ * from other enrolled courses (the bug the user hit on the BUS 284 tab).
+ *
+ * Cards that are inherently user-level (re-engagement, emotional state)
+ * are intentionally omitted here — they live on the global
+ * `/student/today` page.
  */
 export default async function TodayTab({ params }: Props) {
   const session = await auth();
@@ -29,5 +32,5 @@ export default async function TodayTab({ params }: Props) {
   });
   if (!enrollment) notFound();
 
-  return <StudentTodayPage />;
+  return <CourseTodayPage courseId={courseId} />;
 }

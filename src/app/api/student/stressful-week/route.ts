@@ -9,12 +9,19 @@ import { getStressfulWeekStatus } from "@/lib/services/stressful-week";
  * Powers the calm "Heavy week ahead" card on /today. Returns
  * { hasStress: false } when fewer than 3 graded deadlines fall in
  * the next 3 days, or when the student is paused via /coach > settings.
+ *
+ * Optional `?courseId=…` narrows the deadline scan to one enrolled
+ * course — used by the course-scoped Today tab so a BUS 290 deadline
+ * doesn't show on a BUS 284 page.
  */
-export async function GET() {
+export async function GET(req: Request) {
   const auth = await requireAuth("STUDENT");
   if (isErrorResponse(auth)) return auth;
   const { userId } = auth;
 
-  const status = await getStressfulWeekStatus(userId);
+  const { searchParams } = new URL(req.url);
+  const courseId = searchParams.get("courseId");
+
+  const status = await getStressfulWeekStatus(userId, courseId);
   return NextResponse.json({ status });
 }

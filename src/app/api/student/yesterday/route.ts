@@ -34,14 +34,24 @@ type StreakBlock = {
   state: "active" | "broken_today";
 };
 
-export async function GET() {
+export async function GET(req: Request) {
   const auth = await requireAuth("STUDENT");
   if (isErrorResponse(auth)) return auth;
   const { userId } = auth;
 
+  // Optional `?courseId=…` filter — used by the course-scoped Today
+  // tab so the recap reads from the most recent session in that
+  // specific course, not whichever course the student touched last.
+  const { searchParams } = new URL(req.url);
+  const courseFilter = searchParams.get("courseId");
+
   const [session, streak] = await Promise.all([
     db.studySession.findFirst({
-      where: { studentId: userId, status: "COMPLETED" },
+      where: {
+        studentId: userId,
+        status: "COMPLETED",
+        ...(courseFilter ? { courseId: courseFilter } : {}),
+      },
       orderBy: { completedAt: "desc" },
       select: {
         id: true,

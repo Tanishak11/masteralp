@@ -36,7 +36,7 @@ type Status =
 
 type StatusResponse = { status: Status };
 
-export function StressfulWeekCard() {
+export function StressfulWeekCard({ courseId }: { courseId?: string } = {}) {
   const [status, setStatus] = useState<Status | null>(null);
   const [pacePending, setPacePending] = useState(false);
   const [pacedThrough, setPacedThrough] = useState<string | null>(null);
@@ -46,7 +46,10 @@ export function StressfulWeekCard() {
     let unmounted = false;
     (async () => {
       try {
-        const res = await fetch("/api/student/stressful-week");
+        const url = courseId
+          ? `/api/student/stressful-week?courseId=${encodeURIComponent(courseId)}`
+          : "/api/student/stressful-week";
+        const res = await fetch(url);
         if (unmounted || !res.ok) return;
         const json = (await res.json()) as StatusResponse;
         if (unmounted) return;
@@ -58,7 +61,7 @@ export function StressfulWeekCard() {
     return () => {
       unmounted = true;
     };
-  }, []);
+  }, [courseId]);
 
   // Read existing lightSessionsUntil so a returning student sees the
   // acknowledged state right away (no flicker through the un-paced UI).

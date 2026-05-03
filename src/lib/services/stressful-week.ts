@@ -38,6 +38,13 @@ export type StressfulWeekStatus =
 
 export async function getStressfulWeekStatus(
   studentId: string,
+  /**
+   * Optional course filter. When set, the deadline lookup only
+   * considers the student's enrollment in that course — used by the
+   * course-scoped Today tab so the card never bleeds another course's
+   * graded items into a course-specific page.
+   */
+  courseId?: string | null,
 ): Promise<StressfulWeekStatus> {
   // Pause guard — short-circuit before the heavier joins.
   const prefs = await getPreferences(studentId).catch(() => null);
@@ -50,7 +57,10 @@ export async function getStressfulWeekStatus(
 
   const enrollments = await db.enrollment
     .findMany({
-      where: { studentId },
+      where: {
+        studentId,
+        ...(courseId ? { courseId } : {}),
+      },
       select: {
         courseId: true,
         course: { select: { title: true } },

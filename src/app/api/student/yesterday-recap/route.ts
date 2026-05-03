@@ -23,10 +23,15 @@ import { getPreferences } from "@/lib/services/preferences";
  *   { hasRecap: false }
  *   { hasRecap: true, recap: string, sessionId, completedAt }
  */
-export async function GET() {
+export async function GET(req: Request) {
   const auth = await requireAuth("STUDENT");
   if (isErrorResponse(auth)) return auth;
   const { userId } = auth;
+
+  // Optional `?courseId=…` filter so the course-scoped Today tab only
+  // recaps the most recent session in that course.
+  const { searchParams } = new URL(req.url);
+  const courseFilter = searchParams.get("courseId");
 
   // Phase 24 (Pillar 10) — pause guard. The recap is a Coach LLM
   // call on every /today load; suppressing it under pause saves
@@ -48,7 +53,11 @@ export async function GET() {
   }
 
   const session = await db.studySession.findFirst({
-    where: { studentId: userId, status: "COMPLETED" },
+    where: {
+      studentId: userId,
+      status: "COMPLETED",
+      ...(courseFilter ? { courseId: courseFilter } : {}),
+    },
     orderBy: { completedAt: "desc" },
     select: {
       id: true,

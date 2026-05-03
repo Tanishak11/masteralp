@@ -51,13 +51,22 @@ type HorizonItem = {
   monthDay: string;
 };
 
-export async function GET() {
+export async function GET(req: Request) {
   const auth = await requireAuth("STUDENT");
   if (isErrorResponse(auth)) return auth;
   const { userId } = auth;
 
+  // Optional `?courseId=…` filter — used by the course-scoped Today
+  // tab so the horizon never bleeds another course's events into a
+  // course-specific page.
+  const { searchParams } = new URL(req.url);
+  const courseFilter = searchParams.get("courseId");
+
   const enrollments = await db.enrollment.findMany({
-    where: { studentId: userId },
+    where: {
+      studentId: userId,
+      ...(courseFilter ? { courseId: courseFilter } : {}),
+    },
     select: { courseId: true, course: { select: { title: true } } },
   });
 

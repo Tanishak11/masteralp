@@ -46,7 +46,7 @@ type RecapResponse =
   | { hasRecap: false }
   | { hasRecap: true; recap: string; sessionId: string };
 
-export function YesterdayCard() {
+export function YesterdayCard({ courseId }: { courseId?: string } = {}) {
   const [data, setData] = useState<YesterdayResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [coachRecap, setCoachRecap] = useState<string | null>(null);
@@ -55,7 +55,10 @@ export function YesterdayCard() {
     let unmounted = false;
     (async () => {
       try {
-        const res = await fetch("/api/student/yesterday");
+        const url = courseId
+          ? `/api/student/yesterday?courseId=${encodeURIComponent(courseId)}`
+          : "/api/student/yesterday";
+        const res = await fetch(url);
         if (unmounted) return;
         if (!res.ok) {
           setLoading(false);
@@ -73,7 +76,7 @@ export function YesterdayCard() {
     return () => {
       unmounted = true;
     };
-  }, []);
+  }, [courseId]);
 
   // Coach recap fetched in parallel; replaces the heuristic headline
   // when it arrives. Only kicked off once we know the user had a
@@ -83,7 +86,10 @@ export function YesterdayCard() {
     let unmounted = false;
     (async () => {
       try {
-        const res = await fetch("/api/student/yesterday-recap");
+        const url = courseId
+          ? `/api/student/yesterday-recap?courseId=${encodeURIComponent(courseId)}`
+          : "/api/student/yesterday-recap";
+        const res = await fetch(url);
         if (unmounted || !res.ok) return;
         const json = (await res.json()) as RecapResponse;
         if (unmounted || !json.hasRecap) return;
@@ -96,7 +102,7 @@ export function YesterdayCard() {
     return () => {
       unmounted = true;
     };
-  }, [data]);
+  }, [data, courseId]);
 
   if (loading) {
     return (

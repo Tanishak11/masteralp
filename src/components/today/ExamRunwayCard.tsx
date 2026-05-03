@@ -35,14 +35,17 @@ type Runway = {
 
 type RunwayResponse = { runways: Runway[] };
 
-export function ExamRunwayCard() {
+export function ExamRunwayCard({ courseId }: { courseId?: string } = {}) {
   const [runways, setRunways] = useState<Runway[] | null>(null);
 
   useEffect(() => {
     let unmounted = false;
     (async () => {
       try {
-        const res = await fetch("/api/student/exam-runways");
+        const url = courseId
+          ? `/api/student/exam-runways?courseId=${encodeURIComponent(courseId)}`
+          : "/api/student/exam-runways";
+        const res = await fetch(url);
         if (unmounted || !res.ok) return;
         const json = (await res.json()) as RunwayResponse;
         if (unmounted) return;
@@ -54,7 +57,7 @@ export function ExamRunwayCard() {
     return () => {
       unmounted = true;
     };
-  }, []);
+  }, [courseId]);
 
   if (runways === null) {
     return (

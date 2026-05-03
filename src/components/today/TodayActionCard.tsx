@@ -40,7 +40,7 @@ type TodayLineResponse =
   | { hasLine: false }
   | { hasLine: true; line: string; courseId: string };
 
-export function TodayActionCard() {
+export function TodayActionCard({ courseId }: { courseId?: string } = {}) {
   const [data, setData] = useState<TodayActionResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [coachLine, setCoachLine] = useState<string | null>(null);
@@ -49,7 +49,10 @@ export function TodayActionCard() {
     let unmounted = false;
     (async () => {
       try {
-        const res = await fetch("/api/student/today-action");
+        const url = courseId
+          ? `/api/student/today-action?courseId=${encodeURIComponent(courseId)}`
+          : "/api/student/today-action";
+        const res = await fetch(url);
         if (unmounted) return;
         if (!res.ok) {
           setLoading(false);
@@ -67,7 +70,7 @@ export function TodayActionCard() {
     return () => {
       unmounted = true;
     };
-  }, []);
+  }, [courseId]);
 
   useEffect(() => {
     if (!data || !data.hasAction) return;

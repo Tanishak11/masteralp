@@ -38,9 +38,18 @@ export type ActiveRunway = {
 
 export async function getActiveRunwaysForStudent(
   studentId: string,
+  /**
+   * Optional course filter. When set, only the student's enrollment
+   * in that course is considered — the course-scoped Today tab uses
+   * this so an exam from a different course doesn't render.
+   */
+  courseId?: string | null,
 ): Promise<ActiveRunway[]> {
   const enrollments = await db.enrollment.findMany({
-    where: { studentId },
+    where: {
+      studentId,
+      ...(courseId ? { courseId } : {}),
+    },
     select: {
       courseId: true,
       course: { select: { title: true } },

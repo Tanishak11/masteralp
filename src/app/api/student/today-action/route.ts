@@ -33,10 +33,16 @@ const LIGHT_SESSION_CAP_MINUTES = 8;
  * is the next slice — this MVP just reads from the cached director
  * plan and surfaces it on Today.
  */
-export async function GET() {
+export async function GET(req: Request) {
   const auth = await requireAuth("STUDENT");
   if (isErrorResponse(auth)) return auth;
   const { userId } = auth;
+
+  // Optional `?courseId=…` overrides the most-recently-touched-course
+  // pick. Used by the course-scoped Today tab so the hero never lands
+  // on a different course's action.
+  const { searchParams } = new URL(req.url);
+  const courseFilter = searchParams.get("courseId");
 
   // Phase 24 (Pillar 10) — pause guard. When the student set a pause
   // in /coach > settings, suppress the action hero entirely. The
@@ -58,23 +64,28 @@ export async function GET() {
     }
   }
 
-  // Pick the most recently touched course. Latest session beats
-  // latest enrollment so a student returning after a week lands on
-  // whatever they were last working on.
-  const lastSession = await db.studySession.findFirst({
-    where: { studentId: userId },
-    orderBy: { startedAt: "desc" },
-    select: { courseId: true },
-  });
-
-  let pickedCourseId: string | null = lastSession?.courseId ?? null;
-  if (!pickedCourseId) {
-    const enrollment = await db.enrollment.findFirst({
+  // When a courseId is supplied, use it directly. Otherwise pick the
+  // most recently touched course (latest session beats latest
+  // enrollment so a student returning after a week lands on whatever
+  // they were last working on).
+  let pickedCourseId: string | null = null;
+  if (courseFilter) {
+    pickedCourseId = courseFilter;
+  } else {
+    const lastSession = await db.studySession.findFirst({
       where: { studentId: userId },
-      orderBy: { enrolledAt: "desc" },
+      orderBy: { startedAt: "desc" },
       select: { courseId: true },
     });
-    pickedCourseId = enrollment?.courseId ?? null;
+    pickedCourseId = lastSession?.courseId ?? null;
+    if (!pickedCourseId) {
+      const enrollment = await db.enrollment.findFirst({
+        where: { studentId: userId },
+        orderBy: { enrolledAt: "desc" },
+        select: { courseId: true },
+      });
+      pickedCourseId = enrollment?.courseId ?? null;
+    }
   }
 
   if (!pickedCourseId) {
