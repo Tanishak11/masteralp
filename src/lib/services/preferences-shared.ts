@@ -94,6 +94,18 @@ export const CoachMarksSchema = z.object({
   dismissed: z.array(z.string()).default([]),
 });
 
+// Atlas Mountain — per-course target grade chosen by the student. Lives here
+// so we can store it without a Prisma migration; promote to a typed column
+// later if analytics demand cohort-level queries.
+export const TargetGradeSchema = z.enum(["A", "B", "C"]);
+export type TargetGradeChoice = z.infer<typeof TargetGradeSchema>;
+
+export const JourneyTargetSchema = z.object({
+  grade: TargetGradeSchema,
+  setAt: z.string(),
+});
+export type JourneyTarget = z.infer<typeof JourneyTargetSchema>;
+
 export const NotificationsSchema = z.object({
   streams: NotificationStreamSchema.default(DEFAULT_STREAMS),
   channels: NotificationChannelSchema.default(DEFAULT_CHANNELS),
@@ -133,6 +145,9 @@ export const PreferencesSchema = z.object({
   studyStyle: z.string().optional(),
   weeklyGoalHours: z.string().optional(),
   focusAreas: z.array(z.string()).optional(),
+
+  // Per-course Atlas-Mountain target grade. Keyed by courseId.
+  journeyTargets: z.record(z.string(), JourneyTargetSchema).default({}),
 });
 
 export type Preferences = z.infer<typeof PreferencesSchema>;

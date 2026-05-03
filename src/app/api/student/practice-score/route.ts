@@ -57,6 +57,9 @@ export async function POST(req: Request) {
     });
 
     await recordGamificationStreak(userId, courseId, "PRACTICE_COMPLETION");
+    // Atlas Mountain — drives the journey's daily-streak ticker. Same trigger
+    // as PRACTICE_COMPLETION since any scored practice counts as "studied today".
+    await recordGamificationStreak(userId, courseId, "DAILY_STUDY");
 
     await updateQuestProgress(userId, courseId, "DAILY_PRACTICE");
 
