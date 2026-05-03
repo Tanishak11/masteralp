@@ -21,6 +21,7 @@
 
 import { logger } from "@/lib/logger";
 import { councilCall } from "@/lib/agents/council/dispatch";
+import { verifyDiagnosticianInference } from "@/lib/agents/council/verify";
 import type { AgentContext } from "@/lib/agents/types";
 import { criticAgent } from "@/lib/agents/definitions/council/critic";
 import { pedagogueAgent } from "@/lib/agents/definitions/council/pedagogue";
@@ -176,7 +177,10 @@ export async function buildAnalysisCard(
   // only on wrong answers (mnemonic is most valuable when the student
   // needs to remember the rule next time). Saves ~half the Pedagogue
   // token cost across a session vs. running on every Q.
-  const trickTask = !input.isCorrect
+  // Sketch submissions: skip the trick entirely. A mnemonic is a
+  // text-shaped artifact targeted at a text-shaped wrong answer; an
+  // image submission has no parseable mistake to mnemonicize.
+  const trickTask = !input.isCorrect && !isImageAnswer(input.studentAnswer)
     ? councilCall({
         agent: pedagogueAgent,
         ctx,
@@ -284,6 +288,50 @@ export async function buildAnalysisCard(
     ? findNextExamForConcept(input.conceptId, ctx.courseId ?? "")
     : Promise.resolve(null);
 
+  // Verifier (self-check on Diagnostician inference). Chains off the
+  // Diagnostician promise — Verifier needs the inference + recent
+  // responses to verify against. Only runs on wrong answers with a
+  // non-empty misconception posterior (the only place Verifier can
+  // meaningfully agree/disagree). Failures resolve to null so a
+  // Verifier outage never breaks the card.
+  const verifierTask: Promise<{ verdict: "pass" | "flag" } | null> = !input.isCorrect
+    ? diagnosticianTask
+        .then(async (diagRes) => {
+          const inference = diagRes.output;
+          if (!inference?.posteriorOverMisconceptions?.length) return null;
+          const result = await verifyDiagnosticianInference({
+            ctx,
+            studentId: ctx.studentId,
+            courseId: ctx.courseId ?? "",
+            conceptId,
+            inference,
+            recentResponses: input.recentResponses.slice(0, 20).map((r) => ({
+              questionId: r.questionId,
+              isCorrect: r.isCorrect,
+              confidence: r.confidence
+                ? ([
+                    "VERY_LOW",
+                    "LOW",
+                    "MEDIUM",
+                    "HIGH",
+                    "VERY_HIGH",
+                  ] as const)[r.confidence - 1]
+                : null,
+              timeMs: r.timeMs,
+              errorTag: r.errorTag,
+            })),
+          });
+          return { verdict: result.output.verdict };
+        })
+        .catch((err) => {
+          logger.warn("analysis-card-builder: verifier failed; carrying on without verdict", {
+            questionId: input.questionId,
+            error: err instanceof Error ? err.message : String(err),
+          });
+          return null;
+        })
+    : Promise.resolve(null);
+
   const [
     criticRes,
     pedagogueRes,
@@ -292,6 +340,7 @@ export async function buildAnalysisCard(
     coachRes,
     trickRes,
     examRes,
+    verifierRes,
   ] = await Promise.allSettled([
     criticTask,
     pedagogueTask,
@@ -300,6 +349,7 @@ export async function buildAnalysisCard(
     coachTask,
     trickTask,
     examTask,
+    verifierTask,
   ]);
 
   // Log any failures — they don't break the card, but Meta-Prompter
@@ -382,6 +432,11 @@ export async function buildAnalysisCard(
         }
       : null;
 
+  const verifierVerdict =
+    verifierRes.status === "fulfilled" && verifierRes.value
+      ? verifierRes.value.verdict
+      : null;
+
   const card: AnalysisCardData = {
     questionId: input.questionId,
     isCorrect: input.isCorrect,
@@ -393,6 +448,7 @@ export async function buildAnalysisCard(
     connectsTo,
     commonPitfall,
     peerVoice: null, // P25 (Synthetic Peer 6th slot)
+    verifierVerdict,
     cachedAt: new Date().toISOString(),
   };
 
@@ -406,6 +462,7 @@ export async function buildAnalysisCard(
     haveDiagnostician: !!diagnostician,
     haveCoach: !!coach,
     isCorrect: input.isCorrect,
+    verifierVerdict,
   });
 
   return card;
@@ -563,14 +620,26 @@ function mapToCriticType(
   }
 }
 
+function isImageAnswer(
+  a: AnalysisBuilderInput["studentAnswer"] | AnalysisBuilderInput["correctAnswer"],
+): boolean {
+  return a.kind === "text" && typeof a.value === "string" && a.value.startsWith("data:image/");
+}
+
 function buildTrickContext(input: AnalysisBuilderInput): string {
   // Compact context for the trick generator — the question + the
   // student's wrong answer + the correct answer. Keeps Pedagogue
   // grounded so the mnemonic targets the *specific* mistake.
+  // Sketch submissions arrive as base64 data URLs; if we slice their
+  // first 200 chars into the prompt verbatim, Pedagogue treats the
+  // base64 prefix as the student's wrong answer and improvises
+  // nonsense "trick" questions about it. Replace with a placeholder.
   const studentAns =
     input.studentAnswer.kind === "index"
       ? `option ${input.studentAnswer.value}`
-      : input.studentAnswer.value.slice(0, 200);
+      : isImageAnswer(input.studentAnswer)
+        ? "[student submitted a sketch — text not available]"
+        : input.studentAnswer.value.slice(0, 200);
   const correctAns =
     input.correctAnswer.kind === "index"
       ? `option ${input.correctAnswer.value}`

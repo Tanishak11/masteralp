@@ -197,6 +197,17 @@ export type SessionMetadata = {
   blockSequence?: JourneyBlockKind[];
   warmupRetrievalText?: string;
   warmupReflectionScore?: number;
+  /**
+   * Original action params from `startSessionV3`, persisted so
+   * `getSessionStateV3` can rebuild the journey with the right block
+   * sizes on every read instead of falling back to fixed defaults.
+   * Optional — older sessions without these fields fall back to
+   * 25min / 9 questions.
+   */
+  estimatedMinutes?: number;
+  questionCount?: number;
+  /** Concept IDs reserved for the review block (mirrors startSessionV3 args). */
+  reviewConceptIds?: string[];
 };
 
 // ─── Question types (12 + sketch = 13) ────────────────────────────
@@ -299,6 +310,15 @@ export type AnalysisCardData = {
   commonPitfall: AnalysisSection | null;
   /** Synthetic Peer: optional 6th slot, gated by EmotionalTonePreference + misconception is "common". */
   peerVoice: AnalysisSection | null;
+  /**
+   * Optional self-check verdict from the Verifier agent against the
+   * Diagnostician's inference. `null` = not run (e.g., correct answer
+   * with nothing to verify, or Verifier disabled). `'pass'` =
+   * Diagnostician's call agrees with Verifier's cold re-check.
+   * `'flag'` = Verifier surfaced an issue worth showing the student.
+   * The UI only renders an indicator when this is `'flag'`.
+   */
+  verifierVerdict: "pass" | "flag" | null;
   cachedAt: string;
 };
 

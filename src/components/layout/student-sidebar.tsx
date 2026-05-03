@@ -8,20 +8,14 @@ import { signOut, useSession } from "next-auth/react";
 import {
   Home,
   Mountain,
-  GraduationCap,
-  Sparkles,
   Inbox,
-  Award,
-  Users2,
-  Store,
-  Brain,
   BookOpen,
+  Sparkles,
+  Store,
   UserPlus,
   Settings,
   LogOut,
   ChevronDown,
-  ClipboardList,
-  RefreshCcw,
   Search,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -39,47 +33,30 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 /**
- * UX Wave 1 — student sidebar refreshed to master-plan §17.1.
+ * Student sidebar — minimal surface.
  *
- * Five Tier-1 surfaces sit at the top: Home (=Today), Path (mountain),
- * Tutor, Skills, Inbox. Memory + Credentials live in a Tier-4 "Library"
- * group. Course join + Marketplace + Messages live below. Each Tier-1
- * link has a `g+<digit>` shortcut and a soft animated hover.
+ * Three Tier-1 entries: Home, Path, Inbox. Course-scoped tabs (Today,
+ * Map, Notebook, Tutor, Coach) live inside the in-course TabNav once a
+ * course is selected; surfacing them here too is duplication.
  *
- * The brand mark + course context chip + notification bell + theme
- * toggle stay in the brand-rail header.
+ * Page routes for previously-listed surfaces (Tutor, Skills, Memory,
+ * Notebook, Credentials, Study buddy, Assessments, Retakes) remain
+ * reachable by URL and via Cmd+K.
  */
 
 const navGroups = [
   {
     items: [
-      { name: "Home",    href: "/student/dashboard",   icon: Home,         shortcut: "1" },
-      { name: "Path",    href: "/student/mastery-path", icon: Mountain,    shortcut: "2", highlight: true },
-      { name: "Tutor",   href: "/student/courses",     icon: GraduationCap, shortcut: "3" },
-      { name: "Skills",  href: "/student/skills",      icon: Sparkles,     shortcut: "4" },
-      { name: "Inbox",   href: "/student/inbox",       icon: Inbox,        shortcut: "5", badgeKey: "messages" as const },
-    ],
-  },
-  {
-    label: "Library",
-    items: [
-      { name: "Memory",      href: "/student/memory",       icon: Brain },
-      { name: "Notebook",    href: "/student/notebook",     icon: BookOpen },
-      { name: "Credentials", href: "/student/credentials",  icon: Award },
-      { name: "Study buddy", href: "/student/peer",         icon: Users2 },
-    ],
-  },
-  {
-    label: "Coursework",
-    items: [
-      { name: "Assessments", href: "/student/assessments", icon: ClipboardList },
-      { name: "Retakes",     href: "/student/retakes",     icon: RefreshCcw },
+      { name: "Home",    href: "/student/dashboard",    icon: Home,     shortcut: "1" },
+      { name: "Path",    href: "/student/mastery-path", icon: Mountain, shortcut: "2", highlight: true },
+      { name: "Courses", href: "/student/courses",      icon: BookOpen, shortcut: "3" },
+      { name: "Inbox",   href: "/student/inbox",        icon: Inbox,    shortcut: "4", badgeKey: "messages" as const },
     ],
   },
   {
     items: [
-      { name: "Join Course", href: "/student/join",        icon: UserPlus },
-      { name: "Marketplace", href: "/marketplace",         icon: Store },
+      { name: "Join Course", href: "/student/join", icon: UserPlus },
+      { name: "Marketplace", href: "/marketplace",  icon: Store },
     ],
   },
 ];
@@ -176,15 +153,6 @@ export function StudentSidebar() {
         <nav className="flex-1 flex flex-col px-3 pt-2 pb-4 gap-0.5 overflow-y-auto">
           {navGroups.map((group, gi) => (
             <div key={gi} className={cn(gi > 0 && "mt-5")}>
-              {group.label && (
-                <div className="flex items-center gap-2 px-3 mb-2">
-                  <span className="h-px flex-1 bg-border/50" />
-                  <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-ink-subtle">
-                    {group.label}
-                  </span>
-                  <span className="h-px flex-1 bg-border/50" />
-                </div>
-              )}
               {group.items.map((item) => {
                 const isActive =
                   item.href === "/student/dashboard"

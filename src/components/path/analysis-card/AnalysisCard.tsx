@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { ArrowRight, CheckCircle2, XCircle, Loader2, BookOpen } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, XCircle, Loader2, BookOpen } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { AnalysisCardData, AnalysisSection as AnalysisSectionData } from "@/lib/types/path";
 import { AnalysisSection } from "./AnalysisSection";
@@ -133,6 +133,20 @@ export function AnalysisCard({
             topRule={false}
           />
         ) : null}
+
+        {/* Verifier self-check note. Only renders when Atlas's
+            Verifier disagreed with the Diagnostician's call — a quiet
+            "we're not 100% sure" cue. Pass/null cases stay invisible. */}
+        {data.verifierVerdict === "flag" && (
+          <p
+            className="mt-2 inline-flex items-center gap-1.5 text-[11px] text-ink-subtle"
+            role="note"
+            aria-label="Atlas self-check"
+          >
+            <AlertTriangle className="h-3 w-3" aria-hidden="true" />
+            Atlas double-checked this and isn&apos;t fully sure.
+          </p>
+        )}
 
         {data.tip ? (
           <AnalysisSection label="Tip" data={data.tip} />

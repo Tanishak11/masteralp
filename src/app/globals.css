@@ -277,22 +277,84 @@
 
 /* ── Time-of-day accent variants. Override --accent-momentum and the
    user-accent fallback so any element reading either shifts subtly.
-   Only the *temperature* changes, not the hue family. ─────────── */
-:root[data-tod="morning"] {
+   Only the *temperature* changes, not the hue family.
+   Scoped to data-accent="momentum" (orange) only — Calm/Growth/Focus
+   palettes stay constant across the day. ─────────── */
+:root[data-accent="momentum"][data-tod="morning"] {
   /* Brighter, cooler — closer to a lemon-tinged orange. */
   --accent-momentum: #FFA133;
 }
-:root[data-tod="afternoon"] {
+:root[data-accent="momentum"][data-tod="afternoon"] {
   /* Balanced — the default token. */
   --accent-momentum: #FF9600;
 }
-:root[data-tod="evening"] {
+:root[data-accent="momentum"][data-tod="evening"] {
   /* Warmer — slightly more amber. */
   --accent-momentum: #FF8A1A;
 }
-:root[data-tod="night"] {
+:root[data-accent="momentum"][data-tod="night"] {
   /* Dimmer + softer — leans coral. */
   --accent-momentum: #E8804B;
+}
+
+/* ── Accent palettes ──────────────────────────────────────────────
+   data-accent on <html> picks the platform's primary tone. Default
+   (no attribute) and "calm" are the same — soft teal/blue. The other
+   three palettes layer in. We override just the momentum-derived
+   tokens (the "go" color); semantic tokens like --accent-progress
+   (correct=green) and --accent-thinking (info=blue) stay constant.
+   PreferencesBodyClasses writes data-accent at runtime. */
+:root, :root[data-accent="calm"] {
+  --accent-momentum:       oklch(0.74 0.110 220);
+  --accent-momentum-deep:  oklch(0.58 0.130 220);
+  --accent-momentum-soft:  oklch(0.96 0.040 220);
+  --accent:                oklch(0.96 0.040 220);
+  --accent-foreground:     oklch(0.30 0.130 220);
+  --ring:                  oklch(0.74 0.110 220);
+  --sidebar-accent:        oklch(0.96 0.040 220);
+  --sidebar-accent-foreground: oklch(0.30 0.130 220);
+  --sidebar-ring:          oklch(0.74 0.110 220);
+  --depth-focus:           0 0 0 3px oklch(0.74 0.110 220 / 0.35);
+  --user-accent:           oklch(0.74 0.110 220);
+}
+:root[data-accent="momentum"] {
+  --accent-momentum:       oklch(0.78 0.180 65);
+  --accent-momentum-deep:  oklch(0.62 0.180 65);
+  --accent-momentum-soft:  oklch(0.96 0.080 65);
+  --accent:                oklch(0.96 0.080 65);
+  --accent-foreground:     oklch(0.34 0.180 65);
+  --ring:                  oklch(0.78 0.180 65);
+  --sidebar-accent:        oklch(0.96 0.080 65);
+  --sidebar-accent-foreground: oklch(0.34 0.180 65);
+  --sidebar-ring:          oklch(0.78 0.180 65);
+  --depth-focus:           0 0 0 3px oklch(0.78 0.180 65 / 0.35);
+  --user-accent:           oklch(0.78 0.180 65);
+}
+:root[data-accent="growth"] {
+  --accent-momentum:       oklch(0.74 0.150 155);
+  --accent-momentum-deep:  oklch(0.58 0.170 155);
+  --accent-momentum-soft:  oklch(0.96 0.060 155);
+  --accent:                oklch(0.96 0.060 155);
+  --accent-foreground:     oklch(0.30 0.170 155);
+  --ring:                  oklch(0.74 0.150 155);
+  --sidebar-accent:        oklch(0.96 0.060 155);
+  --sidebar-accent-foreground: oklch(0.30 0.170 155);
+  --sidebar-ring:          oklch(0.74 0.150 155);
+  --depth-focus:           0 0 0 3px oklch(0.74 0.150 155 / 0.35);
+  --user-accent:           oklch(0.74 0.150 155);
+}
+:root[data-accent="focus"] {
+  --accent-momentum:       oklch(0.70 0.150 295);
+  --accent-momentum-deep:  oklch(0.54 0.170 295);
+  --accent-momentum-soft:  oklch(0.96 0.050 295);
+  --accent:                oklch(0.96 0.050 295);
+  --accent-foreground:     oklch(0.30 0.170 295);
+  --ring:                  oklch(0.70 0.150 295);
+  --sidebar-accent:        oklch(0.96 0.050 295);
+  --sidebar-accent-foreground: oklch(0.30 0.170 295);
+  --sidebar-ring:          oklch(0.70 0.150 295);
+  --depth-focus:           0 0 0 3px oklch(0.70 0.150 295 / 0.35);
+  --user-accent:           oklch(0.70 0.150 295);
 }
 
 .dark {
@@ -388,6 +450,63 @@
   --state-ai:         #38BDF8;
 
   --user-accent: oklch(0.82 0.180 65);
+}
+
+/* ── Accent palettes — dark variants. Mirror the light blocks with
+   slightly higher lightness so the colors stay legible on dark
+   surfaces. The unscoped `.dark` block above declared orange momentum
+   tokens; these palette selectors override per pick. */
+.dark, .dark[data-accent="calm"] {
+  --accent-momentum:       oklch(0.78 0.110 220);
+  --accent-momentum-deep:  oklch(0.62 0.130 220);
+  --accent-momentum-soft:  oklch(0.32 0.090 220);
+  --accent:                oklch(0.32 0.090 220);
+  --accent-foreground:     oklch(0.96 0.012 70);
+  --ring:                  oklch(0.78 0.110 220);
+  --sidebar-accent:        oklch(0.32 0.090 220);
+  --sidebar-accent-foreground: oklch(0.96 0.012 70);
+  --sidebar-ring:          oklch(0.78 0.110 220);
+  --depth-focus:           0 0 0 3px oklch(0.78 0.110 220 / 0.45);
+  --user-accent:           oklch(0.78 0.110 220);
+}
+.dark[data-accent="momentum"] {
+  --accent-momentum:       oklch(0.82 0.180 65);
+  --accent-momentum-deep:  oklch(0.66 0.180 65);
+  --accent-momentum-soft:  oklch(0.34 0.140 65);
+  --accent:                oklch(0.30 0.080 65);
+  --accent-foreground:     oklch(0.96 0.012 70);
+  --ring:                  oklch(0.78 0.180 65);
+  --sidebar-accent:        oklch(0.30 0.080 65);
+  --sidebar-accent-foreground: oklch(0.96 0.012 70);
+  --sidebar-ring:          oklch(0.78 0.180 65);
+  --depth-focus:           0 0 0 3px oklch(0.82 0.180 65 / 0.45);
+  --user-accent:           oklch(0.82 0.180 65);
+}
+.dark[data-accent="growth"] {
+  --accent-momentum:       oklch(0.78 0.150 155);
+  --accent-momentum-deep:  oklch(0.62 0.170 155);
+  --accent-momentum-soft:  oklch(0.32 0.110 155);
+  --accent:                oklch(0.32 0.110 155);
+  --accent-foreground:     oklch(0.96 0.012 70);
+  --ring:                  oklch(0.78 0.150 155);
+  --sidebar-accent:        oklch(0.32 0.110 155);
+  --sidebar-accent-foreground: oklch(0.96 0.012 70);
+  --sidebar-ring:          oklch(0.78 0.150 155);
+  --depth-focus:           0 0 0 3px oklch(0.78 0.150 155 / 0.45);
+  --user-accent:           oklch(0.78 0.150 155);
+}
+.dark[data-accent="focus"] {
+  --accent-momentum:       oklch(0.74 0.150 295);
+  --accent-momentum-deep:  oklch(0.58 0.170 295);
+  --accent-momentum-soft:  oklch(0.32 0.110 295);
+  --accent:                oklch(0.32 0.110 295);
+  --accent-foreground:     oklch(0.96 0.012 70);
+  --ring:                  oklch(0.74 0.150 295);
+  --sidebar-accent:        oklch(0.32 0.110 295);
+  --sidebar-accent-foreground: oklch(0.96 0.012 70);
+  --sidebar-ring:          oklch(0.74 0.150 295);
+  --depth-focus:           0 0 0 3px oklch(0.74 0.150 295 / 0.45);
+  --user-accent:           oklch(0.74 0.150 295);
 }
 
 /* ── High-contrast variant (a11y W6 prep; selectable now) ─────────── */

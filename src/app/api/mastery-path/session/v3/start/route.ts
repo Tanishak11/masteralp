@@ -2,7 +2,11 @@ import { NextResponse } from "next/server";
 
 import { requireAuth, isErrorResponse } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
-import { startSessionV3 } from "@/lib/services/session-engine-v3";
+import {
+  startSessionV3,
+  SessionEngineError,
+  SessionGenerationError,
+} from "@/lib/services/session-engine-v3";
 
 /**
  * POST /api/mastery-path/session/v3/start — Phase 10e.6
@@ -10,7 +14,8 @@ import { startSessionV3 } from "@/lib/services/session-engine-v3";
  * Body: `{ courseId, action: { conceptId?, topicName?, estimatedMinutes,
  * questionCount }, reviewConceptIds?, missionId? }`.
  *
- * Returns: `SessionStateV3`.
+ * Returns: `SessionStateV3` on success, `{ error: { code, message } }` on
+ * failure with a typed code the client can map to a copy variant.
  */
 
 type Body = {
@@ -34,12 +39,20 @@ export async function POST(req: Request) {
   try {
     body = (await req.json()) as Body;
   } catch {
-    return NextResponse.json({ error: "invalid json" }, { status: 400 });
+    return NextResponse.json(
+      { error: { code: "INVALID_JSON", message: "invalid json" } },
+      { status: 400 },
+    );
   }
 
   if (!body.courseId || !body.action) {
     return NextResponse.json(
-      { error: "courseId and action are required" },
+      {
+        error: {
+          code: "INVALID_REQUEST",
+          message: "courseId and action are required",
+        },
+      },
       { status: 400 },
     );
   }
@@ -61,9 +74,33 @@ export async function POST(req: Request) {
       userId,
       courseId: body.courseId,
       error: err instanceof Error ? err.message : String(err),
+      code: err instanceof SessionEngineError ? err.code : "UNKNOWN",
     });
+    if (err instanceof SessionGenerationError) {
+      return NextResponse.json(
+        {
+          error: {
+            code: err.code,
+            message:
+              "Atlas couldn't prepare your first question. Try again in a moment.",
+          },
+        },
+        { status: 503 },
+      );
+    }
+    if (err instanceof SessionEngineError) {
+      return NextResponse.json(
+        { error: { code: err.code, message: err.message } },
+        { status: 500 },
+      );
+    }
     return NextResponse.json(
-      { error: "could not start session" },
+      {
+        error: {
+          code: "INTERNAL",
+          message: "could not start session",
+        },
+      },
       { status: 500 },
     );
   }

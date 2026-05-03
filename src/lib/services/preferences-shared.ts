@@ -126,6 +126,13 @@ export type SupportedLocale = (typeof SUPPORTED_LOCALES)[number];
 export const PreferencesSchema = z.object({
   locale: z.enum(SUPPORTED_LOCALES).default("en"),
   theme: z.enum(["light", "dark", "high-contrast", "system"]).default("system"),
+  /**
+   * Platform accent palette — overrides --accent-momentum (and the
+   * sibling momentum-derived tokens) via a `data-accent` attribute on
+   * <html>. Default "calm" replaces the earlier hardcoded orange. The
+   * picker lives in /student/settings/theme.
+   */
+  accentPalette: z.enum(["calm", "momentum", "growth", "focus"]).default("calm"),
   timeOfDayTheme: z.boolean().default(false),
   reducedMotion: z.boolean().default(false),
   dyslexiaFont: z.boolean().default(false),

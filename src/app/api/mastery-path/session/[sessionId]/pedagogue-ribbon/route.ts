@@ -174,6 +174,7 @@ export async function GET(
           },
           commonPitfall: null,
           peerVoice: null,
+          verifierVerdict: null,
           cachedAt: new Date().toISOString(),
         } satisfies AnalysisCardData)),
       pedagogueRibbon: {

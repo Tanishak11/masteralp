@@ -1,39 +1,35 @@
 import { notFound, redirect } from "next/navigation";
 
+import type { KnowledgeMapData, MapNode } from "@/lib/types/path";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
-import { MapWithFilterChips } from "@/components/knowledge-map/MapWithFilterChips";
+import { PrereqLadder } from "@/components/knowledge-map/PrereqLadder";
 import { buildKnowledgeMap } from "@/lib/services/knowledge-map-builder";
+import { buildPathViewModel } from "@/lib/services/path-view-model";
 
 export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ courseId: string }> };
 
 /**
- * Map (P7) — the Knowledge Map.
+ * Map — the prereq ladder.
  *
- * Plan §4.5: every topic, every prereq edge, every exam-coverage
- * relationship laid out as one calm semantic graph of the course.
+ * The DAG-with-filters version (MapWithFilterChips + KnowledgeMap)
+ * tried to do too many things at once. The user's mental model of
+ * the Map is "a ladder that connects prerequisite topics that the
+ * plan should revert back to" — i.e. the prereq chain promoted to
+ * be the primary surface. That's exactly what `buildPrereqChain`
+ * already produces; this page now simply renders it.
  *
- * What's live now (P7 MVP):
- *   - DAG built from SyllabusLessonConcept + ConceptPrerequisite +
- *     SyllabusKeyDateConcept + per-student ConceptMastery.
- *   - dagre auto-layout (left → right rank flow).
- *   - Custom ConceptNode (mastery-as-intensity, exam-coverage glow).
- *   - Hidden-by-default prereq edges that light up on node selection.
- *   - ConceptSheet on tap (mastery bar, exam coverage, two actions).
+ * Focus selection (the concept the ladder is centered on):
+ *   1. Active plan step's `conceptId` (read from buildPathViewModel
+ *      so the Map and Path always agree on what's being focused on).
+ *   2. Lowest-prereqDepth `in_progress` concept on the map.
+ *   3. Lowest-prereqDepth concept overall (the foundation).
  *
- * Coming in P7e + P24:
- *   - MapFilterChips (All / Foundation / This week / Midterm 2 / Weak / Mastered)
- *   - Camera focus animation (smooth pan + 1.5x zoom; unfocused desaturate)
- *   - Time-axis lens (toggle to time-spent vs mastery)
- *   - Focus Walk mode (guided tour through prereq chain)
- *   - GET /api/mastery-path/map?examId=… (right now we call the builder
- *     directly from this server component for simplicity).
- *
- * The empty state — no concepts on the syllabus yet — falls back to a
- * calm haiku-grade message rather than a spinner or error.
+ * If the syllabus hasn't been parsed yet, the empty state falls back
+ * to a calm "Atlas is studying" message.
  */
 export default async function MapPage({ params }: Props) {
   const session = await auth();
@@ -42,7 +38,7 @@ export default async function MapPage({ params }: Props) {
   const { courseId } = await params;
   const enrollment = await db.enrollment.findUnique({
     where: { courseId_studentId: { courseId, studentId: session.user.id } },
-    select: { courseId: true, course: { select: { title: true } } },
+    select: { courseId: true, course: { select: { title: true, universityId: true } } },
   });
   if (!enrollment) notFound();
 
@@ -65,16 +61,27 @@ export default async function MapPage({ params }: Props) {
     return <MapEmptyState />;
   }
 
-  // Pillar 7 P-kmap/4 — surface aggregate study time across the
-  // course right in the header. The per-node `timeSpentMs` data is
-  // already on every MapNode (added in P-kmap/2); summing it here is
-  // the cheapest way to give the student a felt sense of total
-  // investment without re-querying the DB.
-  const totalStudyMs = data.nodes.reduce(
-    (acc, n) => acc + (n.timeSpentMs ?? 0),
-    0,
-  );
-  const totalStudyMinutes = Math.round(totalStudyMs / 60_000);
+  // The Path tab and the Map tab agree on the focus concept by
+  // calling the same view-model builder. Director cache makes the
+  // second call cheap (<50ms warm). On failure, fall back to the
+  // most-relevant in-progress node.
+  let activeFocusConceptId: string | null = null;
+  try {
+    const vm = await buildPathViewModel({
+      studentId: session.user.id,
+      courseId: enrollment.courseId,
+      universityId: enrollment.course.universityId,
+    });
+    activeFocusConceptId = vm.hero.conceptId ?? null;
+  } catch (err) {
+    logger.warn("/map: path-view-model lookup failed; falling back", {
+      userId: session.user.id,
+      courseId: enrollment.courseId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  const focusConceptId = pickFocus(data, activeFocusConceptId);
 
   return (
     <div className="flex flex-col gap-6 px-4">
@@ -87,32 +94,43 @@ export default async function MapPage({ params }: Props) {
             How {enrollment.course.title} fits together
           </h1>
         </div>
-        <div className="text-right">
-          <p className="text-sm text-muted-foreground tabular-nums">
-            {data.nodes.length} concepts · {data.edges.length} prerequisites
-          </p>
-          {totalStudyMinutes > 0 ? (
-            <p
-              className="mt-1 text-[11px] tabular-nums text-muted-foreground"
-              data-testid="map-total-study-time"
-            >
-              {formatStudyTime(totalStudyMinutes)} studied across this course
-            </p>
-          ) : null}
-        </div>
+        <p className="text-sm text-muted-foreground tabular-nums">
+          {data.nodes.length} concepts · {data.edges.length} prerequisites
+        </p>
       </header>
 
-      <MapWithFilterChips data={data} courseId={enrollment.courseId} />
+      <PrereqLadder
+        data={data}
+        courseId={enrollment.courseId}
+        focusConceptId={focusConceptId}
+      />
     </div>
   );
 }
 
-function formatStudyTime(minutes: number): string {
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  const remainder = minutes % 60;
-  if (remainder === 0) return `${hours} hr${hours === 1 ? "" : "s"}`;
-  return `${hours} hr ${remainder} min`;
+function pickFocus(
+  data: KnowledgeMapData,
+  activeFocusConceptId: string | null,
+): string | null {
+  if (activeFocusConceptId) {
+    const exists = data.nodes.some(
+      (n) => n.conceptId === activeFocusConceptId,
+    );
+    if (exists) return activeFocusConceptId;
+  }
+  const inProgress = pickLowestDepth(
+    data.nodes.filter((n) => n.masteryState === "in_progress"),
+  );
+  if (inProgress) return inProgress.conceptId;
+  const anyNode = pickLowestDepth(data.nodes);
+  return anyNode?.conceptId ?? null;
+}
+
+function pickLowestDepth(nodes: MapNode[]): MapNode | null {
+  if (nodes.length === 0) return null;
+  return nodes.reduce((acc, n) =>
+    n.prereqDepth < acc.prereqDepth ? n : acc,
+  );
 }
 
 function MapEmptyState() {

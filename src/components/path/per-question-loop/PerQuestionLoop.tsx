@@ -92,6 +92,15 @@ export function PerQuestionLoop({
   // re-render with the same feedback object doesn't re-fire the call.
   const analyzeFiredFor = useRef<string | null>(null);
 
+  // The id of the question the student JUST submitted on. After the
+  // answer mutation resolves, the parent's `currentQuestion` advances
+  // to the *next* unanswered question — but the analyze fetch needs
+  // the previous one (the one we have feedback for). Captured at
+  // submit time so the race doesn't drop us into the next question's
+  // unanswered state (which would 409 with "question not yet
+  // answered").
+  const answeredQuestionIdRef = useRef<string | null>(null);
+
   const renderMode: RenderMode = resolveRenderMode(question);
   const canSubmit =
     renderMode === "text"
@@ -100,6 +109,7 @@ export function PerQuestionLoop({
 
   const handleSubmit = useCallback(async () => {
     const timeMs = Date.now() - startTime;
+    answeredQuestionIdRef.current = question.id;
     await onAnswer({
       questionId: question.id,
       selectedIndex: selectedIndex ?? undefined,
@@ -115,8 +125,12 @@ export function PerQuestionLoop({
   // sections as events arrive. Phase 10e.3.
   useEffect(() => {
     if (!feedback) return;
-    if (analyzeFiredFor.current === question.id) return;
-    analyzeFiredFor.current = question.id;
+    // Use the question id we captured at submit. After answer the
+    // session state's currentQuestion advances to the next unanswered
+    // question, so `question.id` may already point at the new one.
+    const answeredId = answeredQuestionIdRef.current ?? question.id;
+    if (analyzeFiredFor.current === answeredId) return;
+    analyzeFiredFor.current = answeredId;
 
     const abortController = new AbortController();
     setAnalyzeLoading(true);
@@ -131,7 +145,7 @@ export function PerQuestionLoop({
             "content-type": "application/json",
             accept: "text/event-stream",
           },
-          body: JSON.stringify({ sessionQuestionId: question.id }),
+          body: JSON.stringify({ sessionQuestionId: answeredId }),
           signal: abortController.signal,
         });
         if (!r.ok) {
@@ -192,6 +206,7 @@ export function PerQuestionLoop({
     setAnalyzeError(null);
     setWorkedExample(null);
     setWorkedExampleLoading(false);
+    answeredQuestionIdRef.current = null;
   }, [question.id]);
 
   const handleAttemptStrategy = useCallback(
@@ -247,6 +262,7 @@ export function PerQuestionLoop({
     if (!feedback) return;
     analyzeFiredFor.current = null;
     setAnalyzeError(null);
+    const answeredId = answeredQuestionIdRef.current ?? question.id;
     // Re-fire by toggling the ref + setting a new key — re-running the
     // effect requires the dependency to change. Simpler: replicate the
     // fetch inline so retry doesn't depend on effect re-fire.
@@ -256,7 +272,7 @@ export function PerQuestionLoop({
         const r = await fetch("/api/mastery-path/session/analyze", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ sessionQuestionId: question.id }),
+          body: JSON.stringify({ sessionQuestionId: answeredId }),
         });
         if (!r.ok) {
           const text = await r.text();
@@ -264,7 +280,7 @@ export function PerQuestionLoop({
         }
         const j = (await r.json()) as { card: AnalysisCardData };
         setAnalysisData(j.card);
-        analyzeFiredFor.current = question.id;
+        analyzeFiredFor.current = answeredId;
       } catch (err) {
         setAnalyzeError(err instanceof Error ? err.message : String(err));
       } finally {
@@ -283,7 +299,7 @@ export function PerQuestionLoop({
       <LayoutGroup id={`question-${question.id}`}>
         {/* Header row: source-topic chip + on-a-roll indicator */}
         <div className="mb-4 flex items-center justify-center gap-2">
-          {question.sourceTopicName && (
+          {question.sourceTopicName && !looksLikeCuid(question.sourceTopicName) && (
             <span className="rounded-pill bg-muted px-2.5 py-0.5 text-[11px] font-medium text-ink-muted">
               {question.sourceTopicName}
             </span>
@@ -610,6 +626,7 @@ function emptyPartialCard(
     },
     commonPitfall: null,
     peerVoice: null,
+    verifierVerdict: null,
     cachedAt: new Date().toISOString(),
   };
 }
@@ -662,6 +679,18 @@ function mergeSection(
 }
 
 // ─── Helpers ─────────────────────────────────────────────────────
+
+/**
+ * Old SessionQuestion rows have `sourceTopicName` set to a raw concept
+ * CUID (the engine used to forward StudySession.topicName as the
+ * topic-name string for each question; for sessions where that field
+ * was the conceptId, it propagated). We hide CUID-shaped values rather
+ * than re-querying the DB on every render.
+ */
+function looksLikeCuid(value: string): boolean {
+  // cuid2 format: starts with 'c', then 23+ lowercase alphanumeric.
+  return /^c[a-z0-9]{20,}$/.test(value.trim());
+}
 
 function resolveRenderMode(q: SessionQuestionPublic): RenderMode {
   const t = q.questionType?.toUpperCase();

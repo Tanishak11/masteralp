@@ -3,9 +3,9 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { Loader2 } from "lucide-react";
+import { Loader2, RefreshCw } from "lucide-react";
 
-import { useSessionV3 } from "@/hooks/use-session-v3";
+import { useSessionV3, type SessionApiError } from "@/hooks/use-session-v3";
 import { SessionStage } from "@/components/session/SessionStage";
 import { MoodPicker } from "@/components/session/MoodPicker";
 import { WarmupPrompt } from "@/components/session/WarmupPrompt";
@@ -20,6 +20,7 @@ import { transitions } from "@/lib/motion/transitions";
 import type {
   AnswerFeedback,
   ReflectionData,
+  SessionQuestionPublic,
   SessionStateV3,
 } from "@/lib/types/session";
 import type { JourneyBlock, SessionMood } from "@/lib/types/path";
@@ -64,6 +65,13 @@ export function SessionStageOrchestrator({
   const router = useRouter();
   const session = useSessionV3(sessionId);
   const [feedback, setFeedback] = useState<AnswerFeedback | null>(null);
+  const [nextError, setNextError] = useState<string | null>(null);
+  // The just-answered question, frozen while feedback is on screen.
+  // The session engine's `currentQuestion` advances to the next
+  // unanswered row immediately on answer; without this snapshot the
+  // UI would skip past the analysis card straight to the next prompt.
+  const [answeredQuestion, setAnsweredQuestion] =
+    useState<SessionQuestionPublic | null>(null);
 
   // Intro choreography state machine
   const [introStep, setIntroStep] = useState<
@@ -125,31 +133,73 @@ export function SessionStageOrchestrator({
       confidence: number;
       timeMs: number;
     }) => {
+      // Snapshot the question being answered BEFORE the mutation
+      // resolves — the mutation's onSuccess swaps queryData to the
+      // next unanswered question, and we want the analysis card to
+      // render against the question the student actually answered.
+      const snapshot = data?.currentQuestion ?? null;
       const result = await session.answerQuestion.mutateAsync(answer);
+      if (snapshot) setAnsweredQuestion(snapshot);
       setFeedback(result.feedback);
       return result.feedback;
     },
-    [session.answerQuestion],
+    [data, session.answerQuestion],
   );
 
   const handleNext = useCallback(async () => {
     setFeedback(null);
+    setAnsweredQuestion(null);
+    setNextError(null);
+
     // The v3 backend auto-stages the next question on the state. If
     // the current block is exhausted, advance to the next block.
-    if (
-      data &&
-      data.questionsAnsweredInCurrentBlock + 1 >=
-        data.blocks[data.currentBlockIndex].questionCount &&
-      data.blocks[data.currentBlockIndex].questionCount > 0
-    ) {
-      await session.advanceBlock.mutateAsync().catch(() => {});
+    const work = async () => {
+      if (
+        data &&
+        data.questionsAnsweredInCurrentBlock + 1 >=
+          data.blocks[data.currentBlockIndex].questionCount &&
+        data.blocks[data.currentBlockIndex].questionCount > 0
+      ) {
+        await session.advanceBlock.mutateAsync();
+      }
+      // Force a refetch to pick up the next staged question. Awaited
+      // so a refetch failure surfaces as a retry card rather than a
+      // silent stall on the "preparing your next question" loader.
+      await session.refetch?.();
+    };
+
+    // 15s ceiling: even if the mutation/refetch resolves but the new
+    // block's first question isn't yet readable (DB replica lag,
+    // background generation), surface the retry card instead of an
+    // indefinite spinner.
+    const timeout = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("timeout")), 15_000),
+    );
+
+    try {
+      await Promise.race([work(), timeout]);
+    } catch (err) {
+      const isTimeout =
+        err instanceof Error && err.message === "timeout";
+      setNextError(
+        isTimeout
+          ? "Took longer than expected to load the next question."
+          : "Couldn't load the next question.",
+      );
     }
-    // Force a refetch to pick up the next staged question.
-    session.refetch?.();
   }, [data, session]);
 
+  const handleRetryNext = useCallback(() => {
+    void handleNext();
+  }, [handleNext]);
+
   const handleAdvanceFromCalm = useCallback(async () => {
-    await session.advanceBlock.mutateAsync().catch(() => {});
+    setNextError(null);
+    try {
+      await session.advanceBlock.mutateAsync();
+    } catch {
+      setNextError("Couldn't load the next step.");
+    }
   }, [session.advanceBlock]);
 
   const handleExit = useCallback(() => {
@@ -161,15 +211,20 @@ export function SessionStageOrchestrator({
     }
   }, [router, exitHref]);
 
-  if (session.isLoading || !data) {
+  // Surface session-load errors with a retry — previously a failed
+  // /v3/[id] left the orchestrator in an indefinite loading state.
+  if (session.isError && session.error) {
     return (
-      <div className="flex h-[60vh] items-center justify-center">
-        <div className="space-y-3 text-center">
-          <Loader2 className="mx-auto h-8 w-8 animate-spin text-momentum" />
-          <p className="text-sm text-ink-muted">Loading your session…</p>
-        </div>
-      </div>
+      <SessionLoadErrorCard
+        error={session.error}
+        onRetry={() => session.refetch()}
+        exitHref={exitHref}
+      />
     );
+  }
+
+  if (session.isLoading || !data) {
+    return <SessionLoadingCard onRetry={() => session.refetch()} exitHref={exitHref} />;
   }
 
   if (data.complete) {
@@ -279,11 +334,14 @@ export function SessionStageOrchestrator({
                 sessionId={sessionId}
                 data={data}
                 feedback={feedback}
+                answeredQuestion={answeredQuestion}
                 onAnswer={handleAnswer}
                 onNext={handleNext}
                 onAdvanceFromCalm={handleAdvanceFromCalm}
                 isSubmitting={session.answerQuestion.isPending}
                 onReflectionSubmitted={onReflectionSubmitted}
+                nextError={nextError}
+                onRetryNext={handleRetryNext}
               />
             </div>
           )}
@@ -299,16 +357,20 @@ function BlockContent({
   sessionId,
   data,
   feedback,
+  answeredQuestion,
   onAnswer,
   onNext,
   onAdvanceFromCalm,
   isSubmitting,
   onReflectionSubmitted: _onReflectionSubmitted,
+  nextError,
+  onRetryNext,
 }: {
   block: JourneyBlock;
   sessionId: string;
   data: SessionStateV3;
   feedback: AnswerFeedback | null;
+  answeredQuestion: SessionQuestionPublic | null;
   onAnswer: (answer: {
     questionId: string;
     selectedIndex?: number;
@@ -320,26 +382,41 @@ function BlockContent({
   onAdvanceFromCalm: () => Promise<void>;
   isSubmitting: boolean;
   onReflectionSubmitted?: (data: ReflectionData) => void | Promise<void>;
+  nextError: string | null;
+  onRetryNext: () => void;
 }) {
-  // Doing blocks render the per-question loop
+  // Doing blocks render the per-question loop. While feedback is on
+  // screen we render the *answered* question (snapshot) so the analysis
+  // card has a stable host — the engine has already moved currentQuestion
+  // to the next unanswered row server-side.
   if (block.kind === "anchor" || block.kind === "review" || block.kind === "stretch") {
-    if (!data.currentQuestion) {
-      return (
-        <div className="flex h-[40vh] items-center justify-center">
-          <div className="space-y-3 text-center">
-            <Loader2 className="mx-auto h-6 w-6 animate-spin text-momentum" />
-            <p className="text-sm text-ink-muted">
-              Atlas is preparing your next question…
-            </p>
+    const displayQuestion =
+      feedback && answeredQuestion ? answeredQuestion : data.currentQuestion;
+    if (!displayQuestion) {
+      if (nextError) {
+        return (
+          <div className="flex h-[40vh] items-center justify-center">
+            <div className="space-y-4 text-center">
+              <p className="text-sm text-ink">{nextError}</p>
+              <button
+                type="button"
+                onClick={onRetryNext}
+                className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-muted"
+              >
+                <RefreshCw className="h-3.5 w-3.5" />
+                Tap to retry
+              </button>
+            </div>
           </div>
-        </div>
-      );
+        );
+      }
+      return <PreparingNextQuestion onRetry={onRetryNext} />;
     }
     return (
       <PerQuestionLoop
         sessionId={sessionId}
-        question={data.currentQuestion}
-        phase={data.currentQuestion.phase}
+        question={displayQuestion}
+        phase={displayQuestion.phase}
         onAnswer={onAnswer}
         feedback={feedback}
         onNext={onNext}
@@ -411,6 +488,153 @@ function CalmPlaceholder({
         {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : ctaLabel}
       </button>
     </motion.div>
+  );
+}
+
+/**
+ * Shown while waiting for the next question inside a doing block. If
+ * the data hasn't arrived after 10s, switches to an inline retry
+ * affordance — previously this state spun forever when the engine
+ * silently failed to generate questions.
+ */
+function PreparingNextQuestion({ onRetry }: { onRetry: () => void }) {
+  const [showRetry, setShowRetry] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setShowRetry(true), 10_000);
+    return () => clearTimeout(id);
+  }, []);
+  if (showRetry) {
+    return (
+      <div className="flex h-[40vh] items-center justify-center">
+        <div className="space-y-4 text-center">
+          <p className="text-sm text-ink">
+            This is taking longer than expected.
+          </p>
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-muted"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Tap to retry
+          </button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="flex h-[40vh] items-center justify-center">
+      <div className="space-y-3 text-center">
+        <Loader2 className="mx-auto h-6 w-6 animate-spin text-momentum" />
+        <p className="text-sm text-ink-muted">
+          Atlas is preparing your next question…
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Initial-load spinner with a 10s escape hatch — previously this
+ * state hung indefinitely if the v3/[id] route stalled or returned
+ * without a current question.
+ */
+function SessionLoadingCard({
+  onRetry,
+  exitHref,
+}: {
+  onRetry: () => void;
+  exitHref: string;
+}) {
+  const [showRetry, setShowRetry] = useState(false);
+  useEffect(() => {
+    const id = setTimeout(() => setShowRetry(true), 10_000);
+    return () => clearTimeout(id);
+  }, []);
+  if (showRetry) {
+    return (
+      <div className="flex h-[60vh] items-center justify-center">
+        <div className="space-y-4 text-center">
+          <p className="text-sm text-ink">
+            Loading the session is taking longer than expected.
+          </p>
+          <div className="flex items-center justify-center gap-2">
+            <button
+              type="button"
+              onClick={onRetry}
+              className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-muted"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              Tap to retry
+            </button>
+            <a
+              href={exitHref}
+              className="text-sm font-semibold text-ink-muted underline-offset-4 hover:underline"
+            >
+              Back to Path
+            </a>
+          </div>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="flex h-[60vh] items-center justify-center">
+      <div className="space-y-3 text-center">
+        <Loader2 className="mx-auto h-8 w-8 animate-spin text-momentum" />
+        <p className="text-sm text-ink-muted">Loading your session…</p>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Renders a typed session-load error with copy that matches the
+ * error code. Generation failures get a "tap to retry" framing;
+ * not-found / forbidden / version-mismatch get a "back to Path" exit.
+ */
+function SessionLoadErrorCard({
+  error,
+  onRetry,
+  exitHref,
+}: {
+  error: SessionApiError;
+  onRetry: () => void;
+  exitHref: string;
+}) {
+  const isRetryable =
+    error.code === "SESSION_GENERATION_FAILED" ||
+    error.code === "INTERNAL" ||
+    error.code === "UNKNOWN";
+  const heading = isRetryable
+    ? "Atlas couldn't load this session"
+    : "We can't open this session";
+  const body = error.message || "Something went wrong.";
+  return (
+    <div className="mx-auto flex h-[60vh] max-w-md flex-col items-center justify-center text-center">
+      <p className="mb-3 text-[var(--type-h2)] font-semibold tracking-tight text-ink">
+        {heading}
+      </p>
+      <p className="mb-6 text-sm leading-relaxed text-ink-muted">{body}</p>
+      <div className="flex items-center justify-center gap-3">
+        {isRetryable && (
+          <button
+            type="button"
+            onClick={onRetry}
+            className="inline-flex items-center gap-2 rounded-md border border-border bg-card px-4 py-2 text-sm font-semibold text-ink transition-colors hover:bg-muted"
+          >
+            <RefreshCw className="h-3.5 w-3.5" />
+            Tap to retry
+          </button>
+        )}
+        <a
+          href={exitHref}
+          className="text-sm font-semibold text-ink-muted underline-offset-4 hover:underline"
+        >
+          Back to Path
+        </a>
+      </div>
+    </div>
   );
 }
 

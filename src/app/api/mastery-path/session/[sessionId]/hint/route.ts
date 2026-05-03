@@ -230,6 +230,7 @@ export async function POST(
           },
           commonPitfall: null,
           peerVoice: null,
+          verifierVerdict: null,
           cachedAt: new Date().toISOString(),
         } satisfies AnalysisCardData)),
       hintProgression: newProgression,

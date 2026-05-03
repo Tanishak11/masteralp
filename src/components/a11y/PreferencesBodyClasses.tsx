@@ -37,6 +37,11 @@ export function PreferencesBodyClasses() {
     } else if (html.getAttribute("data-theme") === "hc") {
       html.removeAttribute("data-theme");
     }
+    // Accent palette: drives data-accent on <html>. globals.css has a
+    // selector block per palette overriding the momentum trio. The
+    // server-rendered HTML has no data-accent so the platform reads
+    // as "calm" (the default) until this effect runs post-hydration.
+    html.setAttribute("data-accent", preferences.accentPalette ?? "calm");
   }, [preferences]);
   return null;
 }

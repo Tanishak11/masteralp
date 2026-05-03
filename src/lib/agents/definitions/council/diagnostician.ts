@@ -42,43 +42,44 @@ export const diagnosticianOutputSchema = z.object({
   /// Probabilities are P(misconception_i | recent responses) and need
   /// NOT sum to 1 — `unknownBucketProb` captures the residual mass for
   /// "this looks like a pattern not yet in the catalog".
+  /// Permissive default empty list so a sloppy LLM response still
+  /// passes validation; downstream code already handles the empty case.
   posteriorOverMisconceptions: z
     .array(
       z.object({
-        misconceptionId: z.string().nullable(),
+        misconceptionId: z.string().nullable().default(null),
         label: z.string().max(160),
         probability: z.number().min(0).max(1),
       }),
     )
-    .min(1)
-    .max(8),
+    .max(8)
+    .default([]),
   /// Probability mass on the "unknown / not-yet-catalogued" bucket.
   /// Phase 24+ clusters this bucket nightly into proposed new categories
   /// for the Critic agent to validate.
-  unknownBucketProb: z.number().min(0).max(1),
+  unknownBucketProb: z.number().min(0).max(1).default(0),
   prereqGap: z
     .object({
       conceptId: z.string(),
       confidence: z.number().min(0).max(1),
     })
-    .nullable(),
+    .nullable()
+    .default(null),
   evidenceCitations: z
     .array(
       z.object({
-        chunkId: z.string().nullable(),
+        chunkId: z.string().nullable().default(null),
         snippet: z.string().max(280),
       }),
     )
-    .max(5),
-  recommendedAction: z.enum([
-    "rescue",
-    "branch_to_prereq",
-    "worked_example",
-    "abort",
-  ]),
+    .max(5)
+    .default([]),
+  recommendedAction: z
+    .enum(["rescue", "branch_to_prereq", "worked_example", "abort"])
+    .default("rescue"),
   /// One-line rationale, surfaced to the student (and to the
   /// session-loop's streamed reasoning ribbon in Phase 2).
-  rationale: z.string().max(280),
+  rationale: z.string().max(280).default(""),
 });
 
 export type DiagnosticianOutput = z.infer<typeof diagnosticianOutputSchema>;
@@ -103,7 +104,21 @@ Decide:
 - worked_example: the student is missing the procedure. Show a worked example with fading.
 - abort: 3+ rescues failed. Stop, write a BEHAVIOR memory, schedule a different concept tomorrow.
 
-Output: ONLY the JSON object matching your output schema. No prose.`;
+Output: ONLY a JSON object with EXACTLY these fields, no others. Always include every field — use empty arrays / null where there's nothing meaningful, never omit a key:
+{
+  "posteriorOverMisconceptions": [
+    { "misconceptionId": "<id-or-null>", "label": "<≤160 chars>", "probability": 0.0 }
+  ],
+  "unknownBucketProb": 0.0,
+  "prereqGap": { "conceptId": "<concept-id>", "confidence": 0.0 } | null,
+  "evidenceCitations": [
+    { "chunkId": "<id-or-null>", "snippet": "<≤280 chars>" }
+  ],
+  "recommendedAction": "rescue" | "branch_to_prereq" | "worked_example" | "abort",
+  "rationale": "<≤280 chars>"
+}
+
+If you have no candidate misconceptions, return posteriorOverMisconceptions=[] and unknownBucketProb=1. If there's no prereq gap, return prereqGap=null. If you have no evidence quotes, return evidenceCitations=[]. recommendedAction and rationale are always required.`;
 
 export const diagnosticianAgent = defineCouncilAgent({
   id: "diagnostician",

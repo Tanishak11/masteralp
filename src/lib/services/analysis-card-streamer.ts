@@ -561,6 +561,7 @@ export async function* streamAnalysisCard(
           }
         : null,
     peerVoice: null,
+    verifierVerdict: null,
     cachedAt: new Date().toISOString(),
   };
 

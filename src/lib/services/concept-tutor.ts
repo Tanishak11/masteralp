@@ -63,10 +63,14 @@ export interface TutorAnswer {
 
 export async function askTutor(opts: TutorAskOptions): Promise<TutorAnswer> {
   // Verify student is enrolled in the course — otherwise we shouldn't
-  // retrieve private material chunks for them.
+  // retrieve private material chunks for them. Pull the course title
+  // here too so we can ground the LLM in the actual subject matter
+  // even when retrieval returns nothing — prevents the "cybersecurity
+  // hackathon" hallucination we saw on courses with no parsed
+  // materials yet.
   const enrollment = await db.enrollment.findFirst({
     where: { studentId: opts.studentId, courseId: opts.courseId },
-    select: { id: true },
+    select: { id: true, course: { select: { title: true, code: true } } },
   });
   if (!enrollment) {
     return {
@@ -76,6 +80,9 @@ export async function askTutor(opts: TutorAskOptions): Promise<TutorAnswer> {
       suggestedTopic: null,
     };
   }
+  const courseLabel = enrollment.course.code
+    ? `${enrollment.course.code} — ${enrollment.course.title}`
+    : enrollment.course.title;
 
   // Short-circuit greetings / acknowledgements: retrieval + LLM would
   // pull irrelevant course chunks and dump them at the student. Friendly
@@ -114,6 +121,19 @@ export async function askTutor(opts: TutorAskOptions): Promise<TutorAnswer> {
     take: 30,
   });
 
+  // No materials at all — refuse to call the LLM. Without any course
+  // grounding the model improvises plausible-sounding off-topic prose
+  // (e.g. "cybersecurity hackathon" on a course that's about something
+  // else). Better to be honest than to hallucinate confidently.
+  if (materials.length === 0) {
+    return {
+      answer:
+        `Your professor hasn't uploaded materials for ${courseLabel} yet, so I don't have anything to ground my answers in. Once they upload a syllabus or lecture, I'll be able to help with concept-specific questions here.`,
+      citations: [],
+      suggestedTopic: conceptName,
+    };
+  }
+
   const query = conceptName ? `${conceptName}: ${opts.question}` : opts.question;
 
   let sourceContext = "";
@@ -144,14 +164,17 @@ export async function askTutor(opts: TutorAskOptions): Promise<TutorAnswer> {
 
   const system = `You are MasterAlp's tutor — a patient, precise teacher helping a university student understand course material.
 
+COURSE: ${courseLabel}
+
 GROUND RULES:
-1. If the student is greeting, chatting, or asking what you can do, respond naturally in ≤ 2 sentences and invite them to ask a real question. Do NOT dump course content at them.
-2. If they ask a real question AND source materials are provided below, your answer MUST come from those materials. Cite concepts that appear there by name.
-3. If the materials don't cover the question, say so briefly ("The course materials don't cover this directly — here's a careful general answer:") and still try to help.
-4. Never fabricate formulas, definitions, or citations. Never invent course content just because retrieval returned a chunk — if the chunk doesn't actually answer the question, ignore it.
-5. Be direct and structured. Start with the core answer in one sentence, then expand.
-6. ≤ 180 words unless the student asks for more.
-7. Prefer concrete examples. Math and code should be clearly formatted.${
+1. Stay strictly within the subject matter of "${courseLabel}". If the student asks about something unrelated (e.g. a different field), redirect them back to this course's actual topics in one sentence — do NOT pretend to know their other interests, hackathons, side projects, or career plans.
+2. If the student is greeting, chatting, or asking what you can do, respond naturally in ≤ 2 sentences and invite them to ask a real question. Do NOT dump course content at them.
+3. If they ask a real question AND source materials are provided below, your answer MUST come from those materials. Cite concepts that appear there by name.
+4. If the materials don't cover the question, say so briefly ("The course materials don't cover this directly — here's a careful general answer:") and still try to help, but stay within the course's subject area.
+5. Never fabricate formulas, definitions, citations, or facts about the student. Never invent context like "your hackathon focus" or "your interest in X" — if it isn't in the source materials or the student's own message, you don't know it.
+6. Be direct and structured. Start with the core answer in one sentence, then expand.
+7. ≤ 180 words unless the student asks for more.
+8. Prefer concrete examples. Math and code should be clearly formatted.${
     conceptName
       ? `\n\nThe student's current focus concept is: "${conceptName}". Frame explanations around it.`
       : ""

@@ -59,6 +59,94 @@ import { Prisma } from "@/generated/prisma/client";
 /** Re-eval difficulty every N questions inside a doing block. */
 const ADAPTIVE_REEVAL_EVERY = 3;
 
+/** Default journey shape when an action's estimatedMinutes/questionCount aren't persisted. */
+const DEFAULT_ESTIMATED_MINUTES = 25;
+const DEFAULT_QUESTION_COUNT = 9;
+
+// ─── Typed errors ─────────────────────────────────────────────────
+//
+// API routes use these to map failures to the right HTTP status +
+// client-readable error code. The orchestrator UI uses the `code`
+// field to pick a copy variant ("Atlas couldn't prepare a question"
+// vs "We couldn't load this session" vs "We can't recover this one").
+
+export type SessionErrorCode =
+  | "SESSION_GENERATION_FAILED"
+  | "SESSION_NOT_FOUND"
+  | "SESSION_FORBIDDEN"
+  | "SESSION_VERSION_MISMATCH"
+  | "SESSION_METADATA_CORRUPT";
+
+export class SessionEngineError extends Error {
+  readonly code: SessionErrorCode;
+  readonly cause?: unknown;
+  constructor(code: SessionErrorCode, message: string, cause?: unknown) {
+    super(message);
+    this.name = "SessionEngineError";
+    this.code = code;
+    this.cause = cause;
+  }
+}
+
+export class SessionGenerationError extends SessionEngineError {
+  constructor(message: string, cause?: unknown) {
+    super("SESSION_GENERATION_FAILED", message, cause);
+    this.name = "SessionGenerationError";
+  }
+}
+
+export class SessionNotFoundError extends SessionEngineError {
+  constructor(sessionId: string) {
+    super("SESSION_NOT_FOUND", `session ${sessionId} not found`);
+    this.name = "SessionNotFoundError";
+  }
+}
+
+export class SessionForbiddenError extends SessionEngineError {
+  constructor() {
+    super("SESSION_FORBIDDEN", "forbidden");
+    this.name = "SessionForbiddenError";
+  }
+}
+
+export class SessionVersionMismatchError extends SessionEngineError {
+  readonly actualVersion: number;
+  constructor(sessionId: string, actualVersion: number) {
+    super(
+      "SESSION_VERSION_MISMATCH",
+      `session ${sessionId} is version ${actualVersion}, not 3 — use the legacy endpoints`,
+    );
+    this.name = "SessionVersionMismatchError";
+    this.actualVersion = actualVersion;
+  }
+}
+
+/**
+ * Run an async operation with bounded retries + linear backoff.
+ * Used to absorb transient generation flakes (LLM rate limits, brief
+ * DB write conflicts) before surfacing a user-visible error.
+ */
+async function withRetry<T>(
+  fn: () => Promise<T>,
+  opts: { attempts: number; delayMs: number; label: string },
+): Promise<T> {
+  let lastErr: unknown;
+  for (let attempt = 1; attempt <= opts.attempts; attempt += 1) {
+    try {
+      return await fn();
+    } catch (err) {
+      lastErr = err;
+      if (attempt < opts.attempts) {
+        logger.warn(`session-engine-v3: ${opts.label} attempt ${attempt} failed, retrying`, {
+          error: err instanceof Error ? err.message : String(err),
+        });
+        await new Promise((r) => setTimeout(r, opts.delayMs * attempt));
+      }
+    }
+  }
+  throw lastErr;
+}
+
 // ─── Public entry points ──────────────────────────────────────────
 
 /**
@@ -85,13 +173,24 @@ export async function startSessionV3(
     missionId?: string;
   },
 ): Promise<SessionStateV3> {
-  const topicName = (
-    args.action.topicName ??
-    args.action.conceptId ??
-    "Unknown topic"
-  )
+  // Resolve a human-readable topicName. Earlier versions fell back to
+  // args.action.conceptId, which is a CUID — that ended up rendered
+  // verbatim in the warmup prompt ("What do you remember about
+  // cmoc4qi…?"). When the action carries a conceptId but no
+  // topicName, look up the Concept's display name instead.
+  let topicName = (args.action.topicName ?? "")
     .replace(/^(Fix|Learn|Practice|Retake Prep|Correct|Review|Master):\s*/i, "")
     .trim();
+  if (!topicName && args.action.conceptId) {
+    const concept = await db.concept
+      .findUnique({
+        where: { id: args.action.conceptId },
+        select: { name: true },
+      })
+      .catch(() => null);
+    if (concept?.name) topicName = concept.name;
+  }
+  if (!topicName) topicName = "Today's session";
 
   // Idempotency: resume an existing ACTIVE v3 session if one matches.
   const existing = await db.studySession.findFirst({
@@ -116,8 +215,16 @@ export async function startSessionV3(
     reviewConceptIds: args.reviewConceptIds ?? [],
   });
 
+  // Persist the action params so getSessionStateV3 rebuilds the
+  // journey with the same shape on every read. Previously these were
+  // dropped on the floor and reads fell back to fixed defaults
+  // (25min / 9 questions), causing the orchestrator's block indices
+  // to mismatch the question rows that were actually generated.
   const metadata: SessionMetadata = {
     blockSequence: blocks.map((b) => b.kind),
+    estimatedMinutes: args.action.estimatedMinutes,
+    questionCount: args.action.questionCount,
+    reviewConceptIds: args.reviewConceptIds ?? [],
   };
 
   // The `metadata` column was added by the path_100x_foundation
@@ -170,20 +277,44 @@ export async function startSessionV3(
   // Lazy generation: only populate the first doing block (anchor)
   // synchronously. Review + stretch fire at block-advance time so
   // `/v3/start` returns in roughly the time of one question-gen call.
-  await ensureBlockQuestionsV3({
-    sessionId: session.id,
-    block: blocks[0],
-    blockIndex: 0,
-    studentId,
-    courseId,
-    focusConceptId: args.action.conceptId ?? null,
-    focusTopicName: topicName,
-  }).catch((err) => {
-    logger.warn("startSessionV3: anchor block generation failed", {
-      sessionId: session.id,
-      error: err instanceof Error ? err.message : String(err),
-    });
-  });
+  // Failures must propagate — previously a silent .catch hid generation
+  // errors and the session returned with currentQuestion: undefined,
+  // landing the student on an infinite spinner. Retry once on
+  // transient errors before surfacing as SessionGenerationError so the
+  // caller can mark the row failed and the UI can prompt a retry.
+  try {
+    await withRetry(
+      () =>
+        ensureBlockQuestionsV3({
+          sessionId: session.id,
+          block: blocks[0],
+          blockIndex: 0,
+          studentId,
+          courseId,
+          focusConceptId: args.action.conceptId ?? null,
+          focusTopicName: topicName,
+        }),
+      { attempts: 2, delayMs: 1_000, label: "startSessionV3 anchor generation" },
+    );
+  } catch (err) {
+    // Mark the empty session ABANDONED so a retry from /v3/start
+    // spawns a fresh row (idempotency check above only matches ACTIVE).
+    // No FAILED status exists in the SessionStatus enum, and ABANDONED
+    // is the correct semantic for a session that never produced any
+    // questions.
+    await db.studySession
+      .update({ where: { id: session.id }, data: { status: "ABANDONED" } })
+      .catch((updateErr) => {
+        logger.warn("startSessionV3: failed to mark session ABANDONED after generation error", {
+          sessionId: session.id,
+          error: updateErr instanceof Error ? updateErr.message : String(updateErr),
+        });
+      });
+    throw new SessionGenerationError(
+      "Anchor block question generation failed after retries",
+      err,
+    );
+  }
 
   return getSessionStateV3(session.id, studentId);
 }
@@ -257,40 +388,25 @@ export async function getSessionStateV3(
     });
     row = fallback ? { ...fallback, metadata: null } : null;
   }
-  if (!row) throw new Error(`session ${sessionId} not found`);
-  if (row.studentId !== studentId) throw new Error("forbidden");
+  if (!row) throw new SessionNotFoundError(sessionId);
+  if (row.studentId !== studentId) throw new SessionForbiddenError();
   if (row.sessionVersion !== 3) {
-    throw new Error(
-      `session ${sessionId} is version ${row.sessionVersion}, not 3 — use the legacy endpoints`,
-    );
+    throw new SessionVersionMismatchError(sessionId, row.sessionVersion);
   }
 
-  // Read or rebuild journey from metadata. Fall back to a fresh
-  // 6-block journey if the row was upgraded mid-flight without
-  // metadata persisted.
+  // Rebuild journey from metadata when present so the block shape
+  // matches what was originally requested. Falls back to defaults
+  // when the row predates the metadata-persisting fix or when the
+  // metadata column doesn't exist (migration pending).
   const md = (row.metadata ?? null) as SessionMetadata | null;
-  let blocks: JourneyBlock[];
-  if (md?.blockSequence && Array.isArray(md.blockSequence)) {
-    // Rebuild full block records from the kind sequence + the
-    // canonical sequencer.
-    blocks = buildSessionJourney({
-      action: {
-        conceptId: row.conceptId ?? undefined,
-        estimatedMinutes: 25,
-        questionCount: 9,
-      },
-      reviewConceptIds: [],
-    });
-  } else {
-    blocks = buildSessionJourney({
-      action: {
-        conceptId: row.conceptId ?? undefined,
-        estimatedMinutes: 25,
-        questionCount: 9,
-      },
-      reviewConceptIds: [],
-    });
-  }
+  const blocks: JourneyBlock[] = buildSessionJourney({
+    action: {
+      conceptId: row.conceptId ?? undefined,
+      estimatedMinutes: md?.estimatedMinutes ?? DEFAULT_ESTIMATED_MINUTES,
+      questionCount: md?.questionCount ?? DEFAULT_QUESTION_COUNT,
+    },
+    reviewConceptIds: md?.reviewConceptIds ?? [],
+  });
 
   // Derive currentBlockIndex from the total questions answered.
   // Each "doing" block (anchor / review / stretch) consumes its
@@ -310,7 +426,9 @@ export async function getSessionStateV3(
   // is staged, the original advance-block trigger never fired (or its
   // generation failed silently). Re-run ensureBlockQuestionsV3 on the
   // current block and re-read. Idempotent — no-op when questions are
-  // already populated.
+  // already populated. Failures retry once then throw so the API
+  // returns a typed error and the orchestrator shows a retry card
+  // instead of an indefinite spinner.
   const currentBlock = blocks[blockIndex];
   if (
     !currentQuestion &&
@@ -320,21 +438,26 @@ export async function getSessionStateV3(
       currentBlock.kind === "review" ||
       currentBlock.kind === "stretch")
   ) {
-    await ensureBlockQuestionsV3({
-      sessionId,
-      block: currentBlock,
-      blockIndex,
-      studentId: row.studentId,
-      courseId: row.courseId,
-      focusConceptId: row.conceptId,
-      focusTopicName: row.topicName,
-    }).catch((err) => {
-      logger.warn("session-engine-v3: self-heal ensureBlockQuestionsV3 failed", {
-        sessionId,
-        blockKind: currentBlock.kind,
-        error: err instanceof Error ? err.message : String(err),
-      });
-    });
+    try {
+      await withRetry(
+        () =>
+          ensureBlockQuestionsV3({
+            sessionId,
+            block: currentBlock,
+            blockIndex,
+            studentId: row.studentId,
+            courseId: row.courseId,
+            focusConceptId: row.conceptId,
+            focusTopicName: row.topicName,
+          }),
+        { attempts: 2, delayMs: 1_000, label: `self-heal ${currentBlock.kind} block` },
+      );
+    } catch (err) {
+      throw new SessionGenerationError(
+        `Self-heal generation failed for ${currentBlock.kind} block`,
+        err,
+      );
+    }
     currentQuestion = await readCurrentQuestionV3(sessionId);
   }
 
@@ -373,10 +496,28 @@ export async function getSessionStateV3(
     blockTransitions: [],
     complete: row.status === "COMPLETED",
     courseId: row.courseId,
-    topicName: row.topicName,
+    topicName: await resolveTopicNameOnRead(row.topicName, row.conceptId),
     status: row.status as SessionStatus,
     rescueState,
   });
+}
+
+/**
+ * Old sessions that were created before the topicName-resolution fix
+ * may have the row's `topicName` set to the raw concept CUID. When we
+ * detect that on read, swap in the Concept's display name so the
+ * warmup prompt stops rendering "What do you remember about cmoc4qi…?"
+ * The DB row stays as-is (cheap indexed lookup, no migration needed).
+ */
+async function resolveTopicNameOnRead(
+  raw: string,
+  conceptId: string | null,
+): Promise<string> {
+  if (!conceptId || raw !== conceptId) return raw;
+  const concept = await db.concept
+    .findUnique({ where: { id: conceptId }, select: { name: true } })
+    .catch(() => null);
+  return concept?.name ?? "this concept";
 }
 
 /**
@@ -466,30 +607,34 @@ export async function advanceBlockV3(
   // Phase 10e Step 2 — lazy generate questions for the next block.
   // Idempotent (no-op if already populated), and skipped for non-doing
   // blocks (teach_back / rest / reflection have questionCount = 0).
-  // Failures are logged but don't block the advance — the orchestrator
-  // shows a calm "preparing your next question" placeholder while
-  // generation finishes in the background.
+  // Failures must propagate: previously a silent .catch hid generation
+  // errors and the orchestrator landed on the "preparing your next
+  // question" loader forever. Re-throw so the mutation surfaces a
+  // retry card to the student.
   if (nextBlock.questionCount > 0) {
     const sessionRow = await db.studySession.findUnique({
       where: { id: sessionId },
       select: { conceptId: true, courseId: true, topicName: true },
     });
     if (sessionRow) {
-      await ensureBlockQuestionsV3({
-        sessionId,
-        block: nextBlock,
-        blockIndex: nextIndex,
-        studentId,
-        courseId: sessionRow.courseId,
-        focusConceptId: sessionRow.conceptId,
-        focusTopicName: sessionRow.topicName,
-      }).catch((err) => {
+      try {
+        await ensureBlockQuestionsV3({
+          sessionId,
+          block: nextBlock,
+          blockIndex: nextIndex,
+          studentId,
+          courseId: sessionRow.courseId,
+          focusConceptId: sessionRow.conceptId,
+          focusTopicName: sessionRow.topicName,
+        });
+      } catch (err) {
         logger.warn("session-engine-v3: ensureBlockQuestionsV3 failed", {
           sessionId,
           nextBlockIndex: nextIndex,
           error: err instanceof Error ? err.message : String(err),
         });
-      });
+        throw err;
+      }
     }
   }
 
