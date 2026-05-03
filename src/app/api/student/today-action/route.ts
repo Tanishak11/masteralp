@@ -6,6 +6,9 @@ import { logger } from "@/lib/logger";
 import { getDirectorPlan } from "@/lib/agents/director/runner";
 import { getPreferences } from "@/lib/services/preferences";
 
+/** Pillar 10 cap — see lightSessionsUntil branch below. */
+const LIGHT_SESSION_CAP_MINUTES = 8;
+
 /**
  * GET /api/student/today-action — Phase 17 P17/2.
  *
@@ -107,6 +110,24 @@ export async function GET() {
       });
       return NextResponse.json({ hasAction: false });
     }
+
+    // Pillar 10 — Strategist re-pacing. While `lightSessionsUntil` is
+    // active, cap the surfaced session length so the student gets
+    // shorter, more achievable reps during a stressful window. The
+    // underlying Tactician choice (concept, kind) stays unchanged.
+    let estimatedMinutes = next.estimatedMinutes;
+    let lightenedFor: string | null = null;
+    if (prefs?.lightSessionsUntil) {
+      const ms = new Date(prefs.lightSessionsUntil).getTime();
+      if (Number.isFinite(ms) && ms > Date.now()) {
+        const capped = Math.min(estimatedMinutes, LIGHT_SESSION_CAP_MINUTES);
+        if (capped < estimatedMinutes) {
+          estimatedMinutes = capped;
+          lightenedFor = prefs.lightSessionsUntil;
+        }
+      }
+    }
+
     return NextResponse.json({
       hasAction: true,
       courseId: enrollment.courseId,
@@ -116,9 +137,10 @@ export async function GET() {
         kind: next.kind,
         title: next.title,
         summary: next.why?.summary ?? "",
-        estimatedMinutes: next.estimatedMinutes,
+        estimatedMinutes,
         confidencePct: next.why?.evidence?.confidencePct ?? null,
       },
+      lightenedFor,
     });
   } catch (err) {
     logger.warn("/today-action: getDirectorPlan failed", {

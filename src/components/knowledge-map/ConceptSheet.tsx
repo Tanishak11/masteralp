@@ -1,9 +1,12 @@
 "use client";
 
+import { useMemo } from "react";
 import Link from "next/link";
 
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
-import type { MapNode } from "@/lib/types/path";
+import type { KnowledgeMapData, MapNode } from "@/lib/types/path";
+
+import { buildPrereqChain } from "./prereq-chain";
 
 /**
  * ConceptSheet — the side sheet that opens on Map node tap.
@@ -15,24 +18,30 @@ import type { MapNode } from "@/lib/types/path";
  *   ▸ Practice this concept now
  *   ▸ Ask Atlas about it
  *
- * For P7 MVP we render the *core* surface: title, mastery bar, exam
- * coverage list, and the two action buttons (action wiring deferred —
- * "Practice this concept now" routes to /session?conceptId=…; "Ask"
- * routes to /tutor?q=...).
- *
- * Prereq + downstream concept rollups land in the next P7 turn.
+ * Pillar 7 §4.5 Focus Walk: a "Walk back through prereqs" section
+ * lists the transitive prereq chain leading into this concept,
+ * sorted foundation-first. Each row carries its own mastery + a
+ * one-tap "Practice" so the student can step through the chain
+ * before tackling the concept on top.
  */
 export function ConceptSheet({
   node,
+  data,
   open,
   onOpenChange,
   courseId,
 }: {
   node: MapNode | null;
+  data: KnowledgeMapData;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   courseId: string;
 }) {
+  const prereqChain = useMemo(
+    () => (node ? buildPrereqChain(node, data) : []),
+    [node, data],
+  );
+
   if (!node) return null;
   const masteryPct = Math.round(node.masteryScore);
   const onExam = node.examCoverage.length > 0;
@@ -113,6 +122,63 @@ export function ConceptSheet({
           </div>
         </section>
 
+        {/* Focus Walk — transitive prereq chain (Pillar 7 §4.5). */}
+        {prereqChain.length > 0 ? (
+          <section
+            className="flex flex-col gap-2"
+            data-testid="concept-sheet-prereq-chain"
+          >
+            <h3 className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+              Walk back through prereqs
+            </h3>
+            <p className="text-xs text-muted-foreground">
+              {prereqChain.length === 1
+                ? "One concept this builds on. Master it first."
+                : `${prereqChain.length} concepts this builds on, foundation first.`}
+            </p>
+            <ol className="flex flex-col gap-1.5">
+              {prereqChain.map((p, i) => {
+                const pct = Math.round(p.masteryScore);
+                const stepHref = `/student/courses/${courseId}/mastery-path/session?conceptId=${p.conceptId}`;
+                return (
+                  <li
+                    key={p.id}
+                    className="
+                      flex items-center justify-between gap-2 rounded-md
+                      border border-border bg-[var(--surface-canvas,white)] px-2.5 py-1.5
+                    "
+                  >
+                    <div className="flex min-w-0 flex-1 items-center gap-2">
+                      <span className="shrink-0 rounded-full bg-muted px-1.5 py-px text-[10px] font-semibold tabular-nums text-muted-foreground">
+                        {i + 1}
+                      </span>
+                      <span className="min-w-0 truncate text-sm text-foreground">
+                        {p.label}
+                      </span>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-2">
+                      <span className="text-[11px] tabular-nums text-muted-foreground">
+                        {pct}%
+                      </span>
+                      <Link
+                        href={stepHref}
+                        className="
+                          inline-flex items-center rounded-pill border border-border
+                          px-2 py-0.5 text-[11px] font-semibold text-foreground
+                          hover:bg-muted/40
+                        "
+                        data-testid={`prereq-practice-${p.conceptId}`}
+                      >
+                        Practice
+                      </Link>
+                    </div>
+                  </li>
+                );
+              })}
+            </ol>
+          </section>
+        ) : null}
+
         {/* Actions. */}
         <div className="mt-auto flex flex-col gap-2">
           <Link
@@ -143,3 +209,4 @@ export function ConceptSheet({
     </Sheet>
   );
 }
+

@@ -272,6 +272,10 @@ export default function CoachPage() {
         <MemoryPreviewCard memory={memory} error={memoryError} />
       </div>
 
+      <div className="mt-6">
+        <CohortComparisonReadout />
+      </div>
+
       <div className="mt-10 border-t border-border pt-8">
         <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.18em] text-ink-muted">
           Settings
@@ -792,6 +796,65 @@ function formatPauseDate(iso: string): string {
     hour: "numeric",
     minute: "2-digit",
   });
+}
+
+// ─── Cohort comparison readout (Pillar 4) ──────────────────────
+
+type CohortComparisonData = {
+  studentPercentile: number;
+  metric: string;
+  description: string;
+};
+
+function CohortComparisonReadout() {
+  const [comparison, setComparison] = useState<CohortComparisonData | null>(
+    null,
+  );
+
+  useEffect(() => {
+    let unmounted = false;
+    (async () => {
+      try {
+        const res = await fetch(
+          "/api/student/learner-profile/cohort-comparison",
+        );
+        if (unmounted || !res.ok) return;
+        const json = (await res.json()) as {
+          comparison: CohortComparisonData | null;
+        };
+        if (unmounted) return;
+        setComparison(json.comparison);
+      } catch {
+        // Silent — readout is opt-in + has-enough-data gated; null is the
+        // default visual.
+      }
+    })();
+    return () => {
+      unmounted = true;
+    };
+  }, []);
+
+  if (!comparison) return null;
+
+  return (
+    <Card>
+      <Eyebrow>Cohort comparison</Eyebrow>
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="text-sm leading-relaxed text-ink">
+          {comparison.description}
+        </p>
+        <span
+          className="shrink-0 rounded-pill border border-border bg-canvas px-2 py-0.5 text-xs font-semibold tabular-nums text-ink-muted"
+          data-testid="cohort-comparison-percentile"
+        >
+          p{comparison.studentPercentile}
+        </span>
+      </div>
+      <p className="mt-2 text-[11px] text-ink-subtle">
+        Private to you. Atlas never shows leaderboards or names.
+      </p>
+    </Card>
+  );
 }
 
 // ─── Cohort comparison opt-in card (Pillar 4) ──────────────────

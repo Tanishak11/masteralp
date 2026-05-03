@@ -29,6 +29,7 @@
 
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
+import { getCurrentWeek } from "@/lib/services/syllabus-context";
 import type {
   ExamCoverage,
   KnowledgeMapData,
@@ -106,28 +107,33 @@ export async function buildKnowledgeMap(
       edges: [],
       generatedAt: new Date().toISOString(),
       studentMastery: {},
+      currentWeekNumber: null,
     };
   }
 
   // Pull mastery overlay + prereq edges + exam coverage + time-spent
-  // in parallel. Time-spent (Pillar 7) sums `timeToAnswerMs` across
-  // every SessionQuestion the student has answered for each concept,
-  // joining via StudySession.conceptId. Missing rows = 0ms.
-  const [masteryRows, prereqEdges, examCoverage, timeSpentMap] = await Promise.all([
-    db.conceptMastery.findMany({
-      where: { studentId, courseId, conceptId: { in: conceptIds } },
-      select: { conceptId: true, score: true, level: true },
-    }),
-    db.conceptPrerequisite.findMany({
-      where: {
-        prerequisiteId: { in: conceptIds },
-        dependentId: { in: conceptIds },
-      },
-      select: { id: true, prerequisiteId: true, dependentId: true },
-    }),
-    safeMineExamCoverage({ courseId, conceptIds, examKeyDateId }),
-    safeMineTimeSpentPerConcept({ studentId, courseId, conceptIds }),
-  ]);
+  // + current-week resolution in parallel. Time-spent (Pillar 7) sums
+  // `timeToAnswerMs` across every SessionQuestion the student has
+  // answered for each concept, joining via StudySession.conceptId.
+  // Missing rows = 0ms. Current week comes from the syllabus' TZ-
+  // aware week range and powers the "This week" filter chip.
+  const [masteryRows, prereqEdges, examCoverage, timeSpentMap, currentWeekNumber] =
+    await Promise.all([
+      db.conceptMastery.findMany({
+        where: { studentId, courseId, conceptId: { in: conceptIds } },
+        select: { conceptId: true, score: true, level: true },
+      }),
+      db.conceptPrerequisite.findMany({
+        where: {
+          prerequisiteId: { in: conceptIds },
+          dependentId: { in: conceptIds },
+        },
+        select: { id: true, prerequisiteId: true, dependentId: true },
+      }),
+      safeMineExamCoverage({ courseId, conceptIds, examKeyDateId }),
+      safeMineTimeSpentPerConcept({ studentId, courseId, conceptIds }),
+      safeMineCurrentWeek({ courseId }),
+    ]);
 
   // Index mastery by conceptId for O(1) lookup during node assembly.
   const masteryByConcept = new Map(
@@ -171,6 +177,7 @@ export async function buildKnowledgeMap(
     edges,
     generatedAt: new Date().toISOString(),
     studentMastery,
+    currentWeekNumber,
   };
 }
 
@@ -266,6 +273,26 @@ async function safeMineTimeSpentPerConcept(args: {
       error: err instanceof Error ? err.message : String(err),
     });
     return new Map();
+  }
+}
+
+async function safeMineCurrentWeek(args: {
+  courseId: string;
+}): Promise<number | null> {
+  try {
+    const syllabus = await db.syllabus.findUnique({
+      where: { courseId: args.courseId },
+      include: { weeks: { orderBy: { weekNumber: "asc" } } },
+    });
+    if (!syllabus || !syllabus.isPublished) return null;
+    const result = getCurrentWeek(syllabus, syllabus.weeks, new Date());
+    return result.weekNumber;
+  } catch (err) {
+    logger.warn("knowledge-map-builder: current-week resolution failed", {
+      courseId: args.courseId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
   }
 }
 

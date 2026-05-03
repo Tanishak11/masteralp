@@ -355,8 +355,14 @@ export type KnowledgeMapData = {
   nodes: MapNode[];
   edges: MapEdge[];
   generatedAt: string;
-  /** Per-student mastery overlay: conceptId → mastery 0–1. */
+  /** Per-student mastery overlay: conceptId → mastery 0–100. */
   studentMastery: Record<string, number>;
+  /**
+   * Syllabus week number that contains "now" (TZ-aware via the
+   * syllabus' timeZone). Null = before-term, after-term, or no
+   * published syllabus. Drives the "This week" filter chip.
+   */
+  currentWeekNumber: number | null;
 };
 
 export type MapNode = {

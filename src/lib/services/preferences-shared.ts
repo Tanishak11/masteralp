@@ -164,6 +164,13 @@ export const PreferencesSchema = z.object({
   // null whenever this is false — even if cohort data is otherwise
   // sufficient.
   cohortComparisonOptIn: z.boolean().default(false),
+
+  // Phase 24 (Pillar 10) — Strategist re-pacing for a stressful week.
+  // Set when the student taps "Keep sessions short" on the
+  // StressfulWeekCard; cleared when the window passes (or the
+  // student dismisses). today-action caps estimatedMinutes while
+  // active. ISO datetime; null/missing = no override.
+  lightSessionsUntil: z.string().datetime().nullable().optional(),
 });
 
 export type Preferences = z.infer<typeof PreferencesSchema>;

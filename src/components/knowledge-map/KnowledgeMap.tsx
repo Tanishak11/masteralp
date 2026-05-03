@@ -165,6 +165,7 @@ export function KnowledgeMap({
 
       <ConceptSheet
         node={selectedNode}
+        data={data}
         open={sheetOpen}
         onOpenChange={(open) => {
           setSheetOpen(open);

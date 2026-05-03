@@ -30,6 +30,7 @@ import type { LayoutMode } from "./layoutEngine";
 
 type FilterKind =
   | "all"
+  | "this_week"
   | "weak"
   | "mastered"
   | "unstarted"
@@ -38,6 +39,7 @@ type FilterKind =
 
 const FILTERS: Array<{ value: FilterKind; label: string; tone: string }> = [
   { value: "all", label: "All", tone: "border-border" },
+  { value: "this_week", label: "This week", tone: "border-momentum/50" },
   { value: "foundation", label: "Foundation", tone: "border-sky-500/40" },
   { value: "worked_on", label: "Worked on", tone: "border-violet-500/40" },
   { value: "weak", label: "Weak", tone: "border-amber-500/40" },
@@ -64,6 +66,11 @@ export function MapWithFilterChips({
     const visibleIds = new Set(
       data.nodes
         .filter((n) => {
+          if (filter === "this_week")
+            return (
+              data.currentWeekNumber !== null &&
+              n.weekIndex === data.currentWeekNumber
+            );
           if (filter === "foundation") return n.prereqDepth === 0;
           if (filter === "worked_on")
             return (n.timeSpentMs ?? 0) >= WORKED_ON_MIN_MS;
@@ -90,6 +97,7 @@ export function MapWithFilterChips({
   const counts = useMemo(() => {
     const out: Record<FilterKind, number> = {
       all: data.nodes.length,
+      this_week: 0,
       foundation: 0,
       worked_on: 0,
       weak: 0,
@@ -97,6 +105,12 @@ export function MapWithFilterChips({
       unstarted: 0,
     };
     for (const n of data.nodes) {
+      if (
+        data.currentWeekNumber !== null &&
+        n.weekIndex === data.currentWeekNumber
+      ) {
+        out.this_week += 1;
+      }
       if (n.prereqDepth === 0) out.foundation += 1;
       if ((n.timeSpentMs ?? 0) >= WORKED_ON_MIN_MS) out.worked_on += 1;
       if (n.masteryState === "in_progress") out.weak += 1;
@@ -104,7 +118,7 @@ export function MapWithFilterChips({
       else if (n.masteryState === "unstarted") out.unstarted += 1;
     }
     return out;
-  }, [data.nodes]);
+  }, [data.nodes, data.currentWeekNumber]);
 
   return (
     <div className="space-y-3">

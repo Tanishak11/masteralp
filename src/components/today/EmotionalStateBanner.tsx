@@ -33,6 +33,13 @@ type Status =
       topicName: string;
       wrongStreak: number;
       confidenceDelta: number;
+    }
+  | {
+      state: "anxiety";
+      sessionId: string | null;
+      courseId: string | null;
+      topicName: string | null;
+      blurCount: number;
     };
 
 type StatusResponse = { status: Status };
@@ -84,8 +91,6 @@ export function EmotionalStateBanner() {
 
   if (!status || status.state === null) return null;
 
-  const sessionHref = `/student/courses/${status.courseId}/mastery-path/session/${status.sessionId}`;
-
   if (breatherDone) {
     return (
       <section
@@ -108,6 +113,33 @@ export function EmotionalStateBanner() {
     );
   }
 
+  const sessionHref =
+    status.sessionId && status.courseId
+      ? `/student/courses/${status.courseId}/mastery-path/session/${status.sessionId}`
+      : null;
+
+  const headline =
+    status.state === "anxiety"
+      ? "Quick check-in."
+      : `${status.topicName ?? "This concept"} is being tricky.`;
+
+  const body =
+    status.state === "anxiety" ? (
+      <>
+        Lots of tab-switching just now —{" "}
+        <span className="text-ink">that's a sign to slow down</span>. The
+        work waits. Take a breath; come back when your attention is on
+        one thing.
+      </>
+    ) : (
+      <>
+        {status.wrongStreak} in a row, confidence dropping —{" "}
+        <span className="text-ink">that's normal</span>. This concept is
+        new; the &quot;I get it&quot; moment usually arrives 2–3 sessions
+        in. Stretch, breathe, and resume only if you want.
+      </>
+    );
+
   return (
     <section
       className={cn(
@@ -122,22 +154,17 @@ export function EmotionalStateBanner() {
         aria-hidden
       />
       <div className="flex-1">
-        <p className="text-sm font-semibold text-ink">
-          {status.topicName} is being tricky.
-        </p>
-        <p className="mt-1 text-xs leading-relaxed text-ink-muted">
-          {status.wrongStreak} in a row, confidence dropping —{" "}
-          <span className="text-ink">that's normal</span>. This concept
-          is new; the &quot;I get it&quot; moment usually arrives 2–3
-          sessions in. Stretch, breathe, and resume only if you want.
-        </p>
+        <p className="text-sm font-semibold text-ink">{headline}</p>
+        <p className="mt-1 text-xs leading-relaxed text-ink-muted">{body}</p>
         <div className="mt-3 flex flex-wrap items-center gap-3">
-          <Link
-            href={sessionHref}
-            className="text-xs font-semibold text-momentum hover:text-momentum-deep"
-          >
-            Pick up the session ›
-          </Link>
+          {sessionHref ? (
+            <Link
+              href={sessionHref}
+              className="text-xs font-semibold text-momentum hover:text-momentum-deep"
+            >
+              Pick up the session ›
+            </Link>
+          ) : null}
           <button
             type="button"
             onClick={takeBreather}

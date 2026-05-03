@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Calendar } from "lucide-react";
+import { Calendar, Loader2 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -38,6 +38,9 @@ type StatusResponse = { status: Status };
 
 export function StressfulWeekCard() {
   const [status, setStatus] = useState<Status | null>(null);
+  const [pacePending, setPacePending] = useState(false);
+  const [pacedThrough, setPacedThrough] = useState<string | null>(null);
+  const [paceError, setPaceError] = useState(false);
 
   useEffect(() => {
     let unmounted = false;
@@ -56,6 +59,48 @@ export function StressfulWeekCard() {
       unmounted = true;
     };
   }, []);
+
+  // Read existing lightSessionsUntil so a returning student sees the
+  // acknowledged state right away (no flicker through the un-paced UI).
+  useEffect(() => {
+    let unmounted = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/user/preferences");
+        if (unmounted || !res.ok) return;
+        const json = (await res.json()) as { lightSessionsUntil?: string | null };
+        if (unmounted) return;
+        const iso = json.lightSessionsUntil ?? null;
+        if (iso && new Date(iso).getTime() > Date.now()) {
+          setPacedThrough(iso);
+        }
+      } catch {
+        // Silent — falling back to un-paced UI is fine.
+      }
+    })();
+    return () => {
+      unmounted = true;
+    };
+  }, []);
+
+  async function repace(throughIso: string) {
+    if (pacePending) return;
+    setPacePending(true);
+    setPaceError(false);
+    try {
+      const res = await fetch("/api/user/preferences", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ lightSessionsUntil: throughIso }),
+      });
+      if (!res.ok) throw new Error(`status ${res.status}`);
+      setPacedThrough(throughIso);
+    } catch {
+      setPaceError(true);
+    } finally {
+      setPacePending(false);
+    }
+  }
 
   if (!status || !status.hasStress) return null;
 
@@ -99,9 +144,49 @@ export function StressfulWeekCard() {
               </li>
             ) : null}
           </ul>
-          <p className="mt-3 text-[11px] text-ink-subtle">
-            Auto re-pace by the Strategist lands in a follow-on slice.
-          </p>
+          {pacedThrough ? (
+            <p
+              className="mt-3 text-[11px] font-semibold text-ink-muted"
+              data-testid="stressful-week-paced"
+            >
+              ✓ Sessions kept short through{" "}
+              {formatShortDate(pacedThrough)}.
+            </p>
+          ) : (
+            <button
+              type="button"
+              onClick={() =>
+                void repace(
+                  status.deadlines[status.deadlines.length - 1].date,
+                )
+              }
+              disabled={pacePending}
+              className={cn(
+                "mt-3 inline-flex items-center gap-1.5 rounded-pill bg-amber-700 px-3 py-1.5 text-[11px] font-bold text-white",
+                "shadow-[var(--depth-1)] transition-colors hover:bg-amber-800",
+                "disabled:cursor-not-allowed disabled:opacity-60",
+              )}
+              data-testid="stressful-week-repace"
+            >
+              {pacePending ? (
+                <>
+                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden />
+                  Setting…
+                </>
+              ) : (
+                "Keep sessions short this week"
+              )}
+            </button>
+          )}
+          {paceError ? (
+            <p
+              className="mt-2 text-[11px] text-amber-700 dark:text-amber-300"
+              role="alert"
+              data-testid="stressful-week-error"
+            >
+              Couldn&apos;t set the re-pace. Try again in a moment.
+            </p>
+          ) : null}
         </div>
       </div>
     </section>

@@ -154,6 +154,7 @@ export default function ExamRunwayPage({
         concepts={concepts}
         mockPaper={mockPaper}
         examKeyDateId={examKeyDateId}
+        courseId={runway.courseId}
         onPaperGenerated={refetch}
       />
 
@@ -173,12 +174,14 @@ function PhaseBody({
   concepts,
   mockPaper,
   examKeyDateId,
+  courseId,
   onPaperGenerated,
 }: {
   phase: Phase;
   concepts: ExamConcept[];
   mockPaper: MockPaperStatus | null;
   examKeyDateId: string;
+  courseId: string;
   onPaperGenerated: () => Promise<void>;
 }) {
   if (phase === "SURVEY") {
@@ -205,8 +208,9 @@ function PhaseBody({
             {drillTargets.length}
           </strong>{" "}
           concept{drillTargets.length === 1 ? "" : "s"} below mastery are
-          the priority — pick from the top of the list.
+          the priority.
         </p>
+        <DrillPick targets={drillTargets} courseId={courseId} />
       </Card>
     );
   }
@@ -237,11 +241,237 @@ function PhaseBody({
         No new ideas now. Short sessions on the strongest concepts only —
         confidence over coverage.
       </p>
-      <p className="mt-3 text-xs text-ink-subtle">
-        Short-session list lands in P20/4 — for now, glance the list below
-        and pick something that feels solid.
-      </p>
+      <CalmShortSessionList concepts={concepts} courseId={courseId} />
     </Card>
+  );
+}
+
+// ─── DRILL phase per-day pick (Pillar 6 §4.6) ────────────────────
+
+/**
+ * DrillPick — surfaces the single highest-priority drill target for
+ * the day. Deterministic Tactician-style heuristic: lowest-mastery
+ * exam-tested concept that has a real conceptId. The student still
+ * gets the full list below — this just makes the natural next
+ * action one tap away when they don't want to choose.
+ */
+function DrillPick({
+  targets,
+  courseId,
+}: {
+  targets: ExamConcept[];
+  courseId: string;
+}) {
+  const router = useRouter();
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Targets arrive sorted weakest-first; pick the first one with a
+  // real conceptId (sessions can't start without it).
+  const pick = targets.find((c) => c.conceptId !== null) ?? null;
+
+  async function start() {
+    if (!pick?.conceptId || pending) return;
+    setError(null);
+    setPending(true);
+    try {
+      const res = await fetch("/api/mastery-path/session/v3/start", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          courseId,
+          action: {
+            conceptId: pick.conceptId,
+            topicName: pick.name,
+            estimatedMinutes: CONCEPT_SESSION_MINUTES,
+            questionCount: CONCEPT_SESSION_QUESTIONS,
+          },
+        }),
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(`status ${res.status}: ${text.slice(0, 200)}`);
+      }
+      const state = (await res.json()) as SessionStateV3;
+      router.push(
+        `/student/courses/${courseId}/mastery-path/session/${state.sessionId}`,
+      );
+    } catch (err) {
+      logger.error("exam-runway: drill pick session start failed", {
+        courseId,
+        conceptId: pick.conceptId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      setError("Couldn't start the session. Try again in a moment.");
+      setPending(false);
+    }
+  }
+
+  if (!pick) return null;
+
+  return (
+    <div
+      className="mt-4 rounded-card border border-momentum/40 bg-momentum/5 px-4 py-3"
+      data-testid="drill-pick"
+    >
+      <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-momentum-deep">
+        Today&apos;s drill
+      </p>
+      <button
+        type="button"
+        onClick={() => void start()}
+        disabled={pending}
+        className={cn(
+          "mt-1 flex w-full items-center justify-between gap-3 text-left",
+          "disabled:cursor-not-allowed disabled:opacity-60",
+        )}
+        data-testid="drill-pick-start"
+      >
+        <span className="min-w-0 flex-1">
+          <span className="block text-sm font-medium text-ink">
+            {pick.name}
+          </span>
+          <span className="block text-[11px] tabular-nums text-ink-subtle">
+            Lowest exam-tested mastery · {Math.round(pick.masteryScore)}% ·
+            ~{CONCEPT_SESSION_MINUTES} min
+          </span>
+        </span>
+        {pending ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin text-ink-muted" aria-hidden />
+        ) : (
+          <ChevronRight className="h-3.5 w-3.5 text-momentum-deep" aria-hidden />
+        )}
+      </button>
+      {error ? (
+        <p
+          className="mt-2 rounded-card border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300"
+          role="alert"
+          data-testid="drill-pick-error"
+        >
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+// ─── CALM phase short-session list (Pillar 6 §4.6 P20/4) ─────────
+
+const CALM_SESSION_MINUTES = 4;
+const CALM_SESSION_QUESTIONS = 3;
+const CALM_STRONG_THRESHOLD = 70;
+const CALM_TOP_N = 3;
+
+function CalmShortSessionList({
+  concepts,
+  courseId,
+}: {
+  concepts: ExamConcept[];
+  courseId: string;
+}) {
+  const router = useRouter();
+  const [pendingConceptId, setPendingConceptId] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const strong = concepts
+    .filter(
+      (c) => c.conceptId !== null && c.masteryScore >= CALM_STRONG_THRESHOLD,
+    )
+    .sort((a, b) => b.masteryScore - a.masteryScore)
+    .slice(0, CALM_TOP_N);
+
+  async function startCalmSession(concept: ExamConcept) {
+    if (!concept.conceptId || pendingConceptId) return;
+    setError(null);
+    setPendingConceptId(concept.conceptId);
+    try {
+      const res = await fetch("/api/mastery-path/session/v3/start", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          courseId,
+          action: {
+            conceptId: concept.conceptId,
+            topicName: concept.name,
+            estimatedMinutes: CALM_SESSION_MINUTES,
+            questionCount: CALM_SESSION_QUESTIONS,
+          },
+        }),
+      });
+      if (!res.ok) {
+        const text = await res.text();
+        throw new Error(`status ${res.status}: ${text.slice(0, 200)}`);
+      }
+      const state = (await res.json()) as SessionStateV3;
+      router.push(
+        `/student/courses/${courseId}/mastery-path/session/${state.sessionId}`,
+      );
+    } catch (err) {
+      logger.error("exam-runway: calm session start failed", {
+        courseId,
+        conceptId: concept.conceptId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      setError("Couldn't start the session. Try again in a moment.");
+      setPendingConceptId(null);
+    }
+  }
+
+  if (strong.length === 0) {
+    return (
+      <p className="mt-3 text-xs text-ink-subtle">
+        Nothing is past {CALM_STRONG_THRESHOLD}% mastery yet — pick from the
+        list below; choose what feels solid and keep it short.
+      </p>
+    );
+  }
+
+  return (
+    <div className="mt-4 space-y-2" data-testid="calm-short-session-list">
+      <p className="text-[11px] text-ink-subtle">
+        {CALM_SESSION_QUESTIONS} questions · ~{CALM_SESSION_MINUTES} min ·
+        confidence reps on what you already know
+      </p>
+      {error ? (
+        <p
+          className="rounded-card border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300"
+          role="alert"
+          data-testid="calm-session-error"
+        >
+          {error}
+        </p>
+      ) : null}
+      <ul className="divide-y divide-border rounded-card border border-border bg-card">
+        {strong.map((c) => (
+          <li key={c.conceptId} className="px-3 py-2.5">
+            <button
+              type="button"
+              onClick={() => void startCalmSession(c)}
+              disabled={pendingConceptId !== null}
+              className={cn(
+                "flex w-full items-center justify-between gap-3 text-left",
+                "disabled:cursor-not-allowed disabled:opacity-60",
+              )}
+              data-testid={`calm-session-${c.conceptId}`}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-ink">
+                  {c.name}
+                </span>
+                <span className="block text-[11px] tabular-nums text-ink-subtle">
+                  {Math.round(c.masteryScore)}% mastered
+                </span>
+              </span>
+              {pendingConceptId === c.conceptId ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-ink-muted" aria-hidden />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5 text-ink-subtle" aria-hidden />
+              )}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 
