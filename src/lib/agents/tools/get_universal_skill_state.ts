@@ -89,7 +89,7 @@ export const getUniversalSkillStateTool = defineTool(
       ).map((e) => ({
         courseId: e.courseId,
         conceptId: e.conceptId,
-        conceptName: nameById.get(e.conceptId) ?? e.conceptId,
+        conceptName: nameById.get(e.conceptId) ?? "Untitled concept",
         pKnown: round(e.pKnown),
         weight: round(e.weight),
       }));

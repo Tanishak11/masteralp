@@ -80,7 +80,7 @@ export default async function StudentSkillsPage() {
         const meta = conceptMeta.get(e.conceptId);
         return {
           conceptId: e.conceptId,
-          conceptName: meta?.name ?? e.conceptId,
+          conceptName: meta?.name ?? "Untitled concept",
           courseCode: meta?.courseCode ?? null,
           courseTitle: meta?.courseTitle ?? null,
           pKnown: e.pKnown,

@@ -104,7 +104,13 @@ export async function POST(req: Request) {
     conceptName = concept?.name ?? null;
   }
   if (!conceptName && sq.session.topicName) {
-    conceptName = sq.session.topicName;
+    // Old sessions sometimes have topicName set to a raw concept CUID
+    // (see session-engine-v3 resolveTopicNameOnRead). Don't leak that
+    // shape into the analysis card chips — leave conceptName null and
+    // let downstream pickers fall back to a generic label.
+    conceptName = looksLikeConceptCuid(sq.session.topicName)
+      ? null
+      : sq.session.topicName;
   }
 
   // ─── pKnown from BKT (best-effort) ─────────────────────────
@@ -374,4 +380,12 @@ function clampLikertOrNull(n: number | null | undefined): 1 | 2 | 3 | 4 | 5 | nu
 function clamp01(n: number): number {
   if (Number.isNaN(n)) return 0.5;
   return Math.min(Math.max(n, 0), 1);
+}
+
+/**
+ * Detect a cuid2-shaped string. Used to suppress raw-CUID display
+ * leaks (see PerQuestionLoop.looksLikeCuid for the same pattern).
+ */
+function looksLikeConceptCuid(value: string): boolean {
+  return /^c[a-z0-9]{20,}$/.test(value.trim());
 }

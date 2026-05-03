@@ -610,7 +610,7 @@ function buildMisconceptionClusters(
   const claimedConcepts = new Set(out.map((c) => c.centroidConceptId).filter(Boolean));
   for (const errRow of args.errorTypeRollup.slice(0, 8)) {
     if (claimedConcepts.has(errRow.conceptId)) continue;
-    const conceptName = args.conceptNames.get(errRow.conceptId) ?? errRow.conceptId;
+    const conceptName = args.conceptNames.get(errRow.conceptId) ?? "Untitled concept";
     const sharePct =
       args.studentN > 0 ? (errRow.studentN / args.studentN) * 100 : 0;
     if (sharePct < 10) continue;

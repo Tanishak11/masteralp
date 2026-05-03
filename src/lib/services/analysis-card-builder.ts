@@ -19,6 +19,7 @@
  *     translation. No agent definition was changed for P10.
  */
 
+import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { councilCall } from "@/lib/agents/council/dispatch";
 import { verifyDiagnosticianInference } from "@/lib/agents/council/verify";
@@ -417,10 +418,15 @@ export async function buildAnalysisCard(
   const referBackTo: ReferBackToSection | null = pickReferBackTo(curator);
 
   const examChip = examRes.status === "fulfilled" ? examRes.value : null;
+  const diagnosticianPrereqId = diagnostician?.prereqGap?.conceptId ?? null;
+  const diagnosticianPrereqName = await resolveConceptDisplayName(
+    diagnosticianPrereqId,
+  );
   const connectsTo: ConnectsToSection = pickConnectsTo({
     focusConceptId: input.conceptId,
     focusConceptName: input.conceptName,
-    diagnosticianPrereqId: diagnostician?.prereqGap?.conceptId ?? null,
+    diagnosticianPrereqId,
+    diagnosticianPrereqName,
     examChip,
   });
 
@@ -559,6 +565,9 @@ function pickConnectsTo(args: {
   focusConceptId: string | null;
   focusConceptName: string | null;
   diagnosticianPrereqId: string | null;
+  /** Display name resolved from `db.concept`. Falls back to a generic
+   *  "earlier concept" label rather than leaking the raw CUID. */
+  diagnosticianPrereqName: string | null;
   examChip: NextExamForConcept | null;
 }): ConnectsToSection {
   // Phase 10e — three chips when the data exists: prereq (from
@@ -569,7 +578,7 @@ function pickConnectsTo(args: {
   const prereq: ConceptChip | null = args.diagnosticianPrereqId
     ? {
         conceptId: args.diagnosticianPrereqId,
-        conceptName: args.diagnosticianPrereqId,
+        conceptName: args.diagnosticianPrereqName ?? "earlier concept",
         masteryState: "in_progress",
       }
     : null;
@@ -649,6 +658,21 @@ function buildTrickContext(input: AnalysisBuilderInput): string {
     `Student answered: ${studentAns}`,
     `Correct answer: ${correctAns}`,
   ].join("\n");
+}
+
+/**
+ * Resolve a concept's human-readable name from its CUID. Returns null
+ * (not the CUID) on miss/error so callers can fall back to a generic
+ * label rather than leaking a database id into the UI as a chip name.
+ */
+async function resolveConceptDisplayName(
+  conceptId: string | null,
+): Promise<string | null> {
+  if (!conceptId) return null;
+  return await db.concept
+    .findUnique({ where: { id: conceptId }, select: { name: true } })
+    .then((c) => c?.name ?? null)
+    .catch(() => null);
 }
 
 function deriveConceptNameFromQuestion(text: string): string | null {

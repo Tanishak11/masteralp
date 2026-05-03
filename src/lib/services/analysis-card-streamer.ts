@@ -15,6 +15,7 @@
  * order rather than declaration-order.
  */
 
+import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { councilCall } from "@/lib/agents/council/dispatch";
 import type { AgentContext } from "@/lib/agents/types";
@@ -365,20 +366,23 @@ export async function* streamAnalysisCard(
     };
   };
 
-  const tryEmitConnectsTo = () => {
+  const tryEmitConnectsTo = async () => {
     if (emittedKeys.has("connectsTo")) return null;
     // Connects-to depends on diagnostician (for prereqGap) and the exam
     // helper. Wait for both before emitting so the chip set arrives in
     // one paint, not two.
     if (!diagnostician || exam === undefined) return null;
     emittedKeys.add("connectsTo");
+    const prereqId = diagnostician.prereqGap?.conceptId ?? null;
+    const prereqName = await resolveConceptDisplayName(prereqId);
     return {
       kind: "section" as const,
       sectionKey: "connectsTo" as const,
       payload: pickConnectsTo({
         focusConceptId: input.conceptId,
         focusConceptName: input.conceptName,
-        diagnosticianPrereqId: diagnostician.prereqGap?.conceptId ?? null,
+        diagnosticianPrereqId: prereqId,
+        diagnosticianPrereqName: prereqName,
         examChip: exam,
       }),
     };
@@ -511,7 +515,7 @@ export async function* streamAnalysisCard(
       const referEv = tryEmitReferBackTo();
       if (referEv) yield referEv;
 
-      const connectsEv = tryEmitConnectsTo();
+      const connectsEv = await tryEmitConnectsTo();
       if (connectsEv) yield connectsEv;
 
       const pitfallEv = tryEmitCommonPitfall();
@@ -551,6 +555,9 @@ export async function* streamAnalysisCard(
       focusConceptId: input.conceptId,
       focusConceptName: input.conceptName,
       diagnosticianPrereqId: diagnostician?.prereqGap?.conceptId ?? null,
+      diagnosticianPrereqName: await resolveConceptDisplayName(
+        diagnostician?.prereqGap?.conceptId ?? null,
+      ),
       examChip: exam,
     }),
     commonPitfall:
@@ -654,12 +661,15 @@ function pickConnectsTo(args: {
   focusConceptId: string | null;
   focusConceptName: string | null;
   diagnosticianPrereqId: string | null;
+  /** Display name resolved from `db.concept`. Falls back to a generic
+   *  "earlier concept" label rather than leaking the raw CUID. */
+  diagnosticianPrereqName: string | null;
   examChip: NextExamForConcept | null;
 }): ConnectsToSection {
   const prereq: ConceptChip | null = args.diagnosticianPrereqId
     ? {
         conceptId: args.diagnosticianPrereqId,
-        conceptName: args.diagnosticianPrereqId,
+        conceptName: args.diagnosticianPrereqName ?? "earlier concept",
         masteryState: "in_progress",
       }
     : null;
@@ -692,6 +702,21 @@ function pickConnectsTo(args: {
 }
 
 // ─── Adapters (mirror analysis-card-builder) ──────────────────────
+
+/**
+ * Resolve a concept's human-readable name from its CUID. Returns null
+ * (not the CUID) on miss/error so callers can fall back to a generic
+ * label rather than leaking a database id into the UI as a chip name.
+ */
+async function resolveConceptDisplayName(
+  conceptId: string | null,
+): Promise<string | null> {
+  if (!conceptId) return null;
+  return await db.concept
+    .findUnique({ where: { id: conceptId }, select: { name: true } })
+    .then((c) => c?.name ?? null)
+    .catch(() => null);
+}
 
 function mapToCriticType(
   t: QuestionTypeKey,
