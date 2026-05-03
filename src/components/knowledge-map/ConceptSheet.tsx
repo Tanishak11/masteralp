@@ -34,7 +34,7 @@ export function ConceptSheet({
   courseId: string;
 }) {
   if (!node) return null;
-  const masteryPct = Math.round(node.masteryScore * 100);
+  const masteryPct = Math.round(node.masteryScore);
   const onExam = node.examCoverage.length > 0;
 
   return (

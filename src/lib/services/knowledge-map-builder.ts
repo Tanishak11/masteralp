@@ -18,7 +18,8 @@
  *   directed edges (prerequisite → dependent).
  * - `SyllabusKeyDateConcept` joins concepts to exams; we collect every
  *   exam-class key date (EXAM / MIDTERM / FINAL) into `examCoverage`.
- * - `ConceptMastery.score` (0–1 float) drives the per-node mastery
+ * - `ConceptMastery.score` (0–100, written by `mastery.ts` as
+ *   `Math.round(pKnown * 100)`) drives the per-node mastery
  *   intensity. Missing rows = unstarted.
  *
  * The layout engine (`layoutEngine.ts`) runs *separately* on the DAG
@@ -108,8 +109,11 @@ export async function buildKnowledgeMap(
     };
   }
 
-  // Pull mastery overlay + prereq edges + exam coverage in parallel.
-  const [masteryRows, prereqEdges, examCoverage] = await Promise.all([
+  // Pull mastery overlay + prereq edges + exam coverage + time-spent
+  // in parallel. Time-spent (Pillar 7) sums `timeToAnswerMs` across
+  // every SessionQuestion the student has answered for each concept,
+  // joining via StudySession.conceptId. Missing rows = 0ms.
+  const [masteryRows, prereqEdges, examCoverage, timeSpentMap] = await Promise.all([
     db.conceptMastery.findMany({
       where: { studentId, courseId, conceptId: { in: conceptIds } },
       select: { conceptId: true, score: true, level: true },
@@ -122,6 +126,7 @@ export async function buildKnowledgeMap(
       select: { id: true, prerequisiteId: true, dependentId: true },
     }),
     safeMineExamCoverage({ courseId, conceptIds, examKeyDateId }),
+    safeMineTimeSpentPerConcept({ studentId, courseId, conceptIds }),
   ]);
 
   // Index mastery by conceptId for O(1) lookup during node assembly.
@@ -147,6 +152,7 @@ export async function buildKnowledgeMap(
       masteryState: classifyMasteryState(score, mastery?.level),
       masteryScore: score,
       examCoverage: examCoverage.get(id) ?? [],
+      timeSpentMs: timeSpentMap.get(id) ?? 0,
     };
   });
 
@@ -213,13 +219,63 @@ async function safeMineExamCoverage(args: {
   }
 }
 
+async function safeMineTimeSpentPerConcept(args: {
+  studentId: string;
+  courseId: string;
+  conceptIds: string[];
+}): Promise<Map<string, number>> {
+  // The session-question table doesn't carry conceptId directly —
+  // it's on the parent StudySession (the focus concept of the
+  // session). Aggregate via groupBy on the join through sessionId.
+  // Per-question routing-by-concept (when interleaving brings in a
+  // different concept mid-session) isn't tracked granularly; this
+  // approximation ties all answer-time to the session's focus concept.
+  try {
+    const rows = await db.studySession.findMany({
+      where: {
+        studentId: args.studentId,
+        courseId: args.courseId,
+        conceptId: { in: args.conceptIds },
+      },
+      select: {
+        conceptId: true,
+        questions: {
+          where: { timeToAnswerMs: { not: null } },
+          select: { timeToAnswerMs: true },
+        },
+      },
+    });
+    const out = new Map<string, number>();
+    for (const s of rows) {
+      if (!s.conceptId) continue;
+      let total = out.get(s.conceptId) ?? 0;
+      for (const q of s.questions) {
+        if (typeof q.timeToAnswerMs === "number") {
+          // Cap any single question at 5 minutes — a tab left open
+          // shouldn't drag the per-concept total into hours.
+          total += Math.min(q.timeToAnswerMs, 5 * 60 * 1000);
+        }
+      }
+      out.set(s.conceptId, total);
+    }
+    return out;
+  } catch (err) {
+    logger.warn("knowledge-map-builder: time-spent query failed", {
+      studentId: args.studentId,
+      courseId: args.courseId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return new Map();
+  }
+}
+
 // ─── Pure helpers ───────────────────────────────────────────────
 
 function classifyMasteryState(
   score: number,
   level?: string,
 ): MapNode["masteryState"] {
-  if (level === "MASTERED" || score >= 0.85) return "mastered";
+  if (level === "MASTERED" || score >= 85) return "mastered";
   if (level === "NOT_STARTED" || (score === 0 && (!level || level === "NOT_STARTED"))) {
     return "unstarted";
   }

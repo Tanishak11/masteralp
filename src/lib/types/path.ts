@@ -368,8 +368,16 @@ export type MapNode = {
   /** Used as Y-axis bucket in the default layout. */
   prereqDepth: number;
   masteryState: 'mastered' | 'in_progress' | 'unstarted';
-  masteryScore: number; // 0–1
+  masteryScore: number; // 0–100 (matches ConceptMastery.score)
   examCoverage: ExamCoverage[];
+  /**
+   * Phase 24 (Pillar 7) — total time the student has spent answering
+   * questions on this concept (sum of `SessionQuestion.timeToAnswerMs`
+   * across all of their sessions). Drives the "shape of where attention
+   * has actually gone" view + the per-node time badge.
+   * Always populated by the builder (0 when no time logged).
+   */
+  timeSpentMs: number;
   /** Set by layoutEngine.ts after force-directed refinement. */
   position?: { x: number; y: number };
 };

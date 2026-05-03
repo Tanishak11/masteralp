@@ -75,7 +75,23 @@ function ConceptNodeBase({ data, selected }: NodeProps) {
             shadow-[var(--shadow-depth-1)]
           "
         >
-          {Math.round(node.masteryScore * 100)}%
+          {Math.round(node.masteryScore)}%
+        </span>
+      ) : null}
+      {/* Time-spent badge — bottom-LEFT, only when time ≥ 1 minute.
+          Pillar 7 P-kmap/2 — the "shape of where attention went" data
+          surfaces here ahead of the full time-axis layout swap. */}
+      {node.timeSpentMs >= 60_000 ? (
+        <span
+          className="
+            absolute bottom-[-6px] left-[-2px] rounded-full
+            bg-[var(--surface-canvas,white)] px-1.5 py-[1px]
+            text-[10px] font-medium tabular-nums text-muted-foreground
+            shadow-[var(--shadow-depth-1)]
+          "
+          title={`${Math.round(node.timeSpentMs / 60_000)} minutes spent`}
+        >
+          {Math.round(node.timeSpentMs / 60_000)}m
         </span>
       ) : null}
       {/* Invisible handles so React Flow can route edges. */}

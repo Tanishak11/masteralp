@@ -2,7 +2,7 @@
 
 import "@xyflow/react/dist/style.css";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Background,
   BackgroundVariant,
@@ -11,6 +11,7 @@ import {
   type Edge as RFEdge,
   type Node as RFNode,
   type NodeMouseHandler,
+  type ReactFlowInstance,
 } from "@xyflow/react";
 
 import type { KnowledgeMapData, MapNode } from "@/lib/types/path";
@@ -18,7 +19,7 @@ import type { KnowledgeMapData, MapNode } from "@/lib/types/path";
 import { ConceptNode } from "./ConceptNode";
 import { ConceptSheet } from "./ConceptSheet";
 import { PrereqEdge } from "./PrereqEdge";
-import { withLayout } from "./layoutEngine";
+import { type LayoutMode, withLayoutMode } from "./layoutEngine";
 
 /**
  * KnowledgeMap — React Flow shell rendering the concept DAG.
@@ -41,15 +42,15 @@ const EDGE_TYPES = { prereq: PrereqEdge };
 export function KnowledgeMap({
   data,
   courseId,
+  layoutMode = "prereq",
 }: {
   data: KnowledgeMapData;
   courseId: string;
+  layoutMode?: LayoutMode;
 }) {
-  // Compute layout once (memoized) — the graph is static for the lifetime
-  // of this component instance; re-layout only when `data` changes.
   const positionedNodes: MapNode[] = useMemo(
-    () => withLayout(data.nodes, data.edges),
-    [data.nodes, data.edges],
+    () => withLayoutMode(data.nodes, data.edges, layoutMode),
+    [data.nodes, data.edges, layoutMode],
   );
 
   const [selectedConceptId, setSelectedConceptId] = useState<string | null>(
@@ -71,27 +72,48 @@ export function KnowledgeMap({
     [positionedNodes, selectedConceptId],
   );
 
+  // In time-axis mode the prereq DAG no longer drives the layout, so
+  // edges crisscross. Hide them entirely — the time view is a different
+  // question ("where did my attention go?") and the edges only add noise.
   const rfEdges: RFEdge[] = useMemo(
     () =>
-      data.edges.map((e) => {
-        const isLit =
-          selectedConceptId !== null &&
-          (e.targetId === selectedConceptId || e.sourceId === selectedConceptId);
-        return {
-          id: e.id,
-          source: e.sourceId,
-          target: e.targetId,
-          type: "prereq",
-          selected: isLit,
-        };
-      }),
-    [data.edges, selectedConceptId],
+      layoutMode === "time"
+        ? []
+        : data.edges.map((e) => {
+            const isLit =
+              selectedConceptId !== null &&
+              (e.targetId === selectedConceptId || e.sourceId === selectedConceptId);
+            return {
+              id: e.id,
+              source: e.sourceId,
+              target: e.targetId,
+              type: "prereq",
+              selected: isLit,
+            };
+          }),
+    [data.edges, selectedConceptId, layoutMode],
   );
 
   const onNodeClick: NodeMouseHandler = useCallback((_evt, n) => {
     setSelectedConceptId(n.id);
     setSheetOpen(true);
   }, []);
+
+  // Animate the camera to the new bounding box whenever the visible
+  // subset (filter chip change) or the layout mode changes. Skips the
+  // first run because <ReactFlow fitView> already handles the initial
+  // mount — and the instance ref isn't populated yet on first render.
+  const rfInstanceRef = useRef<ReactFlowInstance | null>(null);
+  const skippedInitialFitRef = useRef(false);
+  useEffect(() => {
+    if (!skippedInitialFitRef.current) {
+      skippedInitialFitRef.current = true;
+      return;
+    }
+    const rf = rfInstanceRef.current;
+    if (!rf) return;
+    rf.fitView({ padding: 0.2, maxZoom: 1.2, duration: 600 });
+  }, [rfNodes.length, layoutMode]);
 
   const selectedNode = useMemo(
     () => positionedNodes.find((n) => n.id === selectedConceptId) ?? null,
@@ -114,6 +136,9 @@ export function KnowledgeMap({
           fitView
           fitViewOptions={{ padding: 0.2, maxZoom: 1.2 }}
           onNodeClick={onNodeClick}
+          onInit={(rf) => {
+            rfInstanceRef.current = rf;
+          }}
           minZoom={0.4}
           maxZoom={2}
           proOptions={{ hideAttribution: true }}

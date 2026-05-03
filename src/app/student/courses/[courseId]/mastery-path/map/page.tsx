@@ -3,7 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
-import { KnowledgeMap } from "@/components/knowledge-map/KnowledgeMap";
+import { MapWithFilterChips } from "@/components/knowledge-map/MapWithFilterChips";
 import { buildKnowledgeMap } from "@/lib/services/knowledge-map-builder";
 
 export const dynamic = "force-dynamic";
@@ -65,6 +65,17 @@ export default async function MapPage({ params }: Props) {
     return <MapEmptyState />;
   }
 
+  // Pillar 7 P-kmap/4 — surface aggregate study time across the
+  // course right in the header. The per-node `timeSpentMs` data is
+  // already on every MapNode (added in P-kmap/2); summing it here is
+  // the cheapest way to give the student a felt sense of total
+  // investment without re-querying the DB.
+  const totalStudyMs = data.nodes.reduce(
+    (acc, n) => acc + (n.timeSpentMs ?? 0),
+    0,
+  );
+  const totalStudyMinutes = Math.round(totalStudyMs / 60_000);
+
   return (
     <div className="flex flex-col gap-6 px-4">
       <header className="flex items-baseline justify-between">
@@ -76,14 +87,32 @@ export default async function MapPage({ params }: Props) {
             How {enrollment.course.title} fits together
           </h1>
         </div>
-        <p className="text-sm text-muted-foreground tabular-nums">
-          {data.nodes.length} concepts · {data.edges.length} prerequisites
-        </p>
+        <div className="text-right">
+          <p className="text-sm text-muted-foreground tabular-nums">
+            {data.nodes.length} concepts · {data.edges.length} prerequisites
+          </p>
+          {totalStudyMinutes > 0 ? (
+            <p
+              className="mt-1 text-[11px] tabular-nums text-muted-foreground"
+              data-testid="map-total-study-time"
+            >
+              {formatStudyTime(totalStudyMinutes)} studied across this course
+            </p>
+          ) : null}
+        </div>
       </header>
 
-      <KnowledgeMap data={data} courseId={enrollment.courseId} />
+      <MapWithFilterChips data={data} courseId={enrollment.courseId} />
     </div>
   );
+}
+
+function formatStudyTime(minutes: number): string {
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const remainder = minutes % 60;
+  if (remainder === 0) return `${hours} hr${hours === 1 ? "" : "s"}`;
+  return `${hours} hr ${remainder} min`;
 }
 
 function MapEmptyState() {
