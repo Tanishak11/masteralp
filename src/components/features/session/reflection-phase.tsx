@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { motion } from "framer-motion";
 import {
   Brain,
@@ -11,6 +11,7 @@ import {
   Sparkles,
   Wand2,
   Coffee,
+  History,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -36,6 +37,14 @@ type TeachBackScore = {
   scoredBy: string;
 };
 
+type PriorReflection = {
+  teachBackPreview: string;
+  overallScore: number;
+  completedAt: string;
+  daysAgo: number;
+  matchedOn: "concept" | "topic";
+};
+
 /**
  * UX Wave 2 — reflection / teach-back redesigned to §19.7.
  *
@@ -58,6 +67,30 @@ export function ReflectionPhase({
   const [scoring, setScoring] = useState(false);
   const [followUpA, setFollowUpA] = useState("");
   const [followUpSaved, setFollowUpSaved] = useState(false);
+  const [priorReflection, setPriorReflection] = useState<PriorReflection | null>(
+    null,
+  );
+
+  useEffect(() => {
+    if (!sessionId) return;
+    let unmounted = false;
+    (async () => {
+      try {
+        const res = await fetch(
+          `/api/student/reflection-history?sessionId=${encodeURIComponent(sessionId)}`,
+        );
+        if (unmounted || !res.ok) return;
+        const j = (await res.json()) as { prior: PriorReflection | null };
+        if (unmounted) return;
+        setPriorReflection(j.prior);
+      } catch {
+        // Silent — the memory chip is a nice-to-have.
+      }
+    })();
+    return () => {
+      unmounted = true;
+    };
+  }, [sessionId]);
 
   const canScoreTeachBack =
     !!sessionId && teachBack.trim().length >= 30 && !scoring;
@@ -168,6 +201,39 @@ export function ReflectionPhase({
           />
         </div>
       </Card>
+
+      {/* Memory chip — Pillar 8: "you've done this before" */}
+      {priorReflection && (
+        <motion.div
+          initial={{ opacity: 0, y: 6 }}
+          animate={{ opacity: 1, y: 0 }}
+          className="flex items-start gap-3 rounded-card border border-thinking/30 bg-thinking-soft/40 px-4 py-3"
+          data-testid="reflection-prior-memory"
+        >
+          <History className="mt-0.5 h-4 w-4 shrink-0 text-thinking" aria-hidden />
+          <div className="flex-1 text-xs leading-relaxed text-ink">
+            <p className="font-semibold">
+              You wrote about this{" "}
+              {priorReflection.daysAgo === 0
+                ? "earlier today"
+                : priorReflection.daysAgo === 1
+                  ? "yesterday"
+                  : `${priorReflection.daysAgo} days ago`}{" "}
+              — scored{" "}
+              <span className="tabular-nums">
+                {Math.round(priorReflection.overallScore * 100)}%
+              </span>
+              .
+            </p>
+            <p className="mt-1 italic text-ink-muted">
+              &ldquo;{priorReflection.teachBackPreview}&rdquo;
+            </p>
+            <p className="mt-1 text-[11px] text-ink-subtle">
+              See if you can teach it more clearly this time.
+            </p>
+          </div>
+        </motion.div>
+      )}
 
       {/* Q3 — teach-back */}
       <Card icon={Sparkles} tint="progress" label={prompts[2] || "How would you explain this?"}>

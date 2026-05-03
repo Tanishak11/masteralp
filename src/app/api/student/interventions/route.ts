@@ -5,6 +5,7 @@ import {
   acknowledgeIntervention,
   createIntervention,
 } from "@/lib/services/interventions";
+import { getPreferences } from "@/lib/services/preferences";
 import { NextResponse } from "next/server";
 
 import { requireAuth, isErrorResponse } from "@/lib/api-utils";
@@ -12,6 +13,25 @@ export async function GET() {
   const authResult = await requireAuth();
   if (isErrorResponse(authResult)) return authResult;
   const { userId } = authResult;
+
+  // Phase 24 (Pillar 10) — pause guard. Interventions are explicit
+  // nudges from the system to the student; when paused via /coach >
+  // settings we return an empty list. The student's *outgoing*
+  // messages (POST below) stay enabled — pause suppresses what the
+  // system pushes at them, not what they choose to send.
+  const prefs = await getPreferences(userId).catch((err) => {
+    logger.warn("/interventions: preferences read failed", {
+      userId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  });
+  if (prefs?.pauseUntil) {
+    const pauseMs = new Date(prefs.pauseUntil).getTime();
+    if (Number.isFinite(pauseMs) && pauseMs > Date.now()) {
+      return NextResponse.json([]);
+    }
+  }
 
   const interventions = await getStudentInterventions(userId);
   return NextResponse.json(interventions);

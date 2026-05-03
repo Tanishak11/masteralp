@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { councilCall } from "@/lib/agents/council/dispatch";
 import { coachConsolidationAgent } from "@/lib/agents/definitions/council/coach-consolidation";
+import { getStudentTone } from "@/lib/services/emotional-tone";
 
 /**
  * GET /api/student/lecture-consolidation/[lectureId] — Phase 18 P18/2.
@@ -94,6 +95,10 @@ export async function GET(
   let recap = fallbackRecap(lesson.title, counts);
   let notebookLine = fallbackNotebookLine(lesson.title);
 
+  // Pillar 8 wire-up: read the student's tone preference and pass it
+  // through. Default WARM matches the agent input-schema default.
+  const tone = await getStudentTone(userId);
+
   try {
     const result = await councilCall({
       agent: coachConsolidationAgent,
@@ -104,6 +109,7 @@ export async function GET(
         confusedCount: counts.confused,
         clickedCount: counts.clicked,
         bookmarkedCount: counts.bookmarked,
+        tone,
       },
     });
     recap = result.output.recap;

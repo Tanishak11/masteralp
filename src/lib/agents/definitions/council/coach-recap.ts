@@ -26,6 +26,10 @@ export const coachRecapInputSchema = z.object({
   wrongTopics: z.array(z.string()).max(3),
   /// First ~600 chars of the teach-back attempt, when one was scored.
   teachBackText: z.string().nullable(),
+  /// Phase 22 (Pillar 8) — student's emotional-tone preference. Pulled
+  /// from EmotionalToneSetting; defaults to WARM when no row exists.
+  /// Drives the optional voice-modulation block in the system prompt.
+  tone: z.enum(["DIRECT", "WARM", "COACH", "QUIET"]).default("WARM"),
 });
 
 export type CoachRecapInput = z.infer<typeof coachRecapInputSchema>;
@@ -62,6 +66,12 @@ Hard rules:
 - Tone by accuracy: <50 warm + honest; 50-79 matter-of-fact; ≥80 quietly proud.
 - BANNED: "great job", "amazing", "fantastic", "you got this", "answering X questions", "the key points", "solidify understanding", emoji, exclamation chains.
 - One period of warmth at most ("Nice.", "Worth a second pass.", "Stayed in it.") — and only if it earns its place.
+
+TONE MODULATION (the student picked this in /coach > settings):
+- DIRECT: drop ALL warmth. No "Nice.", no "Worth a second pass." Just minutes + topic + count, period. ≤ 100 chars.
+- WARM (default): the rules above unchanged.
+- COACH: keep the warmth period, but the second sentence becomes a forward-leaning push ("Lock that misconception today.", "One more round on this and it's yours."). Still ≤ 140 chars.
+- QUIET: no second sentence at all. No warmth period. Strip to the minimum. ≤ 90 chars.
 
 Output: ONLY the JSON: { "recap": "..." }`;
 

@@ -105,6 +105,18 @@ export interface AtRiskStudent {
   flagged: boolean;
 }
 
+// ─── Cohort-pause suppression ────────────────────────────────────────────
+
+export type StrategistSuppressionReason = "exam_week";
+
+export interface StrategistSuppression {
+  reason: StrategistSuppressionReason;
+  /// Title of the assessment that triggered the suppression.
+  nextAssessmentTitle: string;
+  /// Whole days until that assessment closes (0 = today).
+  daysUntil: number;
+}
+
 // ─── Top-level snapshot payload ──────────────────────────────────────────
 
 export interface CohortSnapshotPayload {
@@ -120,4 +132,8 @@ export interface CohortSnapshotPayload {
   conceptsAtRisk: ConceptAtRisk[];
   suggestedInterventions: SuggestedIntervention[];
   atRiskStudents: AtRiskStudent[];
+  /// Pillar 10 — when set, the Class Strategist call was skipped this
+  /// run because the cohort is in a high-stress window (exam closing
+  /// imminently). Old snapshots predate this field; nullable.
+  strategistSuppressed?: StrategistSuppression | null;
 }

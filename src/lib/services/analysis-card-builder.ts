@@ -27,6 +27,7 @@ import { pedagogueAgent } from "@/lib/agents/definitions/council/pedagogue";
 import { curatorAgent } from "@/lib/agents/definitions/council/curator";
 import { diagnosticianAgent } from "@/lib/agents/definitions/council/diagnostician";
 import { coachAgent } from "@/lib/agents/definitions/council/coach";
+import { getStudentTone } from "@/lib/services/emotional-tone";
 import {
   findNextExamForConcept,
   type NextExamForConcept,
@@ -253,21 +254,28 @@ export async function buildAnalysisCard(
   });
 
   // ─── Coach ──────────────────────────────────────────────────
-  const coachTask = councilCall({
-    agent: coachAgent,
-    ctx,
-    input: {
-      studentId: ctx.studentId,
-      courseId: ctx.courseId ?? "",
-      contextLine:
-        input.contextLine.slice(0, 280) ||
-        (input.isCorrect
-          ? `Student got "${truncate(conceptName, 80)}" right with ${confLikert}/5 confidence`
-          : `Student got "${truncate(conceptName, 80)}" wrong with ${confLikert}/5 confidence`),
-      streakDays: input.streakDays,
-      recentPaceMinutesPerDay: input.recentPaceMinutesPerDay,
-    },
-  });
+  // Pillar 8 — fold the student's tone preference into the input so
+  // Coach modulates encouragement copy + densityHint per their pick.
+  // Defaults to WARM when the row is missing.
+  const tonePreferenceTask = getStudentTone(ctx.studentId);
+  const coachTask = tonePreferenceTask.then((tonePreference) =>
+    councilCall({
+      agent: coachAgent,
+      ctx,
+      input: {
+        studentId: ctx.studentId,
+        courseId: ctx.courseId ?? "",
+        contextLine:
+          input.contextLine.slice(0, 280) ||
+          (input.isCorrect
+            ? `Student got "${truncate(conceptName, 80)}" right with ${confLikert}/5 confidence`
+            : `Student got "${truncate(conceptName, 80)}" wrong with ${confLikert}/5 confidence`),
+        streakDays: input.streakDays,
+        recentPaceMinutesPerDay: input.recentPaceMinutesPerDay,
+        tonePreference,
+      },
+    }),
+  );
 
   // Phase 10e — also resolve "next exam covering this concept" in
   // parallel with the agent calls. Returns null gracefully if the

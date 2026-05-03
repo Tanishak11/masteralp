@@ -2,11 +2,20 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Calendar, Clock, BookOpen, ArrowRight, Loader2 } from "lucide-react";
+import {
+  Calendar,
+  Clock,
+  BookOpen,
+  ArrowRight,
+  Loader2,
+  PauseCircle,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+
+import type { StrategistSuppression } from "@/lib/types/cohort";
 
 /**
  * UX Wave 4 — suggested interventions with [Schedule] action.
@@ -31,9 +40,15 @@ export type InterventionRow = {
 type Props = {
   courseId: string;
   interventions: InterventionRow[];
+  /** Pillar 10 — when set, the Strategist call was skipped this run. */
+  suppression?: StrategistSuppression | null;
 };
 
-export function InterventionScheduler({ courseId, interventions }: Props) {
+export function InterventionScheduler({
+  courseId,
+  interventions,
+  suppression,
+}: Props) {
   return (
     <article className="rounded-card border border-border bg-card p-5 shadow-depth-1 space-y-3">
       <header className="flex items-center justify-between gap-2">
@@ -45,10 +60,30 @@ export function InterventionScheduler({ courseId, interventions }: Props) {
           variant="outline"
           className="rounded-pill text-[10px] font-bold uppercase tracking-widest border-border bg-card text-ink-muted"
         >
-          {interventions.length} suggested
+          {suppression ? "paused" : `${interventions.length} suggested`}
         </Badge>
       </header>
-      {interventions.length === 0 ? (
+      {suppression ? (
+        <div
+          className="flex items-start gap-2 rounded-tile border border-thinking/30 bg-thinking-soft/40 px-3 py-2 text-xs leading-relaxed text-ink"
+          data-testid="strategist-suppression-banner"
+        >
+          <PauseCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-thinking" aria-hidden />
+          <div>
+            <p className="font-semibold">Paused this week.</p>
+            <p className="text-ink-muted">
+              {suppression.nextAssessmentTitle}{" "}
+              {suppression.daysUntil === 0
+                ? "is today"
+                : suppression.daysUntil === 1
+                  ? "is tomorrow"
+                  : `is in ${suppression.daysUntil} days`}
+              . Atlas held off on fresh nudges so you&apos;re not piling on
+              during exam crunch — they resume after the assessment closes.
+            </p>
+          </div>
+        </div>
+      ) : interventions.length === 0 ? (
         <p className="text-xs text-ink-muted">
           No interventions surfaced. Atlas only suggests when the cohort
           needs them — quiet weeks are good news.

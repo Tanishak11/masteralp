@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Brain, Clock, Eye, Loader2, Sun } from "lucide-react";
+import { Brain, Clock, Eye, Loader2, PauseCircle, PlayCircle, Sun, Users } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 
@@ -83,6 +83,19 @@ type Patterns =
 
 type PatternsResponse = { patterns: Patterns };
 
+type TonePreference = "DIRECT" | "WARM" | "COACH" | "QUIET";
+type ToneOption = {
+  value: TonePreference;
+  label: string;
+  description: string;
+};
+const TONE_OPTIONS: ToneOption[] = [
+  { value: "DIRECT", label: "Direct", description: "Concise. No padding. Get to the point." },
+  { value: "WARM", label: "Warm", description: "Encouraging. Occasional reassurance." },
+  { value: "COACH", label: "Coach", description: "Explicit motivation. Push-mode." },
+  { value: "QUIET", label: "Quiet", description: "Minimum text. No nudges." },
+];
+
 export default function CoachPage() {
   const [rhythms, setRhythms] = useState<Rhythms | null>(null);
   const [rhythmsError, setRhythmsError] = useState(false);
@@ -92,6 +105,9 @@ export default function CoachPage() {
   const [memoryError, setMemoryError] = useState(false);
   const [patterns, setPatterns] = useState<Patterns | null>(null);
   const [patternsError, setPatternsError] = useState(false);
+  const [tone, setTone] = useState<TonePreference | null>(null);
+  const [tonePending, setTonePending] = useState<TonePreference | null>(null);
+  const [toneError, setToneError] = useState(false);
 
   useEffect(() => {
     let unmounted = false;
@@ -181,6 +197,52 @@ export default function CoachPage() {
     };
   }, []);
 
+  useEffect(() => {
+    let unmounted = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/student/emotional-tone");
+        if (unmounted) return;
+        if (!res.ok) {
+          setToneError(true);
+          return;
+        }
+        const json = (await res.json()) as { preference: TonePreference };
+        if (unmounted) return;
+        setTone(json.preference);
+      } catch {
+        if (!unmounted) setToneError(true);
+      }
+    })();
+    return () => {
+      unmounted = true;
+    };
+  }, []);
+
+  async function chooseTone(next: TonePreference) {
+    if (tonePending) return;
+    if (next === tone) return;
+    const previous = tone;
+    // Optimistic update — flip immediately so the tap feels instant.
+    // Roll back on failure.
+    setTone(next);
+    setTonePending(next);
+    setToneError(false);
+    try {
+      const res = await fetch("/api/student/emotional-tone", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ preference: next }),
+      });
+      if (!res.ok) throw new Error(`status ${res.status}`);
+    } catch {
+      setTone(previous);
+      setToneError(true);
+    } finally {
+      setTonePending(null);
+    }
+  }
+
   return (
     <main className="mx-auto w-full max-w-2xl px-4 py-10 sm:px-6 sm:py-14">
       <header className="mb-8">
@@ -208,6 +270,24 @@ export default function CoachPage() {
 
       <div className="mt-6">
         <MemoryPreviewCard memory={memory} error={memoryError} />
+      </div>
+
+      <div className="mt-10 border-t border-border pt-8">
+        <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.18em] text-ink-muted">
+          Settings
+        </p>
+        <ToneCard
+          tone={tone}
+          tonePending={tonePending}
+          error={toneError}
+          onChoose={(t) => void chooseTone(t)}
+        />
+        <div className="mt-4">
+          <PauseCard />
+        </div>
+        <div className="mt-4">
+          <CohortComparisonCard />
+        </div>
       </div>
     </main>
   );
@@ -548,6 +628,275 @@ function formatDateShort(iso: string): string {
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
+// ─── Pause Atlas card (Pillar 10) ──────────────────────────────
+
+const PAUSE_PRESETS: Array<{ label: string; days: number }> = [
+  { label: "1 day", days: 1 },
+  { label: "3 days", days: 3 },
+  { label: "1 week", days: 7 },
+];
+
+function PauseCard() {
+  const [pauseUntil, setPauseUntil] = useState<string | null | undefined>(
+    undefined,
+  );
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let unmounted = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/user/preferences");
+        if (unmounted) return;
+        if (!res.ok) {
+          setError(true);
+          return;
+        }
+        const json = (await res.json()) as { pauseUntil?: string | null };
+        if (unmounted) return;
+        setPauseUntil(json.pauseUntil ?? null);
+      } catch {
+        if (!unmounted) setError(true);
+      }
+    })();
+    return () => {
+      unmounted = true;
+    };
+  }, []);
+
+  async function patch(next: string | null) {
+    if (pending) return;
+    const previous = pauseUntil ?? null;
+    setPauseUntil(next);
+    setPending(true);
+    setError(false);
+    try {
+      const res = await fetch("/api/user/preferences", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ pauseUntil: next }),
+      });
+      if (!res.ok) throw new Error(`status ${res.status}`);
+    } catch {
+      setPauseUntil(previous);
+      setError(true);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  function pauseFor(days: number) {
+    const ts = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+    void patch(ts);
+  }
+
+  function resume() {
+    void patch(null);
+  }
+
+  // Loading state — kept calm, no spinner; the card is a low-priority
+  // setting and the placeholder text is a reasonable read.
+  if (pauseUntil === undefined) {
+    return (
+      <Card>
+        <Eyebrow>Take a break</Eyebrow>
+        <p className="text-sm leading-relaxed text-ink-muted">
+          Loading your pause status…
+        </p>
+      </Card>
+    );
+  }
+
+  const pausedThroughMs = pauseUntil ? new Date(pauseUntil).getTime() : 0;
+  const isPaused = pausedThroughMs > Date.now();
+
+  return (
+    <Card>
+      <Eyebrow>Take a break</Eyebrow>
+      {isPaused ? (
+        <>
+          <p className="text-sm leading-relaxed text-ink">
+            Atlas is paused until{" "}
+            <strong className="font-semibold">
+              {formatPauseDate(pauseUntil!)}
+            </strong>
+            . No nudges, no streak penalty.
+          </p>
+          <button
+            type="button"
+            onClick={() => resume()}
+            disabled={pending}
+            className={cn(
+              "mt-4 inline-flex items-center gap-1.5 rounded-pill bg-momentum px-4 py-2 text-xs font-bold text-white",
+              "shadow-[var(--depth-1)] transition-colors hover:bg-momentum-deep",
+              "disabled:cursor-not-allowed disabled:opacity-60",
+            )}
+            data-testid="pause-resume-now"
+          >
+            <PlayCircle className="h-3.5 w-3.5" aria-hidden />
+            Resume now
+          </button>
+        </>
+      ) : (
+        <>
+          <p className="text-sm leading-relaxed text-ink-muted">
+            Pause Atlas — no nudges, no streak penalty. Atlas comes back
+            gently when the pause ends.
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            {PAUSE_PRESETS.map((p) => (
+              <button
+                key={p.days}
+                type="button"
+                onClick={() => pauseFor(p.days)}
+                disabled={pending}
+                className={cn(
+                  "inline-flex items-center gap-1.5 rounded-pill border border-border bg-card px-3 py-1.5 text-xs font-semibold text-ink",
+                  "transition-colors hover:bg-canvas",
+                  "disabled:cursor-not-allowed disabled:opacity-60",
+                )}
+                data-testid={`pause-preset-${p.days}d`}
+              >
+                <PauseCircle className="h-3.5 w-3.5" aria-hidden />
+                Pause for {p.label}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      {error ? (
+        <p
+          className="mt-3 rounded-card border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300"
+          role="alert"
+          data-testid="pause-error"
+        >
+          Couldn't update your pause. Try again in a moment.
+        </p>
+      ) : null}
+      <p className="mt-3 text-[11px] text-ink-subtle">
+        Honored progressively across surfaces — re-engagement banner +
+        nudge suppression land in follow-on slices.
+      </p>
+    </Card>
+  );
+}
+
+function formatPauseDate(iso: string): string {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return "";
+  return d.toLocaleString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
+// ─── Cohort comparison opt-in card (Pillar 4) ──────────────────
+
+function CohortComparisonCard() {
+  const [optIn, setOptIn] = useState<boolean | undefined>(undefined);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState(false);
+
+  useEffect(() => {
+    let unmounted = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/user/preferences");
+        if (unmounted) return;
+        if (!res.ok) {
+          setError(true);
+          return;
+        }
+        const json = (await res.json()) as { cohortComparisonOptIn?: boolean };
+        if (unmounted) return;
+        setOptIn(Boolean(json.cohortComparisonOptIn));
+      } catch {
+        if (!unmounted) setError(true);
+      }
+    })();
+    return () => {
+      unmounted = true;
+    };
+  }, []);
+
+  async function toggle(next: boolean) {
+    if (pending) return;
+    const previous = optIn ?? false;
+    setOptIn(next);
+    setPending(true);
+    setError(false);
+    try {
+      const res = await fetch("/api/user/preferences", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ cohortComparisonOptIn: next }),
+      });
+      if (!res.ok) throw new Error(`status ${res.status}`);
+    } catch {
+      setOptIn(previous);
+      setError(true);
+    } finally {
+      setPending(false);
+    }
+  }
+
+  if (optIn === undefined) {
+    return (
+      <Card>
+        <Eyebrow>Cohort comparison</Eyebrow>
+        <p className="text-sm leading-relaxed text-ink-muted">
+          Loading your preference…
+        </p>
+      </Card>
+    );
+  }
+
+  return (
+    <Card>
+      <Eyebrow>Cohort comparison</Eyebrow>
+      <p className="text-sm leading-relaxed text-ink-muted">
+        See how your focused-block length compares to the rest of your
+        course. Off by default — comparisons can sting, so it&apos;s your
+        call. Atlas only ever surfaces a private percentile, never a
+        leaderboard.
+      </p>
+      <div className="mt-4 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() => toggle(!optIn)}
+          disabled={pending}
+          className={cn(
+            "inline-flex items-center gap-1.5 rounded-pill px-4 py-2 text-xs font-bold",
+            "shadow-[var(--depth-1)] transition-colors",
+            "disabled:cursor-not-allowed disabled:opacity-60",
+            optIn
+              ? "bg-momentum text-white hover:bg-momentum-deep"
+              : "border border-border bg-card text-ink hover:bg-canvas",
+          )}
+          data-testid="cohort-comparison-toggle"
+          aria-pressed={optIn}
+        >
+          <Users className="h-3.5 w-3.5" aria-hidden />
+          {optIn ? "On — turn off" : "Turn on"}
+        </button>
+      </div>
+      {error ? (
+        <p
+          className="mt-3 rounded-card border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300"
+          role="alert"
+          data-testid="cohort-comparison-error"
+        >
+          Couldn&apos;t update your preference. Try again in a moment.
+        </p>
+      ) : null}
+    </Card>
+  );
+}
+
 // ─── Patterns card ──────────────────────────────────────────────
 
 function PatternsCard({
@@ -616,6 +965,93 @@ function PatternsEyebrow() {
       <Eye className="h-3 w-3" aria-hidden />
       Atlas has noticed
     </div>
+  );
+}
+
+// ─── Tone card ──────────────────────────────────────────────────
+
+function ToneCard({
+  tone,
+  tonePending,
+  error,
+  onChoose,
+}: {
+  tone: TonePreference | null;
+  tonePending: TonePreference | null;
+  error: boolean;
+  onChoose: (t: TonePreference) => void;
+}) {
+  return (
+    <Card>
+      <Eyebrow>How Atlas talks to you</Eyebrow>
+      <p className="mb-4 text-sm leading-relaxed text-ink-muted">
+        Coach honors this everywhere — the daily front door, the
+        Analysis Card header, post-session recap. Pick what fits your
+        week; change it any time.
+      </p>
+
+      {error ? (
+        <p
+          className="mb-3 rounded-card border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-[11px] text-amber-700 dark:text-amber-300"
+          role="alert"
+          data-testid="tone-error"
+        >
+          Couldn't save your choice. Try again in a moment.
+        </p>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {TONE_OPTIONS.map((opt) => {
+          const selected = tone === opt.value;
+          const pending = tonePending === opt.value;
+          const loading = tone === null && !error;
+          return (
+            <button
+              key={opt.value}
+              type="button"
+              onClick={() => onChoose(opt.value)}
+              disabled={loading || tonePending !== null}
+              aria-pressed={selected}
+              className={cn(
+                "flex flex-col items-start gap-1 rounded-card border px-4 py-3 text-left",
+                "transition-colors duration-150",
+                selected
+                  ? "border-momentum bg-momentum/10"
+                  : "border-border bg-card hover:bg-canvas",
+                "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-momentum",
+                "disabled:cursor-not-allowed",
+                loading ? "opacity-60" : "",
+              )}
+              data-testid={`tone-option-${opt.value.toLowerCase()}`}
+            >
+              <div className="flex w-full items-center justify-between gap-2">
+                <span
+                  className={cn(
+                    "text-sm font-semibold",
+                    selected ? "text-ink" : "text-ink",
+                  )}
+                >
+                  {opt.label}
+                </span>
+                {selected ? (
+                  <span className="text-[10px] font-bold uppercase tracking-[0.1em] text-momentum">
+                    {pending ? "Saving…" : "Active"}
+                  </span>
+                ) : null}
+              </div>
+              <p className="text-[11px] leading-snug text-ink-subtle">
+                {opt.description}
+              </p>
+            </button>
+          );
+        })}
+      </div>
+
+      <p className="mt-3 text-[11px] text-ink-subtle">
+        Wired to storage today; agent-side honoring (recap copy,
+        Analysis Card header) lands in a follow-on slice.
+      </p>
+    </Card>
   );
 }
 

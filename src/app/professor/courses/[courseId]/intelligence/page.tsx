@@ -126,6 +126,7 @@ export default async function CourseIntelligencePage({
             <InterventionScheduler
               courseId={courseId}
               interventions={payload.suggestedInterventions}
+              suppression={payload.strategistSuppressed ?? null}
             />
             <AtRiskStudentsListV2
               courseId={courseId}

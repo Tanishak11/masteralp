@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { councilCall } from "@/lib/agents/council/dispatch";
 import { coachAgent } from "@/lib/agents/definitions/council/coach";
+import { getStudentTone } from "@/lib/services/emotional-tone";
 
 /**
  * GET /api/mastery-path/session/v3/[sessionId]/calibration-nudge
@@ -111,6 +112,7 @@ export async function GET(
     ? "You've been very confident on these — let's verify with a tougher one."
     : "You've been getting them right — give yourself credit.";
   try {
+    const tonePreference = await getStudentTone(userId);
     const coachResult = await councilCall({
       agent: coachAgent,
       ctx: { studentId: userId, courseId: session.courseId },
@@ -123,6 +125,7 @@ export async function GET(
             : `Student's mean accuracy is ${(meanAccuracy * 100).toFixed(0)}% but mean confidence is only ${(meanConfidence * 100).toFixed(0)}% over the last ${recent.length} questions on "${session.topicName}". Write a single warm one-line nudge encouraging them to credit themselves.`,
         streakDays: null,
         recentPaceMinutesPerDay: null,
+        tonePreference,
       },
     });
     if (coachResult.output.encouragement && coachResult.output.encouragement.trim().length > 0) {

@@ -26,6 +26,10 @@ export const coachTodayInputSchema = z.object({
   /// 0-100 readiness/confidence the planner attached, when present.
   confidencePct: z.number().int().min(0).max(100).nullable(),
   courseName: z.string(),
+  /// Phase 22 (Pillar 8) — student's emotional-tone preference. Default
+  /// WARM matches `getStudentTone`'s default so omitting this field is
+  /// behavior-preserving for older callers.
+  tone: z.enum(["DIRECT", "WARM", "COACH", "QUIET"]).default("WARM"),
 });
 
 export type CoachTodayInput = z.infer<typeof coachTodayInputSchema>;
@@ -61,6 +65,12 @@ Hard rules:
 - Tie to a CONCRETE payoff: a sub-concept, a misconception, an upcoming exam/quiz, a confidence delta.
 - Second person OR imperative. Never third-person ("the student", "they").
 - BANNED: "great", "amazing", "level up", "leverage", "enhance", "your understanding of the topic", emoji, exclamation chains.
+
+TONE MODULATION (the student picked this in /coach > settings):
+- DIRECT: drop softeners ("a focused", "will leave you", "should") — replace with imperative + flat assertion ("18 minutes. Closes the gap on integration by parts."). ≤ 100 chars.
+- WARM (default): the rules above unchanged.
+- COACH: add a forward-leaning second clause that names the upcoming win ("18 minutes here and Thursday's quiz is yours."). Still ≤ 160 chars, still ONE sentence.
+- QUIET: strip to the time + payoff with no narrative ("18 minutes — chain rule."). ≤ 70 chars. No "ready", no "leave you", no "closes the gap".
 
 Output: ONLY the JSON: { "line": "..." }`;
 

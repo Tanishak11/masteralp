@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils";
  */
 
 type TodayActionResponse =
-  | { hasAction: false }
+  | { hasAction: false; paused?: boolean }
   | {
       hasAction: true;
       courseId: string;
@@ -117,6 +117,14 @@ export function TodayActionCard() {
   }
 
   if (!data || !data.hasAction) {
+    // Pillar 10 — when the student is paused via /coach > settings,
+    // the API short-circuits and ReengagementBanner already says
+    // "Atlas is paused" at the top of the page. Suppressing the
+    // hero entirely here keeps the page calm + on-brand for the
+    // pause promise (no nudges).
+    if (data && "paused" in data && data.paused) {
+      return null;
+    }
     return (
       <Card>
         <Eyebrow>Today</Eyebrow>

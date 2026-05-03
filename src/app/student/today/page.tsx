@@ -3,6 +3,10 @@ import { TodayActionCard } from "@/components/today/TodayActionCard";
 import { HorizonCard } from "@/components/today/HorizonCard";
 import { PreLectureBanner } from "@/components/today/PreLectureBanner";
 import { ExamRunwayCard } from "@/components/today/ExamRunwayCard";
+import { ReengagementBanner } from "@/components/today/ReengagementBanner";
+import { StressfulWeekCard } from "@/components/today/StressfulWeekCard";
+import { AbandonedSessionCard } from "@/components/today/AbandonedSessionCard";
+import { EmotionalStateBanner } from "@/components/today/EmotionalStateBanner";
 
 /**
  * /student/today — Phase 17 + P20 (Pillar 6 entry).
@@ -30,6 +34,14 @@ export default function TodayPage() {
           {dateLine}
         </p>
       </header>
+
+      <ReengagementBanner />
+
+      <EmotionalStateBanner />
+
+      <AbandonedSessionCard />
+
+      <StressfulWeekCard />
 
       <PreLectureBanner />
 

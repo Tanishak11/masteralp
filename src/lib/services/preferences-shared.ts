@@ -148,6 +148,22 @@ export const PreferencesSchema = z.object({
 
   // Per-course Atlas-Mountain target grade. Keyed by courseId.
   journeyTargets: z.record(z.string(), JourneyTargetSchema).default({}),
+
+  // Phase 24 (Pillar 10) — "I need a break". ISO datetime string when
+  // the pause expires; null = active. Honored by surfaces that nudge
+  // the student (re-engagement banner, daily-composer, notifications)
+  // — wired progressively in follow-on slices. Permissive optional
+  // so older rows that pre-date this field stay valid.
+  pauseUntil: z.string().datetime().nullable().optional(),
+
+  // Phase 24 (Pillar 4) — cohort comparison opt-in. Default OFF: the
+  // student must explicitly turn this on before the Coach surfaces a
+  // "you're at the Nth percentile of CS 47" line. Ranking-style
+  // comparisons can sting; opt-in keeps the affordance in the
+  // student's hands. The service `getStudentCohortComparison` returns
+  // null whenever this is false — even if cohort data is otherwise
+  // sufficient.
+  cohortComparisonOptIn: z.boolean().default(false),
 });
 
 export type Preferences = z.infer<typeof PreferencesSchema>;

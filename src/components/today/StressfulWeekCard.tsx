@@ -1,0 +1,119 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Calendar } from "lucide-react";
+
+import { cn } from "@/lib/utils";
+
+/**
+ * StressfulWeekCard — Phase 24 (Pillar 10) P-stress/1.
+ *
+ * Calm proactive card shown on /today when ≥3 graded deadlines fall
+ * in the next 3 days. Plan §4.10:
+ *   "Heavy week. Want me to plan around it?" Tap → Strategist
+ *   re-paces all sessions, never adds more.
+ *
+ * This first slice ships the detection + a calm acknowledgment.
+ * The Strategist re-pacing action lands in a follow-on; for now the
+ * card lists what's coming so the student can mentally pre-plan.
+ */
+
+type Deadline = {
+  keyDateId: string;
+  title: string;
+  type: string;
+  date: string;
+  courseTitle: string;
+};
+
+type Status =
+  | { hasStress: false }
+  | {
+      hasStress: true;
+      windowDays: number;
+      deadlines: Deadline[];
+    };
+
+type StatusResponse = { status: Status };
+
+export function StressfulWeekCard() {
+  const [status, setStatus] = useState<Status | null>(null);
+
+  useEffect(() => {
+    let unmounted = false;
+    (async () => {
+      try {
+        const res = await fetch("/api/student/stressful-week");
+        if (unmounted || !res.ok) return;
+        const json = (await res.json()) as StatusResponse;
+        if (unmounted) return;
+        setStatus(json.status);
+      } catch {
+        // Swallow — calm proactive card is a nice-to-have.
+      }
+    })();
+    return () => {
+      unmounted = true;
+    };
+  }, []);
+
+  if (!status || !status.hasStress) return null;
+
+  return (
+    <section
+      className={cn(
+        "mb-6 rounded-card border border-amber-500/40 bg-amber-500/5",
+        "px-4 py-3 sm:px-5 sm:py-4",
+      )}
+      data-testid="stressful-week-card"
+    >
+      <div className="flex items-start gap-3">
+        <Calendar className="mt-0.5 h-4 w-4 shrink-0 text-amber-700 dark:text-amber-300" aria-hidden />
+        <div className="flex-1">
+          <p className="text-sm font-semibold text-ink">
+            Heavy {status.windowDays}-day window ahead.
+          </p>
+          <p className="mt-1 text-xs leading-relaxed text-ink-muted">
+            {status.deadlines.length} graded items between now and{" "}
+            {formatShortDate(
+              status.deadlines[status.deadlines.length - 1].date,
+            )}
+            . Front-load the reviews; we'll keep sessions short the rest of the week.
+          </p>
+          <ul className="mt-2 space-y-1">
+            {status.deadlines.slice(0, 4).map((d) => (
+              <li
+                key={d.keyDateId}
+                className="text-[11px] tabular-nums text-ink-subtle"
+              >
+                <span className="font-semibold text-ink-muted">
+                  {formatShortDate(d.date)}
+                </span>{" "}
+                — {d.title}{" "}
+                <span className="text-ink-subtle">· {d.courseTitle}</span>
+              </li>
+            ))}
+            {status.deadlines.length > 4 ? (
+              <li className="text-[11px] text-ink-subtle">
+                +{status.deadlines.length - 4} more
+              </li>
+            ) : null}
+          </ul>
+          <p className="mt-3 text-[11px] text-ink-subtle">
+            Auto re-pace by the Strategist lands in a follow-on slice.
+          </p>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function formatShortDate(iso: string): string {
+  const d = new Date(iso);
+  if (!Number.isFinite(d.getTime())) return "";
+  return d.toLocaleDateString("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+  });
+}

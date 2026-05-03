@@ -5,6 +5,9 @@ import {
   coachPatternsAgent,
   type CoachPatternsInput,
 } from "@/lib/agents/definitions/council";
+import { getStudentTone } from "@/lib/services/emotional-tone";
+import { getPreferences } from "@/lib/services/preferences";
+import type { CohortComparison } from "@/lib/types/path";
 
 /**
  * Learner Profile — Phase 22 (Pillar 4).
@@ -442,12 +445,14 @@ export type StudentPatterns =
 export async function getStudentPatterns(
   studentId: string,
 ): Promise<StudentPatterns> {
-  const [rhythms, calibration, qtAccuracy, recentSessions] = await Promise.all([
-    getStudentRhythms(studentId),
-    getStudentCalibration(studentId),
-    getQuestionTypeAccuracy(studentId),
-    getRecentSessionsForPatterns(studentId),
-  ]);
+  const [rhythms, calibration, qtAccuracy, recentSessions, tone] =
+    await Promise.all([
+      getStudentRhythms(studentId),
+      getStudentCalibration(studentId),
+      getQuestionTypeAccuracy(studentId),
+      getRecentSessionsForPatterns(studentId),
+      getStudentTone(studentId),
+    ]);
 
   const haveRhythms = rhythms.enoughData;
   const haveCalibration = calibration.enoughData;
@@ -500,6 +505,7 @@ export async function getStudentPatterns(
       : null,
     questionTypeAccuracy: qtAccuracy,
     recentSessions,
+    tone,
   };
 
   try {
@@ -612,4 +618,121 @@ async function getRecentSessionsForPatterns(
         durationMinutes: Math.max(0, Math.round(durationMs / 60_000)),
       };
     });
+}
+
+// ─── Cohort comparison — Phase 24 (Pillar 4) opt-in ─────────────
+
+/**
+ * `getStudentCohortComparison` — Pillar 4 §4.4 cohort comparison
+ * surface, gated on `prefs.cohortComparisonOptIn`. The metric is mean
+ * focused-block minutes per completed session: a non-vanity, non-
+ * stress signal that reflects how much real attention each student
+ * brings to a sitting.
+ *
+ * Returns null when:
+ *   - the student has not opted in,
+ *   - the course has fewer than MIN_COHORT_PEERS peers with enough
+ *     data to ground a percentile,
+ *   - the student themselves has fewer than MIN_SESSIONS_FOR_SIGNAL
+ *     completed sessions (would be misleading).
+ *
+ * Stays a private affordance: percentile is reported as a signed
+ * percent-of-median delta, not a leaderboard slot.
+ */
+const MIN_COHORT_PEERS = 5;
+
+export async function getStudentCohortComparison(args: {
+  studentId: string;
+  courseId: string;
+}): Promise<CohortComparison | null> {
+  try {
+    const prefs = await getPreferences(args.studentId);
+    if (!prefs.cohortComparisonOptIn) return null;
+
+    const enrollments = await db.enrollment.findMany({
+      where: { courseId: args.courseId, status: "APPROVED" },
+      select: { studentId: true },
+    });
+    const peerIds = enrollments.map((e) => e.studentId);
+    if (!peerIds.includes(args.studentId)) return null;
+
+    const sessions = await db.studySession.findMany({
+      where: {
+        studentId: { in: peerIds },
+        courseId: args.courseId,
+        status: "COMPLETED",
+        completedAt: { not: null },
+      },
+      select: {
+        studentId: true,
+        startedAt: true,
+        completedAt: true,
+      },
+    });
+
+    type Bucket = { totalMs: number; count: number };
+    const byStudent = new Map<string, Bucket>();
+    for (const s of sessions) {
+      if (!s.completedAt) continue;
+      const ms = Math.min(
+        s.completedAt.getTime() - s.startedAt.getTime(),
+        4 * 60 * 60 * 1000,
+      );
+      if (ms <= 0) continue;
+      const bucket = byStudent.get(s.studentId) ?? { totalMs: 0, count: 0 };
+      bucket.totalMs += ms;
+      bucket.count += 1;
+      byStudent.set(s.studentId, bucket);
+    }
+
+    const studentMeans: Array<{ studentId: string; meanMinutes: number }> = [];
+    for (const [studentId, bucket] of byStudent.entries()) {
+      if (bucket.count < MIN_SESSIONS_FOR_SIGNAL) continue;
+      studentMeans.push({
+        studentId,
+        meanMinutes: bucket.totalMs / bucket.count / 60_000,
+      });
+    }
+
+    const me = studentMeans.find((m) => m.studentId === args.studentId);
+    if (!me) return null;
+    if (studentMeans.length - 1 < MIN_COHORT_PEERS) return null;
+
+    studentMeans.sort((a, b) => a.meanMinutes - b.meanMinutes);
+    const myRank = studentMeans.findIndex(
+      (m) => m.studentId === args.studentId,
+    );
+    const percentile = Math.round((myRank / (studentMeans.length - 1)) * 100);
+
+    const sorted = studentMeans.map((m) => m.meanMinutes);
+    const median = sorted[Math.floor(sorted.length / 2)];
+    const deltaPct =
+      median > 0 ? Math.round(((me.meanMinutes - median) / median) * 100) : 0;
+
+    const courseRow = await db.course.findUnique({
+      where: { id: args.courseId },
+      select: { title: true },
+    });
+    const courseLabel = courseRow?.title ?? "this course";
+
+    const description =
+      deltaPct === 0
+        ? `Your focused-block length lines up with the median ${courseLabel} student.`
+        : deltaPct > 0
+          ? `You study ${deltaPct}% longer per session than the median ${courseLabel} student.`
+          : `Your sessions are ${Math.abs(deltaPct)}% shorter than the median ${courseLabel} student — neither good nor bad on its own.`;
+
+    return {
+      studentPercentile: percentile,
+      metric: "focus",
+      description,
+    };
+  } catch (err) {
+    logger.warn("learner-profile: cohort-comparison failed", {
+      studentId: args.studentId,
+      courseId: args.courseId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
 }

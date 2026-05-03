@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 
 import { requireAuth, isErrorResponse } from "@/lib/api-utils";
 import { db } from "@/lib/db";
+import { logger } from "@/lib/logger";
+import { getPreferences } from "@/lib/services/preferences";
 
 /**
  * GET /api/student/pre-lecture — Phase 17 P17/4.
@@ -20,6 +22,24 @@ export async function GET() {
   const auth = await requireAuth("STUDENT");
   if (isErrorResponse(auth)) return auth;
   const { userId } = auth;
+
+  // Phase 24 (Pillar 10) — pause guard. The pre-lecture banner is a
+  // nudge ("Lecture in 6h"); when paused via /coach > settings we
+  // suppress it. Banner client treats `paused: true` like
+  // `hasLecture: false` and renders nothing.
+  const prefs = await getPreferences(userId).catch((err) => {
+    logger.warn("/pre-lecture: preferences read failed", {
+      userId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  });
+  if (prefs?.pauseUntil) {
+    const pauseMs = new Date(prefs.pauseUntil).getTime();
+    if (Number.isFinite(pauseMs) && pauseMs > Date.now()) {
+      return NextResponse.json({ hasLecture: false, paused: true });
+    }
+  }
 
   const enrollments = await db.enrollment.findMany({
     where: { studentId: userId },

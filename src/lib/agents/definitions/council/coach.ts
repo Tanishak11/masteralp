@@ -21,6 +21,15 @@ export const coachInputSchema = z.object({
   /// Number of consecutive days of activity, when known.
   streakDays: z.number().int().nonnegative().nullable(),
   recentPaceMinutesPerDay: z.number().nonnegative().nullable(),
+  /// Phase 22 (Pillar 8) — student's standing tone preference (set in
+  /// /coach > settings). DIFFERENT from the agent's *output* `tone`,
+  /// which is the contextual moment-shape (calm / encouraging /
+  /// celebratory / soft / stern). The preference modulates how the
+  /// `encouragement` line + `densityHint` get composed; the contextual
+  /// `tone` output still reflects what the moment needs.
+  /// Default WARM matches `getStudentTone`'s fallback so callers that
+  /// don't pass it stay valid.
+  tonePreference: z.enum(["DIRECT", "WARM", "COACH", "QUIET"]).default("WARM"),
 });
 
 export type CoachInput = z.infer<typeof coachInputSchema>;
@@ -58,6 +67,12 @@ densityHint guidelines (no second-guessing):
 - "standard" otherwise
 
 restRecommendation: emit only if recentPaceMinutesPerDay > 90 for several days OR streak feels grindy. Keep it warm.
+
+TONE PREFERENCE MODULATION (the student picked this in /coach > settings — modulates the *composed copy*, not the moment-shape):
+- DIRECT: encouragement = null unless the moment is celebratory (mastery transition); densityHint defaults toward "compact"; restRecommendation only if data demands it (no preemptive softness).
+- WARM (default): rules above unchanged.
+- COACH: encouragement should ALWAYS be set (default to a forward-leaning push: "One more rep and this lands."); densityHint defaults toward "standard"; restRecommendation phrasing is firmer ("you're crowding the limit — pull back tomorrow").
+- QUIET: encouragement = null unless the moment is celebratory; densityHint defaults toward "spacious"; restRecommendation = null (silent treatment).
 
 Output: ONLY the JSON.`;
 

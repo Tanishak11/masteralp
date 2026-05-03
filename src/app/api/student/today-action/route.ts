@@ -4,6 +4,7 @@ import { requireAuth, isErrorResponse } from "@/lib/api-utils";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { getDirectorPlan } from "@/lib/agents/director/runner";
+import { getPreferences } from "@/lib/services/preferences";
 
 /**
  * GET /api/student/today-action — Phase 17 P17/2.
@@ -33,6 +34,26 @@ export async function GET() {
   const auth = await requireAuth("STUDENT");
   if (isErrorResponse(auth)) return auth;
   const { userId } = auth;
+
+  // Phase 24 (Pillar 10) — pause guard. When the student set a pause
+  // in /coach > settings, suppress the action hero entirely. The
+  // ReengagementBanner at the top of /today already shows the
+  // "Atlas is paused" message; rendering an action below it would
+  // be duplicate signal AND defeat the pause's purpose. Skipping
+  // here also avoids the (heavier) getDirectorPlan call below.
+  const prefs = await getPreferences(userId).catch((err) => {
+    logger.warn("/today-action: preferences read failed", {
+      userId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  });
+  if (prefs?.pauseUntil) {
+    const pauseMs = new Date(prefs.pauseUntil).getTime();
+    if (Number.isFinite(pauseMs) && pauseMs > Date.now()) {
+      return NextResponse.json({ hasAction: false, paused: true });
+    }
+  }
 
   // Pick the most recently touched course. Latest session beats
   // latest enrollment so a student returning after a week lands on

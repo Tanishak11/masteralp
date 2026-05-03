@@ -5,6 +5,7 @@ import { requireAuth, isErrorResponse, parseBody } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
 import { councilCall } from "@/lib/agents/council/dispatch";
 import { coachTodayAgent } from "@/lib/agents/definitions/council/coach-today";
+import { getStudentTone } from "@/lib/services/emotional-tone";
 
 /**
  * POST /api/student/today-line — Phase 17 P17/7.
@@ -37,6 +38,10 @@ export async function POST(req: Request) {
   const parsed = await parseBody(req, inputSchema);
   if (parsed instanceof NextResponse) return parsed;
 
+  // Pillar 8 wire-up: read the student's tone preference and pass it
+  // through. Default WARM matches the agent input-schema default.
+  const tone = await getStudentTone(userId);
+
   try {
     const result = await councilCall({
       agent: coachTodayAgent,
@@ -47,6 +52,7 @@ export async function POST(req: Request) {
         estimatedMinutes: parsed.estimatedMinutes,
         confidencePct: parsed.confidencePct,
         courseName: parsed.courseName,
+        tone,
       },
     });
 

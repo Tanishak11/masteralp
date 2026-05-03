@@ -23,6 +23,7 @@ import { pedagogueAgent } from "@/lib/agents/definitions/council/pedagogue";
 import { curatorAgent } from "@/lib/agents/definitions/council/curator";
 import { diagnosticianAgent } from "@/lib/agents/definitions/council/diagnostician";
 import { coachAgent } from "@/lib/agents/definitions/council/coach";
+import { getStudentTone } from "@/lib/services/emotional-tone";
 import {
   findNextExamForConcept,
   type NextExamForConcept,
@@ -180,21 +181,27 @@ export async function* streamAnalysisCard(
     },
   });
 
-  const coachPromise = councilCall({
-    agent: coachAgent,
-    ctx,
-    input: {
-      studentId: ctx.studentId,
-      courseId: ctx.courseId ?? "",
-      contextLine:
-        input.contextLine.slice(0, 280) ||
-        (input.isCorrect
-          ? `Student got "${truncate(conceptName, 80)}" right with ${confLikert}/5 confidence`
-          : `Student got "${truncate(conceptName, 80)}" wrong with ${confLikert}/5 confidence`),
-      streakDays: input.streakDays,
-      recentPaceMinutesPerDay: input.recentPaceMinutesPerDay,
-    },
-  });
+  // Pillar 8 — fetch tone preference (default WARM) and fold into the
+  // Coach input so encouragement copy + densityHint honor the student's
+  // setting from /coach > settings.
+  const coachPromise = getStudentTone(ctx.studentId).then((tonePreference) =>
+    councilCall({
+      agent: coachAgent,
+      ctx,
+      input: {
+        studentId: ctx.studentId,
+        courseId: ctx.courseId ?? "",
+        contextLine:
+          input.contextLine.slice(0, 280) ||
+          (input.isCorrect
+            ? `Student got "${truncate(conceptName, 80)}" right with ${confLikert}/5 confidence`
+            : `Student got "${truncate(conceptName, 80)}" wrong with ${confLikert}/5 confidence`),
+        streakDays: input.streakDays,
+        recentPaceMinutesPerDay: input.recentPaceMinutesPerDay,
+        tonePreference,
+      },
+    }),
+  );
 
   const examPromise: Promise<NextExamForConcept | null> = input.conceptId
     ? findNextExamForConcept(input.conceptId, ctx.courseId ?? "")

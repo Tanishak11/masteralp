@@ -102,6 +102,18 @@ export type {
   CoachPatternsOutput,
 } from "./coach-patterns";
 
+// Phase 24 (Pillar 10) — Coach Dormant Re-entry. Personalized welcome
+// line on the ReengagementBanner after 14+ days away.
+export {
+  coachDormantReentryAgent,
+  coachDormantReentryInputSchema,
+  coachDormantReentryOutputSchema,
+} from "./coach-dormant-reentry";
+export type {
+  CoachDormantReentryInput,
+  CoachDormantReentryOutput,
+} from "./coach-dormant-reentry";
+
 export { examinerAgent, examinerInputSchema, examinerOutputSchema } from "./examiner";
 export type { ExaminerInput, ExaminerOutput } from "./examiner";
 

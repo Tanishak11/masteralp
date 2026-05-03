@@ -21,6 +21,7 @@ import type {
   ConceptAtRisk,
   MisconceptionCluster,
   PredictedScoreDistribution,
+  StrategistSuppression,
   SuggestedIntervention,
   AtRiskStudent,
 } from "@/lib/types/cohort";
@@ -45,6 +46,10 @@ const DBSCAN_MIN_PTS = 3;
 const MEMORY_WINDOW_DAYS = 30;
 const ERRORTYPE_WINDOW_DAYS = 14;
 const UPCOMING_ASSESSMENT_HORIZON_DAYS = 21;
+/// Pillar 10 — skip the Class Strategist call when an assessment closes
+/// within this window. Avoids piling fresh "do this for your students"
+/// nudges on top of exam-week stress.
+const STRATEGIST_EXAM_SUPPRESS_DAYS = 3;
 
 export interface RegenerateArgs {
   courseId: string;
@@ -192,55 +197,81 @@ export async function regenerateCohortSnapshot(
   // ── Class Strategist (suggested interventions) ──────────────────────
   let suggestedInterventions: SuggestedIntervention[] = [];
   let strategistVersion = "v1";
-  try {
-    const conceptMaterials = await fetchConceptMaterials({
+  let strategistSuppressed: StrategistSuppression | null = null;
+
+  // Pillar 10 cohort-pause: don't ask the Strategist for fresh "do this
+  // Tuesday" nudges when the cohort is staring down an imminent exam.
+  // Sorted-by-closesAt-asc means assessments[0] is the soonest.
+  const nearestExamDays =
+    assessments.length > 0 ? daysFromNow(assessments[0].dueDate) : null;
+  const examWeekActive =
+    nearestExamDays !== null &&
+    nearestExamDays >= 0 &&
+    nearestExamDays <= STRATEGIST_EXAM_SUPPRESS_DAYS;
+
+  if (examWeekActive && assessments.length > 0) {
+    strategistSuppressed = {
+      reason: "exam_week",
+      nextAssessmentTitle: assessments[0].title,
+      daysUntil: nearestExamDays!,
+    };
+    strategistVersion = "v1:exam-week-suppressed";
+    logger.info("class-strategist suppressed: exam_week", {
       courseId: args.courseId,
-      conceptIds: conceptsAtRisk.slice(0, 10).map((c) => c.conceptId),
+      nextAssessment: assessments[0].title,
+      daysUntil: nearestExamDays,
     });
-    const strategistResult = await councilCall({
-      agent: classStrategistAgent,
-      ctx: {
-        studentId: args.triggeredByUserId ?? `cohort-cron-${args.courseId}`,
+  } else {
+    try {
+      const conceptMaterials = await fetchConceptMaterials({
         courseId: args.courseId,
-        universityId: course.universityId ?? null,
-      },
-      input: {
+        conceptIds: conceptsAtRisk.slice(0, 10).map((c) => c.conceptId),
+      });
+      const strategistResult = await councilCall({
+        agent: classStrategistAgent,
+        ctx: {
+          studentId: args.triggeredByUserId ?? `cohort-cron-${args.courseId}`,
+          courseId: args.courseId,
+          universityId: course.universityId ?? null,
+        },
+        input: {
+          courseId: args.courseId,
+          courseName: course.title,
+          studentN,
+          misconceptionClusters: clusters.map((c) => ({
+            id: c.id,
+            label: c.label,
+            centroidConceptId: c.centroidConceptId,
+            centroidConceptName: c.centroidConceptName,
+            sharePct: c.sharePct,
+            trend7d: c.trend7d,
+          })),
+          conceptsAtRisk: conceptsAtRisk.map((c) => ({
+            conceptId: c.conceptId,
+            conceptName: c.conceptName,
+            avgPKnown: c.avgPKnown,
+            pctBelowProficient: c.pctBelowProficient,
+            daysUntilExam: c.daysUntilExam,
+            severity: c.severity,
+          })),
+          upcomingAssessments: assessments.slice(0, 8).map((a) => ({
+            title: a.title,
+            dueDate: a.dueDate.toISOString(),
+            conceptIds: a.conceptIds.slice(0, 50),
+          })),
+          conceptMaterials,
+        },
+      });
+      suggestedInterventions = mapStrategistOutput(strategistResult.output);
+      if (strategistResult.promptVersion) {
+        strategistVersion = `v1:${strategistResult.promptVersion}`;
+      }
+    } catch (err) {
+      logger.warn("class-strategist failed; persisting snapshot without interventions", {
+        err: err instanceof Error ? err.message : String(err),
         courseId: args.courseId,
-        courseName: course.title,
-        studentN,
-        misconceptionClusters: clusters.map((c) => ({
-          id: c.id,
-          label: c.label,
-          centroidConceptId: c.centroidConceptId,
-          centroidConceptName: c.centroidConceptName,
-          sharePct: c.sharePct,
-          trend7d: c.trend7d,
-        })),
-        conceptsAtRisk: conceptsAtRisk.map((c) => ({
-          conceptId: c.conceptId,
-          conceptName: c.conceptName,
-          avgPKnown: c.avgPKnown,
-          pctBelowProficient: c.pctBelowProficient,
-          daysUntilExam: c.daysUntilExam,
-          severity: c.severity,
-        })),
-        upcomingAssessments: assessments.slice(0, 8).map((a) => ({
-          title: a.title,
-          dueDate: a.dueDate.toISOString(),
-          conceptIds: a.conceptIds.slice(0, 50),
-        })),
-        conceptMaterials,
-      },
-    });
-    suggestedInterventions = mapStrategistOutput(strategistResult.output);
-    if (strategistResult.promptVersion) {
-      strategistVersion = `v1:${strategistResult.promptVersion}`;
+      });
     }
-  } catch (err) {
-    logger.warn("class-strategist failed; persisting snapshot without interventions", {
-      err: err instanceof Error ? err.message : String(err),
-      courseId: args.courseId,
-    });
   }
 
   // ── Persist + audit ─────────────────────────────────────────────────
@@ -256,6 +287,7 @@ export async function regenerateCohortSnapshot(
     conceptsAtRisk,
     suggestedInterventions,
     atRiskStudents,
+    strategistSuppressed,
   };
 
   const latencyMs = Date.now() - startedAt;

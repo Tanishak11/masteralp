@@ -78,6 +78,11 @@ export const coachPatternsInputSchema = z.object({
       }),
     )
     .max(5),
+  /** Phase 22 (Pillar 8) — emotional tone preference. Modulates the
+   *  bullet phrasing without changing the underlying observations.
+   *  Default WARM matches `getStudentTone`'s fallback so callers that
+   *  don't yet pass tone keep working unchanged. */
+  tone: z.enum(["DIRECT", "WARM", "COACH", "QUIET"]).default("WARM"),
 });
 
 export type CoachPatternsInput = z.infer<typeof coachPatternsInputSchema>;
@@ -111,6 +116,12 @@ Hard rules:
 - Coach voice: warm + concrete + matter-of-fact. The student is a co-investigator of their own mind, not a subject being lectured.
 - BANNED: "great", "amazing", "fantastic", "you should", "you need to", "make sure", emoji, exclamation chains.
 - If the input is too thin to write 2 honest bullets (no calibration data + no rhythms data + no recent sessions), return JSON with bullets: [] and the page will fall back to a calm cold-start.
+
+TONE MODULATION (the student picked this in /coach > settings):
+- DIRECT: drop the "We'll lean on those" / "would close most of that gap" softeners. State observation + actionable next step, period.
+- WARM (default): rules above unchanged.
+- COACH: each bullet ends with a forward-leaning push ("Lock that gap by Friday."). Still ≤ 200 chars per bullet.
+- QUIET: cap at 2 bullets (not 3), each ≤ 130 chars. State the observation; skip the consequence clause unless the data demands it.
 
 Output: ONLY the JSON: { "bullets": ["...", "..."] }`;
 
