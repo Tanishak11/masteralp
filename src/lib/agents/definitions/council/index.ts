@@ -91,6 +91,17 @@ export {
 } from "./lecture-prep";
 export type { LecturePrepInput, LecturePrepOutput } from "./lecture-prep";
 
+// Phase 22 (Pillar 4) — Coach Patterns. "Atlas has noticed…" bullets on /coach.
+export {
+  coachPatternsAgent,
+  coachPatternsInputSchema,
+  coachPatternsOutputSchema,
+} from "./coach-patterns";
+export type {
+  CoachPatternsInput,
+  CoachPatternsOutput,
+} from "./coach-patterns";
+
 export { examinerAgent, examinerInputSchema, examinerOutputSchema } from "./examiner";
 export type { ExaminerInput, ExaminerOutput } from "./examiner";
 
