@@ -60,6 +60,25 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
   const streamingCitationsRef = useRef<Map<string, Citation>>(new Map());
   const streamingProvenanceRef = useRef<ProvenanceLevel | null>(null);
 
+  // Phase 23 (Pillar 5) P-read/3 — one-shot seed handoff from another
+  // surface (currently the Read-Along "I'm confused" button). The
+  // setter writes to `tutor-seed:<courseId>` and we consume + clear
+  // here so a refresh doesn't re-trigger the prefill. Runs after
+  // hydration so we don't fight the persisted thread restore.
+  useEffect(() => {
+    if (hydrating) return;
+    if (typeof window === "undefined") return;
+    const key = `tutor-seed:${courseId}`;
+    const seed = window.sessionStorage.getItem(key);
+    if (seed && !input) {
+      setInput(seed);
+      window.sessionStorage.removeItem(key);
+    }
+    // Intentionally exclude `input` from deps: we only want to seed
+    // ONCE post-hydration, not every keystroke.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hydrating, courseId]);
+
   // Hydrate persisted thread on mount so refresh / coming back later picks
   // up where the student left off, scoped per (course, mode).
   useEffect(() => {
