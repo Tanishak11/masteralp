@@ -196,7 +196,11 @@ export function PerQuestionLoop({
   }, [feedback, question.id]);
 
   // Reset transient state when the question changes (next-question
-  // promotion). The analyzeFiredFor ref naturally handles re-fires.
+  // promotion). Also reset `analyzeFiredFor` — otherwise a brief
+  // question.id flicker (e.g., the orchestrator's mutation race) clears
+  // analysisData here but leaves analyzeFiredFor pointed at the old
+  // question, which makes the analyze useEffect early-return and never
+  // re-fire the fetch. The student then sees feedback but no card.
   useEffect(() => {
     setSelectedIndex(null);
     setTextAnswer("");
@@ -207,6 +211,7 @@ export function PerQuestionLoop({
     setWorkedExample(null);
     setWorkedExampleLoading(false);
     answeredQuestionIdRef.current = null;
+    analyzeFiredFor.current = null;
   }, [question.id]);
 
   const handleAttemptStrategy = useCallback(

@@ -137,9 +137,17 @@ export function SessionStageOrchestrator({
       // resolves — the mutation's onSuccess swaps queryData to the
       // next unanswered question, and we want the analysis card to
       // render against the question the student actually answered.
+      // Set `answeredQuestion` BEFORE awaiting so the re-render
+      // triggered by the mutation's setQueryData (which advances
+      // currentQuestion) doesn't briefly flip displayQuestion to the
+      // next question. That intermediate render would tear PerQuestionLoop's
+      // question.id, fire its reset effect, clear analysisData, and
+      // because analyzeFiredFor isn't reset the analyze fetch never
+      // re-fires — leaving the student stuck on a green-highlighted
+      // option with no card.
       const snapshot = data?.currentQuestion ?? null;
-      const result = await session.answerQuestion.mutateAsync(answer);
       if (snapshot) setAnsweredQuestion(snapshot);
+      const result = await session.answerQuestion.mutateAsync(answer);
       setFeedback(result.feedback);
       return result.feedback;
     },
