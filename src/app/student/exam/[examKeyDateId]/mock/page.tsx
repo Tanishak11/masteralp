@@ -4,6 +4,7 @@ import { use, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 
+import { useAtlasMindSilence } from "@/components/atlas-mind/AtlasMindSilenceContext";
 import { logger } from "@/lib/logger";
 import { cn } from "@/lib/utils";
 
@@ -76,6 +77,11 @@ export default function MockExamPage({
 }) {
   const { examKeyDateId } = use(params);
   const router = useRouter();
+
+  // No Atlas mid-test — silence the floating Mind panel for the
+  // lifetime of this surface. The /review post-exam route doesn't
+  // mount this hook, so Atlas comes back there.
+  useAtlasMindSilence();
 
   const [data, setData] = useState<LoadResponse | null>(null);
   const [answers, setAnswers] = useState<Record<number, number>>({});
