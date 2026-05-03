@@ -1,12 +1,19 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { usePathname } from "next/navigation";
 import { Activity, ChevronDown, ChevronUp, X } from "lucide-react";
 import { AtlasMascot, type MascotPose } from "@/components/mascot/AtlasMascot";
 import { MindActivityFeed } from "./MindActivityFeed";
 import { usePreferences } from "@/hooks/use-preferences";
 import { cn } from "@/lib/utils";
 import type { MindActivity } from "@/lib/services/atlas-mind/activity-stream";
+
+/** Pathnames where Atlas Mind must stay silent.
+ *  P20/3c: the mock-exam taking surface needs the "no Atlas mid-test"
+ *  guarantee. The review page is post-exam, so Atlas can come back
+ *  there. Match exact `/student/exam/[id]/mock` (no trailing /review). */
+const SILENT_PATH_RE = /^\/student\/exam\/[^/]+\/mock$/;
 
 /**
  * UX Wave 7 — Atlas Mind panel (replaces the W3 teaser).
@@ -30,8 +37,10 @@ export function AtlasMindPanel() {
   const [connected, setConnected] = useState(false);
   const sourceRef = useRef<EventSource | null>(null);
 
+  const pathname = usePathname();
+  const silentPath = pathname ? SILENT_PATH_RE.test(pathname) : false;
   const paused = preferences?.privacy.pauseAtlas ?? false;
-  const hidden = dismissed || paused;
+  const hidden = dismissed || paused || silentPath;
 
   useEffect(() => {
     if (hidden) {

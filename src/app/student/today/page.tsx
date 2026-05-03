@@ -2,15 +2,17 @@ import { YesterdayCard } from "@/components/today/YesterdayCard";
 import { TodayActionCard } from "@/components/today/TodayActionCard";
 import { HorizonCard } from "@/components/today/HorizonCard";
 import { PreLectureBanner } from "@/components/today/PreLectureBanner";
+import { ExamRunwayCard } from "@/components/today/ExamRunwayCard";
 
 /**
- * /student/today — Phase 17 (P17/1 + P17/2 + P17/3 + P17/4).
+ * /student/today — Phase 17 + P20 (Pillar 6 entry).
  *
  * The daily front door above Path. Stack:
  *   - PreLectureBanner    (P17/4) — only renders when a lecture is ≤ 6h away
  *   - YesterdayCard       (P17/1) — most recent completed session recap
  *                                   + cross-course streak chip (P17/4)
  *   - TodayActionCard     (P17/2) — current path-plan hero action
+ *   - ExamRunwayCard      (P20)   — only renders when an exam is ≤ 14d away
  *   - HorizonCard         (P17/3) — next 5 upcoming syllabus key-dates
  */
 export default function TodayPage() {
@@ -34,6 +36,7 @@ export default function TodayPage() {
       <div className="space-y-6">
         <YesterdayCard />
         <TodayActionCard />
+        <ExamRunwayCard />
         <HorizonCard />
       </div>
     </main>
