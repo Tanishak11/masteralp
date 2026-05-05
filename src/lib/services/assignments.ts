@@ -873,7 +873,7 @@ export async function getMySubmission(
       include: submissionInclude(),
     });
   }
-  return submission ? mapSubmission(submission) : null;
+  return submission ? await mapSubmission(submission) : null;
 }
 
 function submissionInclude() {
@@ -891,6 +891,7 @@ function submissionInclude() {
             processingStatus: true,
             analysisStatus: true,
             createdAt: true,
+            storagePath: true,
           },
         },
       },
@@ -915,12 +916,40 @@ type SubmissionRow = NonNullable<
       processingStatus: string;
       analysisStatus: string;
       createdAt: Date;
+      storagePath: string;
     };
   }>;
   generatedQuizzes: { id: string; title: string; status: string }[];
 };
 
-function mapSubmission(s: SubmissionRow): SubmissionSummary {
+async function mapSubmission(s: SubmissionRow): Promise<SubmissionSummary> {
+  const storage = getStorage();
+  const files = await Promise.all(
+    s.files.map(async (f) => {
+      let downloadUrl: string | null = null;
+      try {
+        downloadUrl = await storage.getSignedUrl(f.material.storagePath, 3600);
+      } catch (err) {
+        logger.warn("assignments.mapSubmission: getSignedUrl failed", {
+          submissionId: s.id,
+          fileId: f.id,
+          materialId: f.materialId,
+          err: err instanceof Error ? err.message : String(err),
+        });
+      }
+      return {
+        id: f.id,
+        materialId: f.materialId,
+        title: f.material.title,
+        originalFileName: f.material.originalFileName,
+        fileSize: f.material.fileSize,
+        processingStatus: f.material.processingStatus as never,
+        analysisStatus: f.material.analysisStatus as never,
+        uploadedAt: f.material.createdAt.toISOString(),
+        downloadUrl,
+      };
+    })
+  );
   return {
     id: s.id,
     assignmentId: s.assignmentId,
@@ -929,16 +958,7 @@ function mapSubmission(s: SubmissionRow): SubmissionSummary {
     updatedAt: s.updatedAt.toISOString(),
     group: s.group ? { id: s.group.id, name: s.group.name } : null,
     submitter: { id: s.submitter.id, name: s.submitter.name },
-    files: s.files.map((f) => ({
-      id: f.id,
-      materialId: f.materialId,
-      title: f.material.title,
-      originalFileName: f.material.originalFileName,
-      fileSize: f.material.fileSize,
-      processingStatus: f.material.processingStatus as never,
-      analysisStatus: f.material.analysisStatus as never,
-      uploadedAt: f.material.createdAt.toISOString(),
-    })),
+    files,
     generatedQuizzes: s.generatedQuizzes.map((q) => ({
       id: q.id,
       title: q.title,
@@ -1088,7 +1108,7 @@ export async function listSubmissionsForProfessor(
     include: submissionInclude(),
     orderBy: { submittedAt: "desc" },
   });
-  const submissions = subs.map(mapSubmission);
+  const submissions = await Promise.all(subs.map(mapSubmission));
 
   if (a.mode === AssignmentMode.GROUP) {
     const allGroups = await db.assignmentGroup.findMany({

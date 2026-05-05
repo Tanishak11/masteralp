@@ -105,9 +105,20 @@ export function SubmissionsList({
                         {file ? (
                           <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
                             <FileText className="h-3.5 w-3.5" />
-                            <span className="truncate">
-                              {file.originalFileName}
-                            </span>
+                            {file.downloadUrl ? (
+                              <a
+                                href={file.downloadUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="truncate font-medium text-primary underline-offset-4 hover:underline"
+                              >
+                                {file.originalFileName}
+                              </a>
+                            ) : (
+                              <span className="truncate" title="File link unavailable — re-upload may be needed">
+                                {file.originalFileName}
+                              </span>
+                            )}
                             <span>·</span>
                             <span>
                               {fileReady

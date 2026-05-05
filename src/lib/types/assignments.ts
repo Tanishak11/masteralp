@@ -99,6 +99,11 @@ export interface SubmissionFileSummary {
   processingStatus: MaterialProcessingStatus;
   analysisStatus: MaterialAnalysisStatus;
   uploadedAt: string;
+  /// Time-limited signed URL to the original file in object storage.
+  /// Null when the storage backend cannot produce a signed URL (e.g. file
+  /// missing or transient backend error) — the UI should disable open/download
+  /// rather than 500.
+  downloadUrl: string | null;
 }
 
 export interface SubmissionSummary {
