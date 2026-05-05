@@ -838,6 +838,46 @@ export async function professorDeleteGroup(
   await db.assignmentGroup.delete({ where: { id: groupId } });
 }
 
+export async function professorAddGroupMember(
+  assignmentId: string,
+  groupId: string,
+  studentId: string,
+  professorId: string
+) {
+  await assertProfessorOwnsAssignment(assignmentId, professorId);
+  const a = await db.assignment.findUnique({
+    where: { id: assignmentId },
+    select: { mode: true, maxGroupSize: true, courseId: true },
+  });
+  if (!a || a.mode !== AssignmentMode.GROUP) {
+    throw new AssignmentError("Assignment is not a group assignment", 400);
+  }
+  const g = await db.assignmentGroup.findUnique({
+    where: { id: groupId },
+    select: { assignmentId: true, _count: { select: { members: true } } },
+  });
+  if (!g || g.assignmentId !== assignmentId) {
+    throw new AssignmentError("Group not found", 404);
+  }
+  if (a.maxGroupSize && g._count.members >= a.maxGroupSize) {
+    throw new AssignmentError(
+      `Group is full (limit ${a.maxGroupSize})`,
+      400
+    );
+  }
+  const enrollment = await db.enrollment.findUnique({
+    where: { courseId_studentId: { courseId: a.courseId, studentId } },
+    select: { status: true },
+  });
+  if (!enrollment || enrollment.status !== "APPROVED") {
+    throw new AssignmentError("Student is not enrolled in this course", 400);
+  }
+  await assertNoExistingMembership(assignmentId, [studentId]);
+  await db.assignmentGroupMember.create({
+    data: { groupId, studentId },
+  });
+}
+
 // ── Submission upload + listing ─────────────────────────────────────────
 
 export async function getMySubmission(

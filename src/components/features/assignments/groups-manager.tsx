@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
-import { Trash2, Users, Sparkles, KeyRound } from "lucide-react";
+import { Trash2, Users, Sparkles, KeyRound, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 
 type Group = {
@@ -128,6 +128,25 @@ export function GroupsManager({
         throw new Error(data.error ?? "Failed");
       }
       toast.success("Group deleted");
+      router.refresh();
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed");
+    }
+  }
+
+  async function handleAddMember(groupId: string, studentId: string) {
+    if (!studentId) return;
+    try {
+      const res = await fetch(`${apiBase}/${groupId}/members`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ studentId }),
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error ?? "Failed");
+      }
+      toast.success("Student added to group");
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed");
@@ -262,6 +281,28 @@ export function GroupsManager({
                             {m.name}
                           </Badge>
                         ))}
+                      </div>
+                    )}
+                    {ungroupedStudents.length > 0 && (
+                      <div className="mt-3 flex items-center gap-2">
+                        <UserPlus className="h-3.5 w-3.5 text-muted-foreground" />
+                        <select
+                          aria-label={`Add a student to ${g.name}`}
+                          className="text-xs border rounded-md px-2 py-1 bg-background"
+                          value=""
+                          onChange={(e) => {
+                            const studentId = e.target.value;
+                            e.target.value = "";
+                            void handleAddMember(g.id, studentId);
+                          }}
+                        >
+                          <option value="">Add a student…</option>
+                          {ungroupedStudents.map((s) => (
+                            <option key={s.id} value={s.id}>
+                              {s.name} ({s.email})
+                            </option>
+                          ))}
+                        </select>
                       </div>
                     )}
                   </div>
