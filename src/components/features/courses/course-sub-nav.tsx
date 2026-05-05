@@ -10,6 +10,7 @@ type Tab = { name: string; segment: string };
 const BASE_TABS: Tab[] = [
   { name: "Overview", segment: "" },
   { name: "Assessments", segment: "/assessments" },
+  { name: "Assignments", segment: "/assignments" },
   { name: "Students", segment: "/students" },
   { name: "Mastery", segment: "/mastery" },
   // Phase 13 — Class Brain dashboard. Sits between Mastery (single-

@@ -24,6 +24,7 @@ import {
   AlertCircle,
   Zap,
   ChevronRight,
+  FolderOpen,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { PerformanceTrend } from "@/components/features/analytics/performance-trend";
@@ -520,6 +521,26 @@ export default async function StudentCourseDetailPage({
           </CardContent>
         </Card>
       )}
+
+      <Card className="mb-6">
+        <CardContent className="flex items-center gap-4 py-4">
+          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary/10 text-primary shrink-0">
+            <FolderOpen className="h-5 w-5" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold">Assignments</p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Read the brief, join your group, and submit your work.
+            </p>
+          </div>
+          <Button asChild size="sm" variant="outline">
+            <Link href={`/student/courses/${courseId}/assignments`}>
+              View assignments
+              <ArrowRight className="ml-1.5 h-3.5 w-3.5" />
+            </Link>
+          </Button>
+        </CardContent>
+      </Card>
 
       <CourseLeaderboard courseId={courseId} />
 
