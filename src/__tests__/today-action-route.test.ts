@@ -94,7 +94,7 @@ describe("GET /api/student/today-action — lightSessionsUntil cap", () => {
   it("returns the Tactician's estimatedMinutes unchanged when no pref is set", async () => {
     happyPathDefaults({ estimatedMinutes: 25, prefs: {} });
 
-    const res = await GET();
+    const res = await GET(new Request("https://test.local/api/student/today-action"));
     const body = (await res.json()) as {
       hasAction: boolean;
       action: { estimatedMinutes: number };
@@ -113,7 +113,7 @@ describe("GET /api/student/today-action — lightSessionsUntil cap", () => {
       prefs: { lightSessionsUntil: future },
     });
 
-    const res = await GET();
+    const res = await GET(new Request("https://test.local/api/student/today-action"));
     const body = (await res.json()) as {
       action: { estimatedMinutes: number };
       lightenedFor: string | null;
@@ -130,7 +130,7 @@ describe("GET /api/student/today-action — lightSessionsUntil cap", () => {
       prefs: { lightSessionsUntil: future },
     });
 
-    const res = await GET();
+    const res = await GET(new Request("https://test.local/api/student/today-action"));
     const body = (await res.json()) as {
       action: { estimatedMinutes: number };
       lightenedFor: string | null;
@@ -147,7 +147,7 @@ describe("GET /api/student/today-action — lightSessionsUntil cap", () => {
       prefs: { lightSessionsUntil: past },
     });
 
-    const res = await GET();
+    const res = await GET(new Request("https://test.local/api/student/today-action"));
     const body = (await res.json()) as {
       action: { estimatedMinutes: number };
       lightenedFor: string | null;
@@ -164,7 +164,7 @@ describe("GET /api/student/today-action — lightSessionsUntil cap", () => {
       lightSessionsUntil: future,
     });
 
-    const res = await GET();
+    const res = await GET(new Request("https://test.local/api/student/today-action"));
     const body = (await res.json()) as { hasAction: boolean; paused?: boolean };
 
     expect(body.hasAction).toBe(false);
