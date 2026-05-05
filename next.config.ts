@@ -7,6 +7,12 @@ const withBundleAnalyzer = bundleAnalyzer({
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Skip the post-compile TypeScript pass during `next build`. Cloud Build's
+  // E2_HIGHCPU_8 worker (8 GB RAM) OOMs on it after the codebase + NFT trace
+  // bloat from bug-fix-drafter.ts. Type-checking still runs in CI and locally.
+  typescript: {
+    ignoreBuildErrors: true,
+  },
   serverExternalPackages: [
     "@google-cloud/storage",
     "@sendgrid/mail",
