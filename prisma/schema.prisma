@@ -671,6 +671,12 @@ model User {
   mockExamPapers           MockExamPaper[]
   emotionalToneSetting     EmotionalToneSetting?
 
+  /// Hackathon Assignments MVP — group memberships, submissions submitted,
+  /// and chat history for assignments.
+  assignmentGroupMemberships AssignmentGroupMember[]
+  assignmentSubmissions      AssignmentSubmission[]  @relation("AssignmentSubmissionSubmitter")
+  assignmentChatMessages     AssignmentChatMessage[] @relation("AssignmentChatUser")
+
   @@index([universityId])
   @@index([role])
   @@index([approvalStatus, role])
@@ -791,6 +797,9 @@ model Course {
   knowledgeMapSnapshots   KnowledgeMapSnapshot[]
   cohortResponseTimeStats CohortResponseTimeStats[]
   notebookEntries         NotebookEntry[]
+
+  /// Hackathon Assignments MVP — course-scoped assignments + submissions.
+  assignments Assignment[]
 
   @@unique([code, term, universityId])
   /// Phase 17 — partial unique index on (ltiPlatformId, ltiContextId)
@@ -1073,19 +1082,27 @@ model Assessment {
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
 
-  course           Course                      @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  policy           AssessmentPolicy?
-  questions        Question[]
-  attempts         AssessmentAttempt[]
-  retakes          RetakeVersion[]
-  generationConfig AssessmentGenerationConfig?
-  materialLinks    AssessmentMaterial[]
-  syllabusKeyDates SyllabusKeyDate[]
-  classReviews     AssessmentClassReview[]
+  /// Hackathon Assignments MVP — when this assessment was generated from a
+  /// student team's submission, this points back to the source submission.
+  /// Null for normal professor-authored assessments; existing flows are
+  /// unaffected.
+  assignmentSubmissionId String?
+
+  course               Course                      @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  policy               AssessmentPolicy?
+  questions            Question[]
+  attempts             AssessmentAttempt[]
+  retakes              RetakeVersion[]
+  generationConfig     AssessmentGenerationConfig?
+  materialLinks        AssessmentMaterial[]
+  syllabusKeyDates     SyllabusKeyDate[]
+  classReviews         AssessmentClassReview[]
+  assignmentSubmission AssignmentSubmission?       @relation("AssessmentFromSubmission", fields: [assignmentSubmissionId], references: [id], onDelete: SetNull)
 
   @@index([courseId])
   @@index([courseId, status])
   @@index([status])
+  @@index([assignmentSubmissionId])
   @@map("assessments")
 }
 
@@ -1625,6 +1642,11 @@ model Material {
 
   /// Path 100× — Pillar 5 (Read-Along) engagement event back-relation.
   materialEngagementEvents MaterialEngagementEvent[]
+
+  /// Hackathon Assignments MVP — back-relations for assignment instructions
+  /// PDFs and student submission files.
+  assignmentInstructionsFor Assignment?               @relation("AssignmentInstructionsMaterial")
+  assignmentSubmissionFile  AssignmentSubmissionFile? @relation("AssignmentSubmissionFileMaterial")
 
   @@index([userId])
   @@index([userId, processingStatus])
@@ -4654,4 +4676,165 @@ model EmotionalToneSetting {
   student User @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@map("emotional_tone_settings")
+}
+
+// ─── ASSIGNMENTS (Hackathon MVP) ─────────────────────────────────────────────
+//
+// Course-scoped assignments: professor uploads a slide-deck PDF (instructions),
+// students join groups (or work individually), upload their own PDF as the
+// submission, and the professor generates a draft Assessment (3 MCQs from
+// content + 2 fixed open-ended questions) for the class to take.
+//
+// Reuses Material for file storage/parse/analysis and Assessment for the
+// generated quiz. New tables only cover assignment + group + submission +
+// chat metadata.
+
+enum AssignmentStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum AssignmentMode {
+  INDIVIDUAL
+  GROUP
+}
+
+enum GroupCreationMode {
+  PROFESSOR_CREATED
+  SELF_ASSIGN
+  AUTO_GENERATED
+}
+
+enum AssignmentSubmissionStatus {
+  SUBMITTED
+  LOCKED
+}
+
+model Assignment {
+  id                                   String             @id @default(cuid())
+  courseId                             String
+  title                                String
+  /// Markdown allowed. Used as fallback when no instructions PDF is present
+  /// or while the PDF is still being analyzed.
+  instructionsText                     String             @default("")
+  /// Optional uploaded instructions PDF. Runs through the existing Material
+  /// pipeline so we get extraction + AI insight for student-facing breakdown.
+  instructionsMaterialId               String?            @unique
+  /// When false (default), students NEVER see the original PDF — only the
+  /// AI-derived breakdown. When true, the original file link is rendered.
+  instructionMaterialVisibleToStudents Boolean            @default(false)
+  /// Display only in MVP — no late-submission logic.
+  dueAt                                DateTime?
+  status                               AssignmentStatus   @default(DRAFT)
+  mode                                 AssignmentMode     @default(GROUP)
+  /// Only meaningful when mode = GROUP.
+  groupCreationMode                    GroupCreationMode?
+  maxGroupSize                         Int?               @default(6)
+  submissionsLocked                    Boolean            @default(false)
+  chatEnabled                          Boolean            @default(true)
+  createdAt                            DateTime           @default(now())
+  updatedAt                            DateTime           @updatedAt
+
+  course               Course                  @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  instructionsMaterial Material?               @relation("AssignmentInstructionsMaterial", fields: [instructionsMaterialId], references: [id], onDelete: SetNull)
+  groups               AssignmentGroup[]
+  submissions          AssignmentSubmission[]
+  chatMessages         AssignmentChatMessage[]
+
+  @@index([courseId, status])
+  @@map("assignments")
+}
+
+model AssignmentGroup {
+  id           String   @id @default(cuid())
+  assignmentId String
+  name         String
+  /// Only set when groupCreationMode = SELF_ASSIGN. Globally unique so a
+  /// student can join purely by code without scoping.
+  joinCode     String?  @unique
+  createdAt    DateTime @default(now())
+
+  assignment Assignment              @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  members    AssignmentGroupMember[]
+  submission AssignmentSubmission?
+
+  @@index([assignmentId])
+  @@map("assignment_groups")
+}
+
+model AssignmentGroupMember {
+  groupId   String
+  studentId String
+  joinedAt  DateTime @default(now())
+
+  group   AssignmentGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  student User            @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, studentId])
+  // App layer enforces "one group per student per assignment" — no DB-level
+  // unique on (assignmentId, studentId) because assignmentId lives on the
+  // group, not the membership row.
+  @@index([studentId])
+  @@map("assignment_group_members")
+}
+
+model AssignmentSubmission {
+  id           String                     @id @default(cuid())
+  assignmentId String
+  /// The student who actually uploaded. For group assignments, every group
+  /// member is implicitly attached via groupId; submitterId is just the one
+  /// who clicked submit.
+  submitterId  String
+  /// Null for INDIVIDUAL mode. Unique so a group can have at most one
+  /// submission for an assignment (the "shared submission" invariant).
+  groupId      String?                    @unique
+  status       AssignmentSubmissionStatus @default(SUBMITTED)
+  submittedAt  DateTime                   @default(now())
+  updatedAt    DateTime                   @updatedAt
+
+  assignment       Assignment                 @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  submitter        User                       @relation("AssignmentSubmissionSubmitter", fields: [submitterId], references: [id])
+  group            AssignmentGroup?           @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  files            AssignmentSubmissionFile[]
+  generatedQuizzes Assessment[]               @relation("AssessmentFromSubmission")
+
+  /// For INDIVIDUAL mode, ensures one submission per (assignment, student).
+  /// For GROUP mode the group constraint above governs uniqueness; the
+  /// submitterId may repeat across assignments which is fine.
+  @@unique([assignmentId, submitterId], name: "uniq_assignment_individual_submission")
+  @@index([assignmentId])
+  @@map("assignment_submissions")
+}
+
+model AssignmentSubmissionFile {
+  id           String   @id @default(cuid())
+  submissionId String
+  /// FK into Material — gives us free file storage, extraction, chunks, and
+  /// AI analysis without rebuilding the pipeline.
+  materialId   String   @unique
+  createdAt    DateTime @default(now())
+
+  submission AssignmentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  material   Material             @relation("AssignmentSubmissionFileMaterial", fields: [materialId], references: [id], onDelete: Cascade)
+
+  @@index([submissionId])
+  @@map("assignment_submission_files")
+}
+
+/// Per-student chat history for an assignment. Chat is per-student even for
+/// group assignments — group members don't see each other's prompts.
+model AssignmentChatMessage {
+  id           String   @id @default(cuid())
+  assignmentId String
+  userId       String
+  /// "user" | "assistant"
+  role         String
+  content      String
+  createdAt    DateTime @default(now())
+
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  user       User       @relation("AssignmentChatUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([assignmentId, userId, createdAt])
+  @@map("assignment_chat_messages")
 }
