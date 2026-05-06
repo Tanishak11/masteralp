@@ -1,6 +1,4 @@
 import { YesterdayCard } from "@/components/today/YesterdayCard";
-import { TodayActionCard } from "@/components/today/TodayActionCard";
-import { HorizonCard } from "@/components/today/HorizonCard";
 import { ExamRunwayCard } from "@/components/today/ExamRunwayCard";
 import { StressfulWeekCard } from "@/components/today/StressfulWeekCard";
 import { PreLectureBanner } from "@/components/today/PreLectureBanner";
@@ -9,18 +7,24 @@ import { AbandonedSessionCard } from "@/components/today/AbandonedSessionCard";
 /**
  * CourseTodayPage — course-scoped variant of `/student/today`.
  *
- * Rendered by `/student/courses/[courseId]/mastery-path/today`. Same
- * layout as the standalone Today, but every card that fans out across
- * enrolled courses (StressfulWeek, Horizon, ExamRunway, TodayAction,
- * Yesterday) is passed the `courseId` so it filters to a single
- * course on the API side. Without this, opening BUS 284's Today tab
- * would surface BUS 290's deadlines / sessions / runways.
+ * Rendered by `/student/courses/[courseId]/mastery-path/today`. The
+ * Path tab is now the "what to do right now" cockpit (anchor + 3-stage
+ * ritual + horizon strip), so Today is reduced to the surfaces that
+ * are *not* about the next action:
+ *
+ *   - AbandonedSessionCard — resume a paused session
+ *   - StressfulWeekCard    — meta alert when the workload is dense
+ *   - PreLectureBanner     — banner if a lecture is within 2 hours
+ *   - YesterdayCard        — yesterday's recap + mastery deltas
+ *   - ExamRunwayCard       — focused exam-prep countdown
+ *
+ * Removed (now lived by Path):
+ *   - TodayActionCard      — Path's hero owns the next-action surface
+ *   - HorizonCard          — Path's HorizonStrip shows the week ahead
  *
  * Cards intentionally omitted vs the standalone Today:
- *   - ReengagementBanner — re-engagement is a user-level signal
- *   - EmotionalStateBanner — same
- * Those live on the global `/student/today` page; the course-scoped
- * tab stays focused on this course.
+ *   - ReengagementBanner / EmotionalStateBanner — user-level signals;
+ *     they live on the global `/student/today` page.
  */
 export function CourseTodayPage({ courseId }: { courseId: string }) {
   const today = new Date();
@@ -44,9 +48,7 @@ export function CourseTodayPage({ courseId }: { courseId: string }) {
 
       <div className="space-y-6">
         <YesterdayCard courseId={courseId} />
-        <TodayActionCard courseId={courseId} />
         <ExamRunwayCard courseId={courseId} />
-        <HorizonCard courseId={courseId} />
       </div>
     </main>
   );
