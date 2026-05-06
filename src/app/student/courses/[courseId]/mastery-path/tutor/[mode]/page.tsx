@@ -7,6 +7,7 @@ import { getTutorAgent } from "@/lib/agents/definitions/tutors";
 import { AtlasMascot } from "@/components/mascot/AtlasMascot";
 import { HomeworkClient } from "@/components/features/mastery-path/homework/HomeworkClient";
 import { TutorChat } from "@/components/features/mastery-path/tutor/TutorChat";
+import { QuizMode } from "@/components/features/tutor/modes/QuizMode";
 import { WorkAnalysisHistoryStrip } from "@/components/features/vision/WorkAnalysisHistoryStrip";
 import { getWorkAnalysisHistory } from "@/lib/services/work-analysis/history";
 
@@ -25,11 +26,11 @@ type Props = { params: Promise<{ courseId: string; mode: string }> };
  *
  * Today's lineup:
  *   - homework → photo+step analyzer (HomeworkClient + history strip)
- *   - explain | lost | quiz | cram | guide → TutorChat (chatbot fallback)
+ *   - quiz     → 5-question MCQ drill (QuizMode)
+ *   - explain | lost | cram | guide → TutorChat (chatbot fallback)
  *
- * Other tutor modes (Quiz drill, Cram flashcards, Explain markdown,
- * Lost diagnostic, Guide synthesis) are tracked in the plan and will
- * replace their chat fallbacks in subsequent waves.
+ * Remaining modes (Cram flashcards, Explain markdown, Lost diagnostic,
+ * Guide synthesis) replace their chat fallbacks in subsequent waves.
  */
 export default async function TutorModePage({ params }: Props) {
   const session = await auth();
@@ -59,12 +60,44 @@ export default async function TutorModePage({ params }: Props) {
     );
   }
 
+  if (mode === "quiz") {
+    return (
+      <QuizModeWrapper
+        courseId={enrollment.courseId}
+        agentLabel={agent.label}
+      />
+    );
+  }
+
   return (
     <div className="space-y-3">
       <div>
         <h1 className="text-xl font-semibold">{agent.label}</h1>
       </div>
       <TutorChat mode={mode} agentLabel={agent.label} courseId={enrollment.courseId} />
+    </div>
+  );
+}
+
+async function QuizModeWrapper({
+  courseId,
+  agentLabel,
+}: {
+  courseId: string;
+  agentLabel: string;
+}) {
+  const concepts = await db.concept.findMany({
+    where: { courseId },
+    select: { id: true, name: true },
+    orderBy: { sortOrder: "asc" },
+  });
+
+  return (
+    <div className="space-y-4">
+      <header>
+        <h1 className="text-xl font-semibold">{agentLabel}</h1>
+      </header>
+      <QuizMode courseId={courseId} concepts={concepts} />
     </div>
   );
 }
