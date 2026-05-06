@@ -9,6 +9,7 @@ import { HomeworkClient } from "@/components/features/mastery-path/homework/Home
 import { TutorChat } from "@/components/features/mastery-path/tutor/TutorChat";
 import { CramMode } from "@/components/features/tutor/modes/CramMode";
 import { ExplainMode } from "@/components/features/tutor/modes/ExplainMode";
+import { GuideMode } from "@/components/features/tutor/modes/GuideMode";
 import { LostMode } from "@/components/features/tutor/modes/LostMode";
 import { QuizMode } from "@/components/features/tutor/modes/QuizMode";
 import { buildKnowledgeMap } from "@/lib/services/knowledge-map-builder";
@@ -28,16 +29,17 @@ type Props = { params: Promise<{ courseId: string; mode: string }> };
  * through to `TutorChat` so existing flows keep working while the
  * structured replacements ship one at a time.
  *
- * Today's lineup:
+ * Today's lineup (every mode now has a structured surface):
  *   - homework → photo+step analyzer (HomeworkClient + history strip)
  *   - quiz     → 5-question MCQ drill (QuizMode)
  *   - cram     → flashcard deck with SM-2 review (CramMode)
  *   - explain  → grounded structured explanation (ExplainMode)
  *   - lost     → diagnostic prereq-walkback (LostMode)
- *   - guide    → TutorChat (chatbot fallback)
+ *   - guide    → long-form study guide with .md download (GuideMode)
  *
- * Remaining mode (Guide synthesis) replaces its chat fallback in a
- * subsequent wave.
+ * The `TutorChat` fallback remains available for any unknown mode key
+ * (e.g., experimental tutor agents added later) but no production mode
+ * dispatches to it.
  */
 export default async function TutorModePage({ params }: Props) {
   const session = await auth();
@@ -67,7 +69,12 @@ export default async function TutorModePage({ params }: Props) {
     );
   }
 
-  if (mode === "quiz" || mode === "cram" || mode === "explain") {
+  if (
+    mode === "quiz" ||
+    mode === "cram" ||
+    mode === "explain" ||
+    mode === "guide"
+  ) {
     return (
       <ConceptDrivenModeWrapper
         mode={mode}
@@ -142,7 +149,7 @@ async function ConceptDrivenModeWrapper({
   courseId,
   agentLabel,
 }: {
-  mode: "quiz" | "cram" | "explain";
+  mode: "quiz" | "cram" | "explain" | "guide";
   courseId: string;
   agentLabel: string;
 }) {
@@ -161,8 +168,10 @@ async function ConceptDrivenModeWrapper({
         <QuizMode courseId={courseId} concepts={concepts} />
       ) : mode === "cram" ? (
         <CramMode courseId={courseId} concepts={concepts} />
-      ) : (
+      ) : mode === "explain" ? (
         <ExplainMode courseId={courseId} concepts={concepts} />
+      ) : (
+        <GuideMode courseId={courseId} concepts={concepts} />
       )}
     </div>
   );
