@@ -9,7 +9,9 @@ import { HomeworkClient } from "@/components/features/mastery-path/homework/Home
 import { TutorChat } from "@/components/features/mastery-path/tutor/TutorChat";
 import { CramMode } from "@/components/features/tutor/modes/CramMode";
 import { ExplainMode } from "@/components/features/tutor/modes/ExplainMode";
+import { LostMode } from "@/components/features/tutor/modes/LostMode";
 import { QuizMode } from "@/components/features/tutor/modes/QuizMode";
+import { buildKnowledgeMap } from "@/lib/services/knowledge-map-builder";
 import { WorkAnalysisHistoryStrip } from "@/components/features/vision/WorkAnalysisHistoryStrip";
 import { getWorkAnalysisHistory } from "@/lib/services/work-analysis/history";
 
@@ -31,10 +33,11 @@ type Props = { params: Promise<{ courseId: string; mode: string }> };
  *   - quiz     → 5-question MCQ drill (QuizMode)
  *   - cram     → flashcard deck with SM-2 review (CramMode)
  *   - explain  → grounded structured explanation (ExplainMode)
- *   - lost | guide → TutorChat (chatbot fallback)
+ *   - lost     → diagnostic prereq-walkback (LostMode)
+ *   - guide    → TutorChat (chatbot fallback)
  *
- * Remaining modes (Lost diagnostic, Guide synthesis) replace their
- * chat fallbacks in subsequent waves.
+ * Remaining mode (Guide synthesis) replaces its chat fallback in a
+ * subsequent wave.
  */
 export default async function TutorModePage({ params }: Props) {
   const session = await auth();
@@ -74,12 +77,62 @@ export default async function TutorModePage({ params }: Props) {
     );
   }
 
+  if (mode === "lost") {
+    return (
+      <LostModeWrapper
+        courseId={enrollment.courseId}
+        studentId={session.user.id}
+        agentLabel={agent.label}
+      />
+    );
+  }
+
   return (
     <div className="space-y-3">
       <div>
         <h1 className="text-xl font-semibold">{agent.label}</h1>
       </div>
       <TutorChat mode={mode} agentLabel={agent.label} courseId={enrollment.courseId} />
+    </div>
+  );
+}
+
+async function LostModeWrapper({
+  courseId,
+  studentId,
+  agentLabel,
+}: {
+  courseId: string;
+  studentId: string;
+  agentLabel: string;
+}) {
+  let data;
+  try {
+    data = await buildKnowledgeMap({ studentId, courseId });
+  } catch (err) {
+    logger.error("/tutor/lost: knowledge-map build failed", {
+      courseId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return (
+      <div className="space-y-4">
+        <header>
+          <h1 className="text-xl font-semibold">{agentLabel}</h1>
+        </header>
+        <div className="rounded-xl border border-border bg-card p-6 text-sm text-muted-foreground">
+          Atlas couldn&apos;t build the concept map this time. Refresh in a
+          moment.
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-4">
+      <header>
+        <h1 className="text-xl font-semibold">{agentLabel}</h1>
+      </header>
+      <LostMode courseId={courseId} data={data} />
     </div>
   );
 }
