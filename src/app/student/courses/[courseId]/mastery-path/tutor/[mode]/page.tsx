@@ -8,6 +8,7 @@ import { AtlasMascot } from "@/components/mascot/AtlasMascot";
 import { HomeworkClient } from "@/components/features/mastery-path/homework/HomeworkClient";
 import { TutorChat } from "@/components/features/mastery-path/tutor/TutorChat";
 import { CramMode } from "@/components/features/tutor/modes/CramMode";
+import { ExplainMode } from "@/components/features/tutor/modes/ExplainMode";
 import { QuizMode } from "@/components/features/tutor/modes/QuizMode";
 import { WorkAnalysisHistoryStrip } from "@/components/features/vision/WorkAnalysisHistoryStrip";
 import { getWorkAnalysisHistory } from "@/lib/services/work-analysis/history";
@@ -29,10 +30,11 @@ type Props = { params: Promise<{ courseId: string; mode: string }> };
  *   - homework → photo+step analyzer (HomeworkClient + history strip)
  *   - quiz     → 5-question MCQ drill (QuizMode)
  *   - cram     → flashcard deck with SM-2 review (CramMode)
- *   - explain | lost | guide → TutorChat (chatbot fallback)
+ *   - explain  → grounded structured explanation (ExplainMode)
+ *   - lost | guide → TutorChat (chatbot fallback)
  *
- * Remaining modes (Explain markdown, Lost diagnostic, Guide synthesis)
- * replace their chat fallbacks in subsequent waves.
+ * Remaining modes (Lost diagnostic, Guide synthesis) replace their
+ * chat fallbacks in subsequent waves.
  */
 export default async function TutorModePage({ params }: Props) {
   const session = await auth();
@@ -62,7 +64,7 @@ export default async function TutorModePage({ params }: Props) {
     );
   }
 
-  if (mode === "quiz" || mode === "cram") {
+  if (mode === "quiz" || mode === "cram" || mode === "explain") {
     return (
       <ConceptDrivenModeWrapper
         mode={mode}
@@ -87,7 +89,7 @@ async function ConceptDrivenModeWrapper({
   courseId,
   agentLabel,
 }: {
-  mode: "quiz" | "cram";
+  mode: "quiz" | "cram" | "explain";
   courseId: string;
   agentLabel: string;
 }) {
@@ -104,8 +106,10 @@ async function ConceptDrivenModeWrapper({
       </header>
       {mode === "quiz" ? (
         <QuizMode courseId={courseId} concepts={concepts} />
-      ) : (
+      ) : mode === "cram" ? (
         <CramMode courseId={courseId} concepts={concepts} />
+      ) : (
+        <ExplainMode courseId={courseId} concepts={concepts} />
       )}
     </div>
   );
