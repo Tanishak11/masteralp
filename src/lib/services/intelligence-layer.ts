@@ -47,6 +47,7 @@ import {
   projectedReadinessDelta,
 } from "@/lib/services/predictive-readiness";
 import { buildReasoningChain } from "@/lib/services/reasoning-chain";
+import { buildSessionStages } from "@/lib/services/session-stages-builder";
 import type { AgentTrace } from "@/lib/agents/types";
 import type {
   HeroAction,
@@ -190,19 +191,33 @@ function translateToHeroAction(args: {
       }
     : undefined;
 
+  const estimatedMinutes = action.estimatedMinutes;
+  const questionCount = estimateQuestionCount(estimatedMinutes);
+  const { stages, endpointText } = buildSessionStages({
+    action: {
+      conceptId: action.conceptId ?? undefined,
+      conceptName,
+      estimatedMinutes,
+      questionCount,
+    },
+    upcomingClass: args.upcomingClass,
+  });
+
   return {
     id: stableActionId(action),
     kind: mapKindToHeroKind(action.kind),
     conceptId: action.conceptId ?? undefined,
     conceptName,
     topicName: undefined,
-    estimatedMinutes: action.estimatedMinutes,
-    questionCount: estimateQuestionCount(action.estimatedMinutes),
+    estimatedMinutes,
+    questionCount,
     actionText: action.title,
     bodyText: action.why.summary,
     copyMode: args.copyMode,
     confidence,
     anchor,
+    stages,
+    endpointText,
   };
 }
 

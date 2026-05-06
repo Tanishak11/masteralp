@@ -3,11 +3,10 @@ import { notFound, redirect } from "next/navigation";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
-import { AtlasBar } from "@/components/atlas-tutor/AtlasBar";
 import { AskSummoner } from "@/components/path/AskSummoner";
 import { HorizonStrip } from "@/components/path/HorizonStrip";
-import { MemoryWhisper } from "@/components/path/MemoryWhisper";
 import { PathHero } from "@/components/path/PathHero";
+import { SessionStages } from "@/components/path/SessionStages";
 import { buildPathViewModel } from "@/lib/services/path-view-model";
 
 export const dynamic = "force-dynamic";
@@ -18,18 +17,18 @@ type Props = {
 };
 
 /**
- * Path page (P3) — the calm hub.
+ * Path page — today's session ritual.
  *
- * What lives here today:
- *   - Auth + enrollment guard.
- *   - Hard-404 short-circuit on `?game=1` (Atlas Mountain mini-game removed).
- *   - PathHero — the single hero card with adaptive copy + feeling
- *     word + start CTA + Why-this affordance.
+ * Three sections, top to bottom:
+ *   1. PathHero       — the action ("what to do, why, Start").
+ *   2. SessionStages  — the three stages of the upcoming session
+ *                       (warm / focus / apply) + the visible endpoint
+ *                       ("when you finish, you're ready for X").
+ *   3. HorizonStrip   — what's coming this week (lectures + deadlines).
  *
- * What lands in subsequent phases (rendered below the hero):
- *   - P4: full Reasoning Drawer (drawer Sheet + sparkline + counterfactual)
- *   - P5: Atlas chatbot bar
- *   - P6: Horizon strip + Memory whisper + Ask summoner
+ * AtlasBar / MemoryWhisper were removed from this page: chat lives on
+ * the Tutor tab; memory previews live on Coach. The only chat affordance
+ * here is AskSummoner (⌘K), invisible until invoked.
  *
  * Error handling: when the intelligence layer fails (typically because
  * the student has no enrollment data yet), we render a calm placeholder
@@ -70,23 +69,19 @@ export default async function PathPage({ params, searchParams }: Props) {
 
   return (
     <div className="flex flex-col gap-12 pb-24">
+      {/* Section 1 — the action. */}
       <PathHero vm={vm} courseId={enrollment.courseId} />
 
-      {/* Atlas chatbot bar — the second-thing on the page (plan §3.2). */}
-      <div className="mx-auto w-full max-w-2xl px-4">
-        <AtlasBar
-          courseId={enrollment.courseId}
-          conceptId={vm.hero.conceptId ?? null}
-        />
-      </div>
+      {/* Section 2 — the three stages of this session + the endpoint. */}
+      <SessionStages
+        stages={vm.hero.stages ?? []}
+        endpointText={vm.hero.endpointText}
+      />
 
-      {/* Horizon — week-ahead strip (plan §3 Part 3). */}
+      {/* Section 3 — week ahead (lectures + deadlines, merged). */}
       <HorizonStrip items={vm.horizon} />
 
-      {/* Memory whisper — single quiet card (plan §3 Part 4). */}
-      <MemoryWhisper entry={vm.topMemoryEntry} courseId={enrollment.courseId} />
-
-      {/* Floating Ask summoner — global affordance (plan §3 Part 6 + §8.6). */}
+      {/* Floating Ask summoner — global affordance (⌘K). */}
       <AskSummoner courseId={enrollment.courseId} />
     </div>
   );

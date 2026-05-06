@@ -102,38 +102,80 @@ export async function buildPathViewModel(
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
 /**
- * Build a 3–5 item Horizon strip from the syllabus's upcoming key
- * dates. Days are formatted as relative labels ("Tomorrow", "Fri",
- * "Next week") because the plan §3 says days, not dates.
+ * Build a 5-item Horizon strip from the syllabus's upcoming lessons +
+ * key dates, merged + sorted by date. Days are formatted as relative
+ * labels ("Tomorrow", "Fri", "Next week") because plan §3 says days,
+ * not dates.
  *
- * For P6 MVP we read directly from `SyllabusKeyDate`. Once the
- * Strategist's weekly plan is wired through (P14), this can blend
- * the agent's per-day picks with the syllabus events.
+ * Lessons (lectures, discussions, labs, exams as scheduled meetings)
+ * come from `SyllabusLesson`; deadlines (project due dates, drop dates,
+ * non-meeting key dates) come from `SyllabusKeyDate`. We fetch both,
+ * merge by date, and take the next 5. HOLIDAY lessons are filtered
+ * (not a class to anticipate).
  */
 async function buildHorizon(courseId: string): Promise<HorizonItem[]> {
   try {
-    const horizonEnd = new Date(Date.now() + 14 * MS_PER_DAY);
-    const upcoming = await db.syllabusKeyDate.findMany({
-      where: {
-        syllabus: { courseId },
-        date: { gte: new Date(), lte: horizonEnd },
-      },
-      orderBy: { date: "asc" },
-      take: 5,
-      select: {
-        id: true,
-        type: true,
-        title: true,
-        date: true,
-      },
-    });
-    return upcoming.map(
-      (k): HorizonItem => ({
+    const now = new Date();
+    const horizonEnd = new Date(now.getTime() + 14 * MS_PER_DAY);
+
+    const [lessons, keyDates] = await Promise.all([
+      db.syllabusLesson.findMany({
+        where: {
+          syllabus: { courseId },
+          scheduledAt: { gt: now, lte: horizonEnd },
+          kind: { not: "HOLIDAY" },
+        },
+        orderBy: { scheduledAt: "asc" },
+        take: 10,
+        select: {
+          id: true,
+          kind: true,
+          title: true,
+          scheduledAt: true,
+          durationMinutes: true,
+        },
+      }),
+      db.syllabusKeyDate.findMany({
+        where: {
+          syllabus: { courseId },
+          date: { gte: now, lte: horizonEnd },
+        },
+        orderBy: { date: "asc" },
+        take: 10,
+        select: {
+          id: true,
+          type: true,
+          title: true,
+          date: true,
+        },
+      }),
+    ]);
+
+    const lessonItems: Array<HorizonItem & { _ts: number }> = lessons
+      .filter(
+        (l): l is typeof l & { scheduledAt: Date } => l.scheduledAt != null,
+      )
+      .map((l) => ({
+        whenLabel: relativeDayLabel(l.scheduledAt),
+        kind: mapLessonKindToHorizonKind(l.kind),
+        title: l.title,
+        estimatedMinutes: l.durationMinutes ?? undefined,
+        _ts: l.scheduledAt.getTime(),
+      }));
+
+    const keyDateItems: Array<HorizonItem & { _ts: number }> = keyDates.map(
+      (k) => ({
         whenLabel: relativeDayLabel(k.date),
         kind: mapKeyDateKindToHorizonKind(k.type),
         title: k.title,
+        _ts: k.date.getTime(),
       }),
     );
+
+    return [...lessonItems, ...keyDateItems]
+      .sort((a, b) => a._ts - b._ts)
+      .slice(0, 5)
+      .map(({ _ts: _ignored, ...item }) => item);
   } catch (err) {
     logger.warn("path-view-model: horizon read failed", {
       courseId,
@@ -155,6 +197,23 @@ function mapKeyDateKindToHorizonKind(
       return "quiz";
     default:
       return "review_window";
+  }
+}
+
+function mapLessonKindToHorizonKind(
+  kind: string,
+): HorizonItem["kind"] {
+  switch (kind) {
+    case "EXAM":
+      return "exam";
+    case "REVIEW":
+      return "review_window";
+    case "LECTURE":
+    case "DISCUSSION":
+    case "LAB":
+    case "RECITATION":
+    default:
+      return "lecture";
   }
 }
 

@@ -71,6 +71,30 @@ export type HeroAction = {
    *  cold-start students see "Tomorrow's class — Linked Lists" instead
    *  of generic "skim Week 1" copy. */
   anchor?: NextClassAnchor;
+  /** Three-stage summary of the session that will run when the student
+   *  hits Start. Maps the 6-block journey (anchor / teach-back / review /
+   *  rest / stretch / reflection) to three user-legible buckets:
+   *  Warm (anchor+teach-back), Focus (review+rest+stretch), Apply
+   *  (reflection). Used by the Path tab's stage-list section. */
+  stages?: SessionStageSummary[];
+  /** What the student has accomplished when the session terminates,
+   *  rendered as the "endpoint" line below the stage list. Class-anchored
+   *  when an upcoming lesson exists ("You're ready for tomorrow's lecture
+   *  on X"); concept-anchored otherwise ("You'll have practiced X"). */
+  endpointText?: string;
+};
+
+export type SessionStageSummary = {
+  /** Stable id — deterministic per stage label so rendering is stable. */
+  id: 'warm' | 'focus' | 'apply';
+  /** Title shown in the stage card ("Warm up", "Focus", "Apply"). */
+  label: string;
+  /** Single-line description of what happens in this stage. */
+  description: string;
+  /** Total minutes — sum of the underlying journey blocks. */
+  estimatedMinutes: number;
+  /** Number of graded questions in this stage. */
+  questionCount: number;
 };
 
 export type NextClassAnchor = {
