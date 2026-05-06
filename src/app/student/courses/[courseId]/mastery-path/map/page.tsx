@@ -4,38 +4,41 @@ import type { KnowledgeMapData, MapNode } from "@/lib/types/path";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
+import { KnowledgeMap } from "@/components/knowledge-map/KnowledgeMap";
+import { MapModeToggle, type MapMode } from "@/components/knowledge-map/MapModeToggle";
 import { PrereqLadder } from "@/components/knowledge-map/PrereqLadder";
 import { buildKnowledgeMap } from "@/lib/services/knowledge-map-builder";
 import { buildPathViewModel } from "@/lib/services/path-view-model";
 
 export const dynamic = "force-dynamic";
 
-type Props = { params: Promise<{ courseId: string }> };
+type Props = {
+  params: Promise<{ courseId: string }>;
+  searchParams: Promise<{ view?: string }>;
+};
 
 /**
- * Map — the prereq ladder.
+ * Map — the subject view, with two modes the student can flip between
+ * via a segmented control:
  *
- * The DAG-with-filters version (MapWithFilterChips + KnowledgeMap)
- * tried to do too many things at once. The user's mental model of
- * the Map is "a ladder that connects prerequisite topics that the
- * plan should revert back to" — i.e. the prereq chain promoted to
- * be the primary surface. That's exactly what `buildPrereqChain`
- * already produces; this page now simply renders it.
+ *   - **Graph** (default) — the full prereq DAG, every concept laid out
+ *     left-to-right by depth. Click a node to open the ConceptSheet
+ *     with mastery / prereqs / dependents / practice CTA.
+ *   - **Staircase** — the foundation-first ladder centered on the
+ *     active plan step's concept (or the lowest-mastery in-progress
+ *     concept as fallback). Each rung gets a Practice CTA.
  *
- * Focus selection (the concept the ladder is centered on):
- *   1. Active plan step's `conceptId` (read from buildPathViewModel
- *      so the Map and Path always agree on what's being focused on).
- *   2. Lowest-prereqDepth `in_progress` concept on the map.
- *   3. Lowest-prereqDepth concept overall (the foundation).
- *
- * If the syllabus hasn't been parsed yet, the empty state falls back
- * to a calm "Atlas is studying" message.
+ * Mode is held in the URL `?view=` param so it's bookmarkable and
+ * server-rendered on first paint.
  */
-export default async function MapPage({ params }: Props) {
+export default async function MapPage({ params, searchParams }: Props) {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
 
   const { courseId } = await params;
+  const sp = await searchParams;
+  const mode: MapMode = sp.view === "staircase" ? "staircase" : "graph";
+
   const enrollment = await db.enrollment.findUnique({
     where: { courseId_studentId: { courseId, studentId: session.user.id } },
     select: { courseId: true, course: { select: { title: true, universityId: true } } },
@@ -61,31 +64,32 @@ export default async function MapPage({ params }: Props) {
     return <MapEmptyState />;
   }
 
-  // The Path tab and the Map tab agree on the focus concept by
-  // calling the same view-model builder. Director cache makes the
-  // second call cheap (<50ms warm). On failure, fall back to the
-  // most-relevant in-progress node.
-  let activeFocusConceptId: string | null = null;
-  try {
-    const vm = await buildPathViewModel({
-      studentId: session.user.id,
-      courseId: enrollment.courseId,
-      universityId: enrollment.course.universityId,
-    });
-    activeFocusConceptId = vm.hero.conceptId ?? null;
-  } catch (err) {
-    logger.warn("/map: path-view-model lookup failed; falling back", {
-      userId: session.user.id,
-      courseId: enrollment.courseId,
-      error: err instanceof Error ? err.message : String(err),
-    });
+  // Staircase mode picks a focus concept from the Path view-model so
+  // Map + Path agree on what the student is centered on. Graph mode
+  // doesn't need this — every concept is rendered.
+  let focusConceptId: string | null = null;
+  if (mode === "staircase") {
+    let activeFocusConceptId: string | null = null;
+    try {
+      const vm = await buildPathViewModel({
+        studentId: session.user.id,
+        courseId: enrollment.courseId,
+        universityId: enrollment.course.universityId,
+      });
+      activeFocusConceptId = vm.hero.conceptId ?? null;
+    } catch (err) {
+      logger.warn("/map: path-view-model lookup failed; falling back", {
+        userId: session.user.id,
+        courseId: enrollment.courseId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+    focusConceptId = pickFocus(data, activeFocusConceptId);
   }
-
-  const focusConceptId = pickFocus(data, activeFocusConceptId);
 
   return (
     <div className="flex flex-col gap-6 px-4">
-      <header className="flex items-baseline justify-between">
+      <header className="flex items-baseline justify-between gap-4">
         <div>
           <p className="text-[11px] font-medium uppercase tracking-[0.18em] text-muted-foreground">
             Map
@@ -94,16 +98,23 @@ export default async function MapPage({ params }: Props) {
             How {enrollment.course.title} fits together
           </h1>
         </div>
-        <p className="text-sm text-muted-foreground tabular-nums">
-          {data.nodes.length} concepts · {data.edges.length} prerequisites
-        </p>
+        <div className="flex items-baseline gap-4">
+          <p className="hidden text-sm text-muted-foreground tabular-nums sm:block">
+            {data.nodes.length} concepts · {data.edges.length} prerequisites
+          </p>
+          <MapModeToggle currentMode={mode} />
+        </div>
       </header>
 
-      <PrereqLadder
-        data={data}
-        courseId={enrollment.courseId}
-        focusConceptId={focusConceptId}
-      />
+      {mode === "graph" ? (
+        <KnowledgeMap data={data} courseId={enrollment.courseId} />
+      ) : (
+        <PrereqLadder
+          data={data}
+          courseId={enrollment.courseId}
+          focusConceptId={focusConceptId}
+        />
+      )}
     </div>
   );
 }
