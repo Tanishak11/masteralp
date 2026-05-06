@@ -2,11 +2,35 @@ import { notFound, redirect } from "next/navigation";
 
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { logger } from "@/lib/logger";
 import { getTutorAgent } from "@/lib/agents/definitions/tutors";
+import { AtlasMascot } from "@/components/mascot/AtlasMascot";
+import { HomeworkClient } from "@/components/features/mastery-path/homework/HomeworkClient";
 import { TutorChat } from "@/components/features/mastery-path/tutor/TutorChat";
+import { WorkAnalysisHistoryStrip } from "@/components/features/vision/WorkAnalysisHistoryStrip";
+import { getWorkAnalysisHistory } from "@/lib/services/work-analysis/history";
+
+export const dynamic = "force-dynamic";
 
 type Props = { params: Promise<{ courseId: string; mode: string }> };
 
+/**
+ * Tutor mode router.
+ *
+ * Each mode rents a structured surface tuned to its job rather than
+ * forcing every mode through the same chat. Modes with a structured
+ * surface dispatch to it directly; modes that don't have one yet fall
+ * through to `TutorChat` so existing flows keep working while the
+ * structured replacements ship one at a time.
+ *
+ * Today's lineup:
+ *   - homework → photo+step analyzer (HomeworkClient + history strip)
+ *   - explain | lost | quiz | cram | guide → TutorChat (chatbot fallback)
+ *
+ * Other tutor modes (Quiz drill, Cram flashcards, Explain markdown,
+ * Lost diagnostic, Guide synthesis) are tracked in the plan and will
+ * replace their chat fallbacks in subsequent waves.
+ */
 export default async function TutorModePage({ params }: Props) {
   const session = await auth();
   if (!session?.user?.id) redirect("/login");
@@ -17,9 +41,23 @@ export default async function TutorModePage({ params }: Props) {
 
   const enrollment = await db.enrollment.findUnique({
     where: { courseId_studentId: { courseId, studentId: session.user.id } },
-    select: { courseId: true },
+    select: {
+      courseId: true,
+      course: { select: { code: true } },
+    },
   });
   if (!enrollment) notFound();
+
+  if (mode === "homework") {
+    return (
+      <HomeworkMode
+        courseId={enrollment.courseId}
+        courseCode={enrollment.course.code}
+        studentId={session.user.id}
+        agentLabel={agent.label}
+      />
+    );
+  }
 
   return (
     <div className="space-y-3">
@@ -27,6 +65,59 @@ export default async function TutorModePage({ params }: Props) {
         <h1 className="text-xl font-semibold">{agent.label}</h1>
       </div>
       <TutorChat mode={mode} agentLabel={agent.label} courseId={enrollment.courseId} />
+    </div>
+  );
+}
+
+async function HomeworkMode({
+  courseId,
+  courseCode,
+  studentId,
+  agentLabel,
+}: {
+  courseId: string;
+  courseCode: string;
+  studentId: string;
+  agentLabel: string;
+}) {
+  let concepts: Array<{ id: string; name: string }> = [];
+  let history: Awaited<ReturnType<typeof getWorkAnalysisHistory>> = [];
+  try {
+    [concepts, history] = await Promise.all([
+      db.concept.findMany({
+        where: { courseId },
+        select: { id: true, name: true },
+        orderBy: { sortOrder: "asc" },
+      }),
+      getWorkAnalysisHistory({ studentId, courseId, limit: 12 }),
+    ]);
+  } catch (err) {
+    logger.warn("/tutor/homework: read failed; rendering empty state", {
+      courseId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+
+  return (
+    <div className="space-y-6">
+      <header className="rounded-pebble border border-border bg-card p-6 shadow-depth-2 flex items-start gap-4">
+        <AtlasMascot pose="focused" size={64} accessory="magnifier" animate />
+        <div className="flex-1 min-w-0">
+          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink-muted">
+            {agentLabel} · {courseCode}
+          </p>
+          <h1 className="page-title">Atlas reads your work line by line</h1>
+          <p className="mt-1 text-sm text-ink-muted max-w-2xl">
+            Snap a photo of each problem you tried. Atlas extracts the
+            steps, tags each one with a concept, and surfaces wrong steps
+            with a fix you can drill into. Past analyses live below.
+          </p>
+        </div>
+      </header>
+
+      <HomeworkClient courseId={courseId} concepts={concepts} />
+
+      <WorkAnalysisHistoryStrip items={history} />
     </div>
   );
 }
