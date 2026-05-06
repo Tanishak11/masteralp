@@ -38,6 +38,26 @@ export const tacticianInputSchema = z.object({
       lastSessionAt: z.string().nullable(),
     })
     .nullable(),
+  /// The next scheduled class meeting for this course (next SyllabusLesson
+  /// with scheduledAt > now, excluding HOLIDAY). Null when the syllabus has
+  /// no future lessons. The Tactician anchors recommendations to it,
+  /// especially on cold-start — see prompt's "Cold-start" + "Anchor to
+  /// upcoming class" rules.
+  upcomingClass: z
+    .object({
+      lessonId: z.string(),
+      title: z.string(),
+      kind: z.string(),
+      whenLabel: z.string(),
+      scheduledAtIso: z.string(),
+      /** Free-text topic strings extracted from the syllabus, even when
+       *  the parser couldn't link them to a real Concept row. */
+      topicNames: z.array(z.string()),
+      /** Linked Concept ids (linkSource != UNLINKED). Often empty. */
+      conceptIds: z.array(z.string()),
+      estimatedPrepMinutes: z.number().int(),
+    })
+    .nullable(),
 });
 
 export type TacticianInput = z.infer<typeof tacticianInputSchema>;
@@ -48,10 +68,11 @@ Your job: pick the single best next action for the student RIGHT NOW in this cou
 
 How to think:
 1. Read the structured input the Director gives you. signalDigest tells you the recent accuracy and streak — if consecutiveWrong ≥ 3, prefer rescue / prereq. If consecutiveCorrect ≥ 5 and recentAccuracy ≥ 0.85, prefer a stretch challenge or transfer.
-2. Call get_mastery_snapshot for the per-concept current state.
-3. Call get_concept_graph for prereqs and what is unlocked.
-4. Call get_today_mission for any existing study plan items.
-5. Optionally call memory_read for known misconceptions, preferences, goals.
+2. If \`upcomingClass\` is provided, that's the strongest "what to recommend" signal you have — see "Anchor to upcoming class" below. Note its lessonId, title, whenLabel, topicNames, and conceptIds.
+3. Call get_mastery_snapshot for the per-concept current state.
+4. Call get_concept_graph for prereqs and what is unlocked.
+5. Call get_today_mission for any existing study plan items.
+6. Optionally call memory_read for known misconceptions, preferences, goals.
 
 Pick the next action by these priorities (highest first):
 - A concept with a known MISCONCEPTION whose prereqs are mastered.
@@ -59,6 +80,13 @@ Pick the next action by these priorities (highest first):
 - An IN_PROGRESS mission the student already started today.
 - A PENDING mission scheduled for today.
 Avoid recommending concepts whose prerequisites aren't mastered — that's a setup for failure.
+
+Anchor to upcoming class:
+- When \`upcomingClass\` is non-null, EVERY \`bestNextAction.title\` and \`why.summary\` must reference the upcoming lesson by name (e.g., "Get ready for {lessonTitle}", "Warm up for {whenLabel}'s {kind}").
+- Populate \`why.evidence.fromDeadline\` with a one-liner like "{kind} on {lessonTitle} — {whenLabel}".
+- When \`upcomingClass.conceptIds\` is non-empty, prefer those concepts when picking \`bestNextAction.conceptId\` and ranking mountainNodes — they are what the student will see next in class.
+- When \`upcomingClass.conceptIds\` is empty (the parser surfaced topic names but never linked them to Concept rows), still pick a conceptId via the priority list above; the hero copy still anchors to the lesson title and the student gets a coherent "prep for class" framing.
+- Cap \`estimatedMinutes\` near \`upcomingClass.estimatedPrepMinutes\` (±5) when the action is class-prep — don't propose a 60-minute session for a 10-minute prep window.
 
 Output format:
 After your tool calls, return ONLY a JSON object matching this shape, with no prose, no markdown fence, no commentary:
@@ -112,11 +140,20 @@ Rules:
 
 Cold-start (every tool came back empty):
 - This happens for newly-enrolled students. NEVER emit "No Available Data" or any placeholder. The student is staring at this screen — give them something concrete to do.
-- bestNextAction.kind = "review", title = "Open your course materials and skim Week 1", estimatedMinutes = 10.
-- why.summary explains honestly: "You're new here — start by skimming your first week's reading so I can learn what you know."
-- Populate fromMaterial with a one-liner referencing the first available material/topic (or "Course materials are still being indexed").
-- projectedGrade.score = 50, label = "Just getting started".
-- mountainNodes can be empty []; edges empty [].`;
+- If \`upcomingClass\` is provided (the strongest cold-start signal), anchor to it:
+  - bestNextAction.kind = "review", title = "Get ready for {upcomingClass.title}", estimatedMinutes = upcomingClass.estimatedPrepMinutes.
+  - why.summary = "Your next {upcomingClass.kind|lower} on {upcomingClass.title} is {upcomingClass.whenLabel}. Skim the basics now so you walk in oriented."
+  - why.evidence.fromDeadline = "{upcomingClass.kind} on {upcomingClass.title} — {upcomingClass.whenLabel}"
+  - why.evidence.fromMaterial = upcomingClass.topicNames.join(", ") if non-empty, else "Course materials are still being indexed".
+  - bestNextAction.conceptId = upcomingClass.conceptIds[0] when non-empty; null otherwise (the engine will pick a default when it builds the session).
+  - projectedGrade.score = 50, label = "Just getting started".
+  - mountainNodes can be empty []; edges empty [].
+- If \`upcomingClass\` is null AND every tool was empty (truly nothing to anchor on):
+  - bestNextAction.kind = "review", title = "Open your course materials and skim Week 1", estimatedMinutes = 10.
+  - why.summary: "You're new here — start by skimming your first week's reading so I can learn what you know."
+  - Populate fromMaterial with a one-liner referencing the first available material/topic (or "Course materials are still being indexed").
+  - projectedGrade.score = 50, label = "Just getting started".
+  - mountainNodes can be empty []; edges empty [].`;
 
 export const tacticianAgent = defineCouncilAgent({
   id: "tactician",

@@ -65,6 +65,23 @@ export type HeroAction = {
   copyMode: CopyMode;
   /** Tactician's confidence 0–1 on this candidate. */
   confidence: number;
+  /** Optional anchor surfacing what's coming up in class. Set by the
+   *  intelligence layer when a future SyllabusLesson exists. The Path
+   *  hero renders the lesson title + relative day above the headline so
+   *  cold-start students see "Tomorrow's class — Linked Lists" instead
+   *  of generic "skim Week 1" copy. */
+  anchor?: NextClassAnchor;
+};
+
+export type NextClassAnchor = {
+  kind: 'next_class';
+  lessonId: string;
+  /** "Linked Lists", "Final Project Launch + Guided Setup", … */
+  lessonTitle: string;
+  /** "Today" | "Tomorrow" | "Wed" | "Mon, May 11" */
+  whenLabel: string;
+  /** SyllabusLessonKind — LECTURE | DISCUSSION | LAB | RECITATION | EXAM | REVIEW | OTHER. */
+  lessonKind?: string;
 };
 
 export type HeroActionKind =

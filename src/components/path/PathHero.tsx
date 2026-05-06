@@ -60,15 +60,32 @@ export function PathHero({
 
       {/* Headline. */}
       <header className="space-y-6">
-        <h2
-          id="path-hero-title"
-          className="
-            text-xs font-medium uppercase tracking-[0.18em]
-            text-muted-foreground
-          "
-        >
-          Right now
-        </h2>
+        {hero.anchor ? (
+          <div className="space-y-1">
+            <h2
+              id="path-hero-title"
+              className="
+                text-xs font-medium uppercase tracking-[0.18em]
+                text-muted-foreground
+              "
+            >
+              {`${hero.anchor.whenLabel}'s ${lessonKindLabel(hero.anchor.lessonKind)}`}
+            </h2>
+            <p className="text-sm font-medium leading-snug text-foreground/80">
+              {hero.anchor.lessonTitle}
+            </p>
+          </div>
+        ) : (
+          <h2
+            id="path-hero-title"
+            className="
+              text-xs font-medium uppercase tracking-[0.18em]
+              text-muted-foreground
+            "
+          >
+            Right now
+          </h2>
+        )}
         <ActionSentence action={hero} feeling={feelingWord} />
       </header>
 
@@ -89,4 +106,23 @@ export function PathHero({
       </div>
     </section>
   );
+}
+
+function lessonKindLabel(kind?: string): string {
+  switch (kind) {
+    case "LECTURE":
+      return "lecture";
+    case "DISCUSSION":
+      return "discussion";
+    case "LAB":
+      return "lab";
+    case "RECITATION":
+      return "recitation";
+    case "EXAM":
+      return "exam";
+    case "REVIEW":
+      return "review session";
+    default:
+      return "class";
+  }
 }

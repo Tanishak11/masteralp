@@ -51,12 +51,14 @@ import type { AgentTrace } from "@/lib/agents/types";
 import type {
   HeroAction,
   HeroActionKind,
+  NextClassAnchor,
   ReasoningChain,
   PredictiveCurve,
   CounterfactualProjection,
   EmotionalTonePreference,
 } from "@/lib/types/path";
 import type { PathPlannerOutput } from "@/lib/agents/definitions/path-planner";
+import type { UpcomingClass } from "@/lib/services/upcoming-class";
 
 export type IntelligenceResult = {
   /// The action Coach picked. Tactician's pick today; Coach-rewritten in P3.
@@ -114,10 +116,14 @@ export async function runIntelligenceLayer(
   ]);
 
   // 2. Translate Tactician's `bestNextAction` into the new HeroAction shape.
+  //    Attach the deterministic next-class anchor when one exists, so the
+  //    Path hero is reliably class-anchored even if the Tactician's LLM
+  //    skips referencing the lesson in its title/summary.
   const chosenAction = translateToHeroAction({
     plannerOutput: planResult.payload,
     workingMemory,
     copyMode: pickCopyMode({ workingMemory, emotionalTone }),
+    upcomingClass: planResult.upcomingClass,
   });
 
   // 3. Generate 0–2 deterministic alternatives. Once Tactician returns
@@ -162,6 +168,7 @@ function translateToHeroAction(args: {
   plannerOutput: PathPlannerOutput;
   workingMemory: WorkingMemoryDigest;
   copyMode: HeroAction["copyMode"];
+  upcomingClass: UpcomingClass | null;
 }): HeroAction {
   const action = args.plannerOutput.bestNextAction;
   const conceptName = pickConceptName({
@@ -172,6 +179,16 @@ function translateToHeroAction(args: {
   // Tactician's `confidence` lives at `bestNextAction.why.evidence.confidencePct`
   // in 0–100; normalize to 0–1.
   const confidence = clamp01(action.why.evidence.confidencePct / 100);
+
+  const anchor: NextClassAnchor | undefined = args.upcomingClass
+    ? {
+        kind: "next_class",
+        lessonId: args.upcomingClass.lessonId,
+        lessonTitle: args.upcomingClass.title,
+        whenLabel: args.upcomingClass.whenLabel,
+        lessonKind: args.upcomingClass.kind,
+      }
+    : undefined;
 
   return {
     id: stableActionId(action),
@@ -185,6 +202,7 @@ function translateToHeroAction(args: {
     bodyText: action.why.summary,
     copyMode: args.copyMode,
     confidence,
+    anchor,
   };
 }
 

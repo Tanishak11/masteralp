@@ -4,6 +4,7 @@ import { councilCall } from "../council/dispatch";
 import { tacticianAgent } from "../definitions/council";
 import { type PathPlannerOutput } from "../definitions/path-planner";
 import type { AgentTrace } from "../types";
+import { getUpcomingClass, type UpcomingClass } from "@/lib/services/upcoming-class";
 import {
   getDirectorState,
   seedDirectorState,
@@ -51,6 +52,10 @@ export type DirectorPlanResult = {
   generatedAt: string;
   source: "director-cached" | "director-fresh";
   trace?: AgentTrace;
+  /** The next scheduled class meeting, when one exists. Always re-read on
+   *  every call (including cache hits) because lesson schedules change
+   *  daily — they're not part of the cached plan. */
+  upcomingClass: UpcomingClass | null;
 };
 
 /**
@@ -71,10 +76,14 @@ export async function getDirectorPlan(opts: {
   if (!force) {
     const cached = await getDirectorState(studentId, courseId);
     if (cached && (!cached.expiresAt || cached.expiresAt > new Date())) {
+      // Always refresh upcomingClass — lessons drift daily; the cached
+      // plan persisted them stale otherwise.
+      const upcomingClass = await getUpcomingClass(courseId);
       return {
         payload: cached.currentPlan,
         generatedAt: cached.generatedAt.toISOString(),
         source: "director-cached",
+        upcomingClass,
       };
     }
   }
@@ -83,7 +92,10 @@ export async function getDirectorPlan(opts: {
   // the next-action call; future phases add Strategist (week horizon)
   // and merge outputs. The output schema is identical to the legacy
   // PathPlannerOutput so nothing downstream has to change.
-  const cachedSnapshot = await getDirectorState(studentId, courseId);
+  const [cachedSnapshot, upcomingClass] = await Promise.all([
+    getDirectorState(studentId, courseId),
+    getUpcomingClass(courseId),
+  ]);
   const result = await councilCall({
     agent: tacticianAgent,
     ctx: {
@@ -104,6 +116,18 @@ export async function getDirectorPlan(opts: {
               cachedSnapshot.workingMemory.signalDigest.consecutiveWrong,
             lastSessionAt:
               cachedSnapshot.workingMemory.signalDigest.lastSessionAt,
+          }
+        : null,
+      upcomingClass: upcomingClass
+        ? {
+            lessonId: upcomingClass.lessonId,
+            title: upcomingClass.title,
+            kind: upcomingClass.kind,
+            whenLabel: upcomingClass.whenLabel,
+            scheduledAtIso: upcomingClass.scheduledAt.toISOString(),
+            topicNames: upcomingClass.topicNames,
+            conceptIds: upcomingClass.conceptIds,
+            estimatedPrepMinutes: upcomingClass.estimatedPrepMinutes,
           }
         : null,
     },
@@ -194,6 +218,7 @@ export async function getDirectorPlan(opts: {
     generatedAt: generatedAt.toISOString(),
     source: "director-fresh",
     trace: result.trace,
+    upcomingClass,
   };
 }
 
