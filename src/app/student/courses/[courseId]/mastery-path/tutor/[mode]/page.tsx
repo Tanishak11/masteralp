@@ -7,6 +7,7 @@ import { getTutorAgent } from "@/lib/agents/definitions/tutors";
 import { AtlasMascot } from "@/components/mascot/AtlasMascot";
 import { HomeworkClient } from "@/components/features/mastery-path/homework/HomeworkClient";
 import { TutorChat } from "@/components/features/mastery-path/tutor/TutorChat";
+import { CramMode } from "@/components/features/tutor/modes/CramMode";
 import { QuizMode } from "@/components/features/tutor/modes/QuizMode";
 import { WorkAnalysisHistoryStrip } from "@/components/features/vision/WorkAnalysisHistoryStrip";
 import { getWorkAnalysisHistory } from "@/lib/services/work-analysis/history";
@@ -27,10 +28,11 @@ type Props = { params: Promise<{ courseId: string; mode: string }> };
  * Today's lineup:
  *   - homework → photo+step analyzer (HomeworkClient + history strip)
  *   - quiz     → 5-question MCQ drill (QuizMode)
- *   - explain | lost | cram | guide → TutorChat (chatbot fallback)
+ *   - cram     → flashcard deck with SM-2 review (CramMode)
+ *   - explain | lost | guide → TutorChat (chatbot fallback)
  *
- * Remaining modes (Cram flashcards, Explain markdown, Lost diagnostic,
- * Guide synthesis) replace their chat fallbacks in subsequent waves.
+ * Remaining modes (Explain markdown, Lost diagnostic, Guide synthesis)
+ * replace their chat fallbacks in subsequent waves.
  */
 export default async function TutorModePage({ params }: Props) {
   const session = await auth();
@@ -60,9 +62,10 @@ export default async function TutorModePage({ params }: Props) {
     );
   }
 
-  if (mode === "quiz") {
+  if (mode === "quiz" || mode === "cram") {
     return (
-      <QuizModeWrapper
+      <ConceptDrivenModeWrapper
+        mode={mode}
         courseId={enrollment.courseId}
         agentLabel={agent.label}
       />
@@ -79,10 +82,12 @@ export default async function TutorModePage({ params }: Props) {
   );
 }
 
-async function QuizModeWrapper({
+async function ConceptDrivenModeWrapper({
+  mode,
   courseId,
   agentLabel,
 }: {
+  mode: "quiz" | "cram";
   courseId: string;
   agentLabel: string;
 }) {
@@ -97,7 +102,11 @@ async function QuizModeWrapper({
       <header>
         <h1 className="text-xl font-semibold">{agentLabel}</h1>
       </header>
-      <QuizMode courseId={courseId} concepts={concepts} />
+      {mode === "quiz" ? (
+        <QuizMode courseId={courseId} concepts={concepts} />
+      ) : (
+        <CramMode courseId={courseId} concepts={concepts} />
+      )}
     </div>
   );
 }
