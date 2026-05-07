@@ -26,10 +26,31 @@ export type StreamCitation = {
   pageNumber: number | null;
 };
 
+/**
+ * One artifact (study guide, quiz, …) created by an artifact-creation tool.
+ * The chat UI renders these as ArtifactCards inline in the assistant
+ * bubble that emitted them. The full structured payload is also persisted
+ * on the assistant TutorMessage so the card survives reload without
+ * regenerating.
+ */
+export type StreamArtifact = {
+  kind: "guide" | "quiz";
+  /// Stable ID assigned per emission — currently a uuid from the tool
+  /// result. Lets the UI key cards across rehydration / re-renders.
+  id: string;
+  title: string;
+  /// One-line preview shown when the card is collapsed.
+  preview: string;
+  /// Full structured payload (Guide or Quiz shape). The UI casts based
+  /// on `kind`. Stored verbatim to TutorMessage.content.artifact.payload.
+  payload: unknown;
+};
+
 export type StreamEvent =
   | { kind: "tool_start"; name: string }
   | { kind: "tool_end"; name: string; durationMs: number; isError: boolean }
   | { kind: "citations"; sources: StreamCitation[] }
+  | { kind: "artifact"; artifact: StreamArtifact }
   | { kind: "guardrail_start" }
   | { kind: "guardrail_end"; durationMs: number; ok: boolean }
   | { kind: "text"; delta: string }
@@ -55,6 +76,36 @@ function extractCitations(toolName: string, result: unknown): StreamCitation[] {
       };
     })
     .filter((c): c is StreamCitation => c !== null);
+}
+
+/**
+ * Pull a StreamArtifact out of an artifact-creation tool's result. Returns
+ * null for tools that don't produce artifacts or for error / disambiguation
+ * results (the agent will still see those in its tool_result message and
+ * decide what to do — e.g. ask a clarifying question).
+ */
+function extractArtifact(toolName: string, result: unknown): StreamArtifact | null {
+  if (toolName !== "create_study_guide" && toolName !== "create_quiz") return null;
+  if (!result || typeof result !== "object") return null;
+  const r = result as Record<string, unknown>;
+  if (r.ok !== true || !r.artifact || typeof r.artifact !== "object") return null;
+  const a = r.artifact as Record<string, unknown>;
+  if (typeof a.title !== "string" || typeof a.preview !== "string") return null;
+  if (a.kind !== "guide" && a.kind !== "quiz") return null;
+  return {
+    kind: a.kind,
+    id:
+      typeof a.id === "string" && a.id.length > 0
+        ? a.id
+        : // Fall back to a synthetic ID: the orchestrator doesn't have
+          // crypto.randomUUID() guaranteed in every runtime, so use the
+          // tool name + timestamp. Collisions don't matter — this is
+          // only used as a React key.
+          `${toolName}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+    title: a.title,
+    preview: a.preview,
+    payload: a.payload,
+  };
 }
 
 /**
@@ -231,6 +282,10 @@ export async function* runAgentStream(opts: {
           const cites = extractCitations(call.function.name, result);
           if (cites.length > 0) {
             yield { kind: "citations", sources: cites };
+          }
+          const artifact = extractArtifact(call.function.name, result);
+          if (artifact) {
+            yield { kind: "artifact", artifact };
           }
           messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify(result) });
         } catch (err) {

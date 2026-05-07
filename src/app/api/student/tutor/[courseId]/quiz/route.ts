@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { logger } from "@/lib/logger";
-import { getAIProvider } from "@/lib/ai/provider";
+import { buildQuiz } from "@/lib/services/tutor/build-quiz";
 
 /**
  * POST /api/student/tutor/[courseId]/quiz
@@ -13,8 +12,11 @@ import { getAIProvider } from "@/lib/ai/provider";
  * SessionQuestion rows — the Quiz mode is a quick-feedback drill,
  * separate from the session journey.
  *
+ * The synthesis lives in `buildQuiz()` so the master tutor's `create_quiz`
+ * tool can reuse it without an HTTP hop.
+ *
  * Body: { conceptId: string }
- * Returns: { questions: [{ id, prompt, options, correctIndex }] }
+ * Returns: { conceptId, conceptName, questions: [{ id, prompt, options, correctIndex }] }
  */
 export async function POST(
   request: Request,
@@ -46,59 +48,26 @@ export async function POST(
     return NextResponse.json({ error: "Not enrolled" }, { status: 403 });
   }
 
-  const concept = await db.concept.findUnique({
-    where: { id: body.conceptId },
-    select: { id: true, name: true, courseId: true },
+  const result = await buildQuiz({
+    studentId: session.user.id,
+    courseId,
+    conceptId: body.conceptId,
   });
-  if (!concept || concept.courseId !== courseId) {
-    return NextResponse.json(
-      { error: "Concept not found in course" },
-      { status: 404 },
-    );
+
+  if (!result.ok) {
+    if (result.reason === "concept_not_found") {
+      return NextResponse.json(
+        { error: "Concept not found in course" },
+        { status: 404 },
+      );
+    }
+    if (result.reason === "generation_failed") {
+      return NextResponse.json(
+        { error: "Generation failed; try again." },
+        { status: 502 },
+      );
+    }
   }
 
-  let raw: Awaited<ReturnType<ReturnType<typeof getAIProvider>["generatePracticeQuestions"]>>;
-  try {
-    raw = await getAIProvider().generatePracticeQuestions({
-      conceptName: concept.name,
-      difficulty: "MEDIUM",
-      count: 5,
-    });
-  } catch (err) {
-    logger.error("/tutor/quiz: generation failed", {
-      courseId,
-      conceptId: concept.id,
-      error: err instanceof Error ? err.message : String(err),
-    });
-    return NextResponse.json(
-      { error: "Generation failed; try again." },
-      { status: 502 },
-    );
-  }
-
-  const questions = raw
-    .map((q, idx) => {
-      const correctIndex = (q.answerKey as { correctIndex?: number } | undefined)
-        ?.correctIndex;
-      return {
-        id: `q_${concept.id}_${idx}`,
-        prompt: q.prompt,
-        options: q.options ?? [],
-        correctIndex: typeof correctIndex === "number" ? correctIndex : 0,
-      };
-    })
-    .filter((q) => q.options.length >= 2);
-
-  if (questions.length === 0) {
-    return NextResponse.json(
-      { error: "No questions generated; try again." },
-      { status: 502 },
-    );
-  }
-
-  return NextResponse.json({
-    conceptId: concept.id,
-    conceptName: concept.name,
-    questions,
-  });
+  return NextResponse.json(result.ok ? result.payload : null);
 }

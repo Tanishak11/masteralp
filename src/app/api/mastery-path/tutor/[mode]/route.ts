@@ -2,10 +2,15 @@ import { NextResponse } from "next/server";
 import { z } from "zod/v4";
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { runAgentStream, type StreamCitation } from "@/lib/agents/orchestrator-stream";
+import {
+  runAgentStream,
+  type StreamCitation,
+  type StreamArtifact,
+} from "@/lib/agents/orchestrator-stream";
 import { buildToolRegistry } from "@/lib/agents/tools";
 import { getTutorAgent, TUTOR_AGENTS, type TutorMode } from "@/lib/agents/definitions/tutors";
 import { buildTutorStudentContext } from "@/lib/agents/tutor-context";
+import { classifyTrivial } from "@/lib/services/tutor/trivial-classifier";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -134,6 +139,56 @@ export async function POST(req: Request, ctx: Ctx) {
     },
   });
 
+  // Master-only trivial-message short-circuit. Greetings / thanks /
+  // capability probes don't need an LLM call — we stream a single canned
+  // reply, persist it, and skip the agent entirely. Other modes use a
+  // structured surface (or are concept-scoped chat) where this isn't a
+  // concern. Keeps the property the recent commits established: no wall
+  // of text on "hi".
+  if (mode === "master") {
+    const canned = classifyTrivial(parsed.data.question);
+    if (canned) {
+      const encoder = new TextEncoder();
+      const stream = new ReadableStream({
+        async start(controller) {
+          const send = (event: string, data: unknown) => {
+            controller.enqueue(
+              encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`),
+            );
+          };
+          send("text", { kind: "text", delta: canned });
+          send("provenance", { kind: "provenance", level: 4 });
+          send("done", { kind: "done", stopReason: "trivial" });
+          await db.tutorMessage
+            .create({
+              data: {
+                studentId: session.user.id,
+                courseId: enrollment.courseId,
+                mode,
+                role: "assistant",
+                content: {
+                  text: canned,
+                  citations: [],
+                  guardrailReason: null,
+                  provenanceLevel: 4,
+                },
+              },
+            })
+            .catch(() => {});
+          controller.close();
+        },
+      });
+      return new Response(stream, {
+        headers: {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          "Cache-Control": "no-cache, no-transform",
+          Connection: "keep-alive",
+          "X-Accel-Buffering": "no",
+        },
+      });
+    }
+  }
+
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
@@ -142,6 +197,11 @@ export async function POST(req: Request, ctx: Ctx) {
       };
       let assembledText = "";
       const citations = new Map<string, StreamCitation>();
+      // Master mode emits artifacts via tools (create_study_guide /
+      // create_quiz). We accumulate them here so we can persist them on
+      // the assistant TutorMessage's content.artifact field — that's how
+      // ArtifactCards survive a page reload.
+      let lastArtifact: StreamArtifact | null = null;
       let guardrailReason: string | null = null;
       try {
         for await (const ev of runAgentStream({
@@ -159,6 +219,8 @@ export async function POST(req: Request, ctx: Ctx) {
           if (ev.kind === "text") assembledText += ev.delta;
           else if (ev.kind === "citations") {
             for (const c of ev.sources) citations.set(c.chunkId, c);
+          } else if (ev.kind === "artifact") {
+            lastArtifact = ev.artifact;
           } else if (ev.kind === "guardrail") guardrailReason = ev.reason;
         }
       } catch (err) {
@@ -174,7 +236,18 @@ export async function POST(req: Request, ctx: Ctx) {
         });
         send("provenance", { kind: "provenance", level: provenanceLevel });
 
-        if (assembledText.trim().length > 0) {
+        if (assembledText.trim().length > 0 || lastArtifact !== null) {
+          // Cast through unknown — StreamArtifact.payload is intentionally
+          // `unknown` (the orchestrator doesn't know guide vs quiz shape)
+          // but Prisma's Json column accepts any JSON-serializable value.
+          // The shape is enforced at the tool layer.
+          const content = {
+            text: assembledText,
+            citations: Array.from(citations.values()),
+            guardrailReason,
+            provenanceLevel,
+            ...(lastArtifact ? { artifact: lastArtifact } : {}),
+          } as unknown as import("@/generated/prisma/client").Prisma.InputJsonValue;
           await db.tutorMessage
             .create({
               data: {
@@ -182,12 +255,7 @@ export async function POST(req: Request, ctx: Ctx) {
                 courseId: enrollment.courseId,
                 mode,
                 role: "assistant",
-                content: {
-                  text: assembledText,
-                  citations: Array.from(citations.values()),
-                  guardrailReason,
-                  provenanceLevel,
-                },
+                content,
               },
             })
             .catch(() => {});

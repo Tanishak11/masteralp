@@ -5,8 +5,10 @@ import { quizMeAgent } from "./quiz-me";
 import { homeworkHelpAgent } from "./homework-help";
 import { examCramAgent } from "./exam-cram";
 import { studyGuideAgent } from "./study-guide";
+import { masterTutorAgent } from "./master";
 
 export const TUTOR_AGENTS = {
+  master: masterTutorAgent,
   explain: explainSimplyAgent,
   lost: imLostAgent,
   quiz: quizMeAgent,

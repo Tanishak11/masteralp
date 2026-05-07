@@ -5,7 +5,7 @@ import { useState } from "react";
 
 type Concept = { id: string; name: string };
 
-type Guide = {
+export type Guide = {
   conceptName: string;
   title: string;
   summary: string;
@@ -130,14 +130,14 @@ export function GuideMode({
   );
 }
 
-function GuideView({
+export function GuideView({
   guide,
   courseId,
   onRestart,
 }: {
   guide: Guide;
   courseId: string;
-  onRestart: () => void;
+  onRestart?: () => void;
 }) {
   const tutorBase = `/student/courses/${courseId}/mastery-path/tutor`;
 
@@ -272,19 +272,21 @@ function GuideView({
         >
           Quiz me on this
         </Link>
-        <button
-          type="button"
-          onClick={onRestart}
-          className="rounded-full border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-muted/40"
-        >
-          Build another guide
-        </button>
+        {onRestart ? (
+          <button
+            type="button"
+            onClick={onRestart}
+            className="rounded-full border border-border px-4 py-2 text-sm font-medium text-foreground hover:bg-muted/40"
+          >
+            Build another guide
+          </button>
+        ) : null}
       </div>
     </article>
   );
 }
 
-function serializeToMarkdown(guide: Guide): string {
+export function serializeToMarkdown(guide: Guide): string {
   const lines: string[] = [];
   lines.push(`# ${guide.title}`, "");
   if (guide.summary) {

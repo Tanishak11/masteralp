@@ -8,6 +8,7 @@ import {
   isProvenanceLevel,
   type ProvenanceLevel,
 } from "./ProvenanceChip";
+import { ArtifactCard, type ChatArtifact } from "./ArtifactCard";
 
 type Citation = {
   chunkId: string;
@@ -26,6 +27,9 @@ type Turn = {
   guardrailReason?: string;
   citations?: Citation[];
   provenanceLevel?: ProvenanceLevel;
+  /// Master mode only — set when the assistant turn produced a study
+  /// guide / quiz via a tool call. Renders as an embedded ArtifactCard.
+  artifact?: ChatArtifact;
 };
 
 interface Props {
@@ -37,10 +41,46 @@ interface Props {
 const TOOL_LABELS: Record<string, string> = {
   retrieve_material: "Reading your course materials…",
   get_mastery_snapshot: "Checking where you stand…",
+  get_knowledge_state: "Looking at your knowledge state…",
   get_concept_graph: "Mapping prerequisites…",
   memory_read: "Recalling what I know about you…",
   memory_write: "Remembering this for next time…",
+  create_study_guide: "Building you a study guide…",
+  create_quiz: "Generating a quick quiz…",
+  get_upcoming_work: "Checking what's due…",
+  get_recent_assessment_attempts: "Reviewing your recent attempts…",
+  get_recent_struggles: "Looking at where you've been stuck…",
 };
+
+function parseArtifactFromContent(value: unknown): ChatArtifact | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const a = value as Record<string, unknown>;
+  if (typeof a.title !== "string" || typeof a.preview !== "string") return undefined;
+  if (typeof a.id !== "string") return undefined;
+  // We trust the persisted payload shape — the orchestrator stored the
+  // full Guide / Quiz JSON when it created the message. If the shape has
+  // since drifted, the embedded view will surface the error itself.
+  // Branch on `kind` so each arm of the discriminated union narrows.
+  if (a.kind === "guide") {
+    return {
+      kind: "guide",
+      id: a.id,
+      title: a.title,
+      preview: a.preview,
+      payload: a.payload as Extract<ChatArtifact, { kind: "guide" }>["payload"],
+    };
+  }
+  if (a.kind === "quiz") {
+    return {
+      kind: "quiz",
+      id: a.id,
+      title: a.title,
+      preview: a.preview,
+      payload: a.payload as Extract<ChatArtifact, { kind: "quiz" }>["payload"],
+    };
+  }
+  return undefined;
+}
 
 export function TutorChat({ mode, agentLabel, courseId }: Props) {
   const [history, setHistory] = useState<Turn[]>([]);
@@ -52,6 +92,7 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
     guardrailReason: string | null;
     citations: Citation[];
     provenanceLevel: ProvenanceLevel | null;
+    artifact: ChatArtifact | null;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [clearing, setClearing] = useState(false);
@@ -59,6 +100,7 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
   const streamingGuardrailRef = useRef<string | null>(null);
   const streamingCitationsRef = useRef<Map<string, Citation>>(new Map());
   const streamingProvenanceRef = useRef<ProvenanceLevel | null>(null);
+  const streamingArtifactRef = useRef<ChatArtifact | null>(null);
 
   // Phase 23 (Pillar 5) P-read/3 — one-shot seed handoff from another
   // surface (currently the Read-Along "I'm confused" button). The
@@ -103,13 +145,20 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
               citations?: Citation[];
               guardrailReason?: string;
               provenanceLevel?: number;
+              artifact?: unknown;
             };
             if (m.role !== "user" && m.role !== "assistant") return null;
-            if (typeof c.text !== "string" || c.text.length === 0) return null;
+            // Allow assistant turns to be artifact-only (no text body) —
+            // the master agent may emit a study guide / quiz with just a
+            // one-sentence wrapper that we still want to render. Drop a
+            // turn only if BOTH text and artifact are absent.
+            const hasText = typeof c.text === "string" && c.text.length > 0;
+            const artifact = parseArtifactFromContent(c.artifact);
+            if (!hasText && !artifact) return null;
             const turn: Turn = {
               id: m.id,
               role: m.role,
-              content: c.text,
+              content: hasText ? (c.text as string) : "",
             };
             if (typeof c.guardrailReason === "string") {
               turn.guardrailReason = c.guardrailReason;
@@ -119,6 +168,9 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
             }
             if (isProvenanceLevel(c.provenanceLevel)) {
               turn.provenanceLevel = c.provenanceLevel;
+            }
+            if (artifact) {
+              turn.artifact = artifact;
             }
             return turn;
           })
@@ -166,10 +218,12 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
       guardrailReason: null,
       citations: [],
       provenanceLevel: null,
+      artifact: null,
     });
     setError(null);
     streamingCitationsRef.current = new Map();
     streamingProvenanceRef.current = null;
+    streamingArtifactRef.current = null;
 
     const controller = new AbortController();
     abortRef.current = controller;
@@ -218,6 +272,7 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
             reason?: string;
             sources?: Citation[];
             level?: number;
+            artifact?: ChatArtifact;
           };
           try {
             parsed = JSON.parse(data);
@@ -232,6 +287,7 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
               guardrailReason: s?.guardrailReason ?? null,
               citations: Array.from(streamingCitationsRef.current.values()),
               provenanceLevel: s?.provenanceLevel ?? null,
+              artifact: streamingArtifactRef.current,
             }));
           } else if (parsed.kind === "tool_start" && parsed.name) {
             setStreaming((s) => ({
@@ -240,6 +296,7 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
               guardrailReason: s?.guardrailReason ?? null,
               citations: Array.from(streamingCitationsRef.current.values()),
               provenanceLevel: s?.provenanceLevel ?? null,
+              artifact: streamingArtifactRef.current,
             }));
           } else if (parsed.kind === "tool_end") {
             setStreaming((s) => ({
@@ -248,6 +305,17 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
               guardrailReason: s?.guardrailReason ?? null,
               citations: Array.from(streamingCitationsRef.current.values()),
               provenanceLevel: s?.provenanceLevel ?? null,
+              artifact: streamingArtifactRef.current,
+            }));
+          } else if (parsed.kind === "artifact" && parsed.artifact) {
+            streamingArtifactRef.current = parsed.artifact;
+            setStreaming((s) => ({
+              text: assembledText,
+              activeTool: s?.activeTool ?? null,
+              guardrailReason: s?.guardrailReason ?? null,
+              citations: Array.from(streamingCitationsRef.current.values()),
+              provenanceLevel: s?.provenanceLevel ?? null,
+              artifact: streamingArtifactRef.current,
             }));
           } else if (parsed.kind === "citations" && Array.isArray(parsed.sources)) {
             for (const c of parsed.sources) streamingCitationsRef.current.set(c.chunkId, c);
@@ -257,6 +325,7 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
               guardrailReason: s?.guardrailReason ?? null,
               citations: Array.from(streamingCitationsRef.current.values()),
               provenanceLevel: s?.provenanceLevel ?? null,
+              artifact: streamingArtifactRef.current,
             }));
           } else if (parsed.kind === "guardrail" && parsed.reason) {
             streamingGuardrailRef.current = parsed.reason;
@@ -266,6 +335,7 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
               guardrailReason: parsed.reason!,
               citations: Array.from(streamingCitationsRef.current.values()),
               provenanceLevel: s?.provenanceLevel ?? null,
+              artifact: streamingArtifactRef.current,
             }));
           } else if (parsed.kind === "provenance" && isProvenanceLevel(parsed.level)) {
             streamingProvenanceRef.current = parsed.level;
@@ -275,6 +345,7 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
               guardrailReason: s?.guardrailReason ?? null,
               citations: Array.from(streamingCitationsRef.current.values()),
               provenanceLevel: parsed.level as ProvenanceLevel,
+              artifact: streamingArtifactRef.current,
             }));
           } else if (parsed.kind === "error" && parsed.message) {
             setError(parsed.message);
@@ -282,9 +353,10 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
         }
       }
 
-      if (assembledText) {
+      if (assembledText || streamingArtifactRef.current) {
         const finalGuardrail = streamingGuardrailRef.current;
         const finalProvenance = streamingProvenanceRef.current;
+        const finalArtifact = streamingArtifactRef.current;
         setHistory((h) => [
           ...h,
           {
@@ -293,11 +365,13 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
             guardrailReason: finalGuardrail ?? undefined,
             citations: Array.from(streamingCitationsRef.current.values()),
             provenanceLevel: finalProvenance ?? undefined,
+            artifact: finalArtifact ?? undefined,
           },
         ]);
         streamingGuardrailRef.current = null;
         streamingCitationsRef.current = new Map();
         streamingProvenanceRef.current = null;
+        streamingArtifactRef.current = null;
       }
     } catch (err) {
       if ((err as Error).name !== "AbortError") {
@@ -349,6 +423,9 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
               </div>
             )}
             {t.content}
+            {t.role === "assistant" && t.artifact ? (
+              <ArtifactCard artifact={t.artifact} courseId={courseId} />
+            ) : null}
             {t.role === "assistant" && (t.provenanceLevel || (t.citations && t.citations.length > 0) || t.id) && (
               <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border/40 pt-2">
                 {t.provenanceLevel && <ProvenanceChip level={t.provenanceLevel} />}
@@ -382,6 +459,9 @@ export function TutorChat({ mode, agentLabel, courseId }: Props) {
                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-current [animation-delay:240ms]" />
               </span>
             )}
+            {streaming.artifact ? (
+              <ArtifactCard artifact={streaming.artifact} courseId={courseId} />
+            ) : null}
             {(streaming.provenanceLevel || streaming.citations.length > 0) && (
               <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border/40 pt-2">
                 {streaming.provenanceLevel && (

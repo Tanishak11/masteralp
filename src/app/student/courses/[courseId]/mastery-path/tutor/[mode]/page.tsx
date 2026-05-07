@@ -25,11 +25,11 @@ type Props = { params: Promise<{ courseId: string; mode: string }> };
  *
  * Each mode rents a structured surface tuned to its job rather than
  * forcing every mode through the same chat. Modes with a structured
- * surface dispatch to it directly; modes that don't have one yet fall
- * through to `TutorChat` so existing flows keep working while the
- * structured replacements ship one at a time.
+ * surface dispatch to it directly; the master tutor surface uses the
+ * shared `TutorChat` streaming UI because it intentionally IS open chat.
  *
- * Today's lineup (every mode now has a structured surface):
+ * Today's lineup:
+ *   - master   → grounded chat with artifact-creation tools (TutorChat)
  *   - homework → photo+step analyzer (HomeworkClient + history strip)
  *   - quiz     → 5-question MCQ drill (QuizMode)
  *   - cram     → flashcard deck with SM-2 review (CramMode)
@@ -37,9 +37,8 @@ type Props = { params: Promise<{ courseId: string; mode: string }> };
  *   - lost     → diagnostic prereq-walkback (LostMode)
  *   - guide    → long-form study guide with .md download (GuideMode)
  *
- * The `TutorChat` fallback remains available for any unknown mode key
- * (e.g., experimental tutor agents added later) but no production mode
- * dispatches to it.
+ * The bare `TutorChat` fallback at the bottom remains available for any
+ * unknown experimental mode key.
  */
 export default async function TutorModePage({ params }: Props) {
   const session = await auth();
@@ -57,6 +56,24 @@ export default async function TutorModePage({ params }: Props) {
     },
   });
   if (!enrollment) notFound();
+
+  if (mode === "master") {
+    return (
+      <div className="space-y-4">
+        <header>
+          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink-muted">
+            Tutor · {enrollment.course.code}
+          </p>
+          <h1 className="page-title">Ask Atlas</h1>
+        </header>
+        <TutorChat
+          mode="master"
+          agentLabel={agent.label}
+          courseId={enrollment.courseId}
+        />
+      </div>
+    );
+  }
 
   if (mode === "homework") {
     return (

@@ -4,7 +4,7 @@ import { useState } from "react";
 
 type Concept = { id: string; name: string };
 
-type Question = {
+export type Question = {
   id: string;
   prompt: string;
   options: string[];
@@ -156,7 +156,7 @@ export function QuizMode({
   );
 }
 
-function QuizPlayer({
+export function QuizPlayer({
   conceptName,
   questions,
   onComplete,
@@ -270,7 +270,7 @@ function QuizPlayer({
   );
 }
 
-function QuizSummary({
+export function QuizSummary({
   conceptName,
   questions,
   answers,
