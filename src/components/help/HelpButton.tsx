@@ -8,10 +8,14 @@ import { BugReportDialog } from "@/components/features/bugs/bug-report-dialog";
 /**
  * UX Wave 6 — Floating help button.
  *
- * Bottom-right anchored, above the MobileBottomTabBar (z-index aware
- * so the two never overlap — tab-bar lives at 50, help sits above at
- * 56). Listens for `?` and `⌘ + /` to open. Hidden during onboarding
- * routes so the wizard isn't fighting for attention.
+ * Bottom-right anchored, stacked vertically above the AtlasMindPanel so
+ * the two floating affordances never share a horizontal band. Z-index
+ * aware: the MobileBottomTabBar lives at 50 and the help button sits at
+ * 56, and the help button stays above the panel (z-30) when the panel
+ * expands upward to fill the viewport with the council activity feed.
+ *
+ * Listens for `?` and `⌘ + /` to open. Hidden during onboarding routes
+ * so the wizard isn't fighting for attention.
  *
  * Owns the bug-report dialog so the sheet can dispatch users into it
  * from the "Report a bug" entry without juggling state across mounts.
@@ -47,7 +51,7 @@ export function HelpButton() {
         type="button"
         aria-label="Open help"
         onClick={() => setOpen(true)}
-        className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-[56] flex h-12 w-12 items-center justify-center rounded-pill bg-progress text-white shadow-depth-floating hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-momentum focus:ring-offset-2"
+        className="fixed bottom-36 right-4 md:bottom-24 md:right-6 z-[56] flex h-12 w-12 items-center justify-center rounded-pill bg-progress text-white shadow-depth-floating hover:scale-105 transition-transform focus:outline-none focus:ring-2 focus:ring-momentum focus:ring-offset-2"
       >
         <HelpCircle className="h-5 w-5" />
       </button>
