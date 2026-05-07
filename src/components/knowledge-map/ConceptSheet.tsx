@@ -7,6 +7,7 @@ import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import type { KnowledgeMapData, MapNode } from "@/lib/types/path";
 
 import { buildPrereqChain } from "./prereq-chain";
+import { PracticeButton } from "./PracticeButton";
 
 /**
  * ConceptSheet — the side sheet that opens on Map node tap.
@@ -139,7 +140,6 @@ export function ConceptSheet({
             <ol className="flex flex-col gap-1.5">
               {prereqChain.map((p, i) => {
                 const pct = Math.round(p.masteryScore);
-                const stepHref = `/student/courses/${courseId}/mastery-path/session?conceptId=${p.conceptId}`;
                 return (
                   <li
                     key={p.id}
@@ -160,17 +160,18 @@ export function ConceptSheet({
                       <span className="text-[11px] tabular-nums text-muted-foreground">
                         {pct}%
                       </span>
-                      <Link
-                        href={stepHref}
+                      <PracticeButton
+                        courseId={courseId}
+                        conceptId={p.conceptId}
+                        testId={`prereq-practice-${p.conceptId}`}
                         className="
                           inline-flex items-center rounded-pill border border-border
                           px-2 py-0.5 text-[11px] font-semibold text-foreground
-                          hover:bg-muted/40
+                          hover:bg-muted/40 disabled:opacity-60
                         "
-                        data-testid={`prereq-practice-${p.conceptId}`}
                       >
                         Practice
-                      </Link>
+                      </PracticeButton>
                     </div>
                   </li>
                 );
@@ -181,18 +182,20 @@ export function ConceptSheet({
 
         {/* Actions. */}
         <div className="mt-auto flex flex-col gap-2">
-          <Link
-            href={`/student/courses/${courseId}/mastery-path/session?conceptId=${node.conceptId}`}
+          <PracticeButton
+            courseId={courseId}
+            conceptId={node.conceptId}
             className="
               inline-flex items-center justify-center gap-2 rounded-full
               bg-[var(--accent-momentum,#FF9600)] px-4 py-2.5
               text-sm font-semibold text-stone-900
               transition-transform duration-150 hover:translate-y-[-1px]
               focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2
+              disabled:opacity-60
             "
           >
             ▸ Practice this concept now
-          </Link>
+          </PracticeButton>
           <Link
             href={`/student/courses/${courseId}/mastery-path/tutor?q=${encodeURIComponent(`Explain ${node.label}.`)}&conceptId=${node.conceptId}`}
             className="

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 
 import { buildPrereqChain } from "@/components/knowledge-map/prereq-chain";
+import { PracticeButton } from "@/components/knowledge-map/PracticeButton";
 import type { KnowledgeMapData, MapNode } from "@/lib/types/path";
 
 type Phase =
@@ -134,8 +135,6 @@ function Diagnostic({
 
   if (!stuck) return null;
 
-  const sessionUrl = (conceptId: string) =>
-    `/student/courses/${courseId}/mastery-path/session?conceptId=${conceptId}`;
   const stuckPct = Math.round(stuck.masteryScore);
 
   return (
@@ -170,16 +169,17 @@ function Diagnostic({
                 ? `Strongest of your foundations (${Math.round(startHere.masteryScore)}%). Tighten this up first.`
                 : `Lowest-depth prereq. Atlas will rebuild from here.`}
           </p>
-          <Link
-            href={sessionUrl(startHere.conceptId)}
+          <PracticeButton
+            courseId={courseId}
+            conceptId={startHere.conceptId}
             className="
               mt-2 inline-flex items-center gap-2 rounded-full
               bg-foreground px-4 py-2 text-sm font-semibold text-background
-              hover:opacity-90
+              hover:opacity-90 disabled:opacity-60
             "
           >
             Practice {startHere.label}
-          </Link>
+          </PracticeButton>
         </section>
       ) : null}
 
@@ -227,16 +227,17 @@ function Diagnostic({
                     <span className="text-[11px] tabular-nums text-muted-foreground">
                       {pct}%
                     </span>
-                    <Link
-                      href={sessionUrl(p.conceptId)}
+                    <PracticeButton
+                      courseId={courseId}
+                      conceptId={p.conceptId}
                       className="
                         inline-flex items-center rounded-full border border-border
                         px-2.5 py-1 text-[11px] font-semibold text-foreground
-                        hover:bg-muted/40
+                        hover:bg-muted/40 disabled:opacity-60
                       "
                     >
                       Practice
-                    </Link>
+                    </PracticeButton>
                   </div>
                 </li>
               );

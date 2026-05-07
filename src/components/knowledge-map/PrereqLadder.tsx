@@ -1,11 +1,11 @@
 "use client";
 
 import { useMemo } from "react";
-import Link from "next/link";
 
 import type { KnowledgeMapData } from "@/lib/types/path";
 
 import { buildPrereqChain } from "./prereq-chain";
+import { PracticeButton } from "./PracticeButton";
 
 /**
  * PrereqLadder — the Map page in ladder form.
@@ -65,8 +65,6 @@ export function PrereqLadder({
   }
 
   const focusPct = Math.round(focusNode.masteryScore);
-  const sessionUrl = (conceptId: string) =>
-    `/student/courses/${courseId}/mastery-path/session?conceptId=${conceptId}`;
 
   return (
     <div className="flex flex-col gap-6">
@@ -134,13 +132,14 @@ export function PrereqLadder({
                     <span className="text-[11px] tabular-nums text-muted-foreground">
                       {pct}%
                     </span>
-                    <Link
-                      href={sessionUrl(p.conceptId)}
-                      className="inline-flex items-center rounded-pill border border-border px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-muted/40"
-                      data-testid={`ladder-practice-${p.conceptId}`}
+                    <PracticeButton
+                      courseId={courseId}
+                      conceptId={p.conceptId}
+                      testId={`ladder-practice-${p.conceptId}`}
+                      className="inline-flex items-center rounded-pill border border-border px-2.5 py-1 text-[11px] font-semibold text-foreground hover:bg-muted/40 disabled:opacity-60"
                     >
                       Practice
-                    </Link>
+                    </PracticeButton>
                   </div>
                 </li>
               );
@@ -156,12 +155,13 @@ export function PrereqLadder({
         <h3 className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
           The focus
         </h3>
-        <Link
-          href={sessionUrl(focusNode.conceptId)}
-          className="inline-flex items-center justify-center gap-2 rounded-full bg-[var(--accent-momentum,#FF9600)] px-4 py-2.5 text-sm font-semibold text-stone-900 transition-transform duration-150 hover:translate-y-[-1px]"
+        <PracticeButton
+          courseId={courseId}
+          conceptId={focusNode.conceptId}
+          className="inline-flex items-center justify-center gap-2 rounded-full bg-[var(--accent-momentum,#FF9600)] px-4 py-2.5 text-sm font-semibold text-stone-900 transition-transform duration-150 hover:translate-y-[-1px] disabled:opacity-60"
         >
           Practice {focusNode.label} now
-        </Link>
+        </PracticeButton>
       </section>
 
       {dependents.length > 0 ? (
