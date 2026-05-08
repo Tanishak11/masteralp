@@ -224,7 +224,7 @@ Key API routes:
 
 ## Documentation
 
-MasterAlp includes auto-generated project documentation in the `/docs/` folder:
+MasterAlp includes an auto-generated project documentation in the `/docs/` folder:
 
 | File | Contents |
 |------|----------|
