@@ -26,13 +26,17 @@ function ConceptNodeBase({ data, selected }: NodeProps) {
   const node = data as unknown as MapNode;
   const onExam = node.examCoverage.length > 0;
 
-  // Mastery → opacity. Mastered=1; in-progress=0.55; unstarted=0.18.
+  // 2026-05 audit P1-10: previous unstarted=0.18 made the map
+  // unreadable for any course where students hadn't touched most
+  // concepts (i.e. every course before week 4). Tightened so unstarted
+  // nodes are clearly readable but visibly different from active ones.
+  // Mastered=1, in_progress=0.85, unstarted=0.65.
   const masteryOpacity =
     node.masteryState === "mastered"
       ? 1
       : node.masteryState === "in_progress"
-        ? 0.55
-        : 0.18;
+        ? 0.85
+        : 0.65;
 
   return (
     <div

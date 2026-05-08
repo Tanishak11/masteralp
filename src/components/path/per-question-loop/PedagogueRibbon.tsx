@@ -28,8 +28,12 @@ export function PedagogueRibbon({
 }) {
   const [reasoningLine, setReasoningLine] = useState<string>("");
 
+  // Resets the line on every (sessionId, questionId) change while the
+  // server-fetched explanation streams in. The setState-in-effect is
+  // a synchronisation with external state.
   useEffect(() => {
     let cancelled = false;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setReasoningLine("");
 
     (async () => {

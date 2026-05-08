@@ -28,14 +28,21 @@ type PreLectureResponse =
       minutesUntil: number;
     };
 
-export function PreLectureBanner() {
+export function PreLectureBanner({
+  courseId,
+}: { courseId?: string } = {}) {
   const [data, setData] = useState<PreLectureResponse | null>(null);
 
   useEffect(() => {
     let unmounted = false;
     (async () => {
       try {
-        const res = await fetch("/api/student/pre-lecture");
+        // 2026-05 audit P0-6: pass courseId so the course-specific Today
+        // page never surfaces another course's lecture banner.
+        const url = courseId
+          ? `/api/student/pre-lecture?courseId=${encodeURIComponent(courseId)}`
+          : "/api/student/pre-lecture";
+        const res = await fetch(url);
         if (unmounted || !res.ok) return;
         const json = (await res.json()) as PreLectureResponse;
         if (unmounted) return;
@@ -47,7 +54,7 @@ export function PreLectureBanner() {
     return () => {
       unmounted = true;
     };
-  }, []);
+  }, [courseId]);
 
   if (!data || !data.hasLecture) return null;
 

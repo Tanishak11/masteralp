@@ -4,10 +4,12 @@ import { z } from "zod/v4";
 import { db } from "@/lib/db";
 import { apiError } from "@/lib/api-utils";
 import { logger } from "@/lib/logger";
+import { BCRYPT_COST, passwordSchema } from "@/lib/auth-password";
+import { recordAuditEvent, auditCtxFromRequest } from "@/lib/audit-log";
 
 const resetSchema = z.object({
   token: z.string().min(1),
-  password: z.string().min(8, "Password must be at least 8 characters"),
+  password: passwordSchema,
 });
 
 export async function POST(req: Request) {
@@ -41,7 +43,7 @@ export async function POST(req: Request) {
       return apiError("Invalid or expired reset token", 400);
     }
 
-    const passwordHash = await hash(password, 12);
+    const passwordHash = await hash(password, BCRYPT_COST);
 
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
     const { passwordResetToken: _token, passwordResetExpires: _expires, ...cleanPrefs } =
@@ -51,6 +53,10 @@ export async function POST(req: Request) {
       where: { id: user.id },
       data: {
         passwordHash,
+        // 2026-05 audit P0-11: invalidate every JWT issued before this
+        // password change — `tokenVersion` baked into existing tokens
+        // won't match the new value and `requireAuth` will 401 them.
+        tokenVersion: { increment: 1 },
         preferences: Object.keys(cleanPrefs).length > 0
           ? JSON.parse(JSON.stringify(cleanPrefs))
           : null,
@@ -58,6 +64,24 @@ export async function POST(req: Request) {
     });
 
     logger.info("Password reset successful", { userId: user.id });
+
+    // 2026-05 audit P1-2: append to AuditLog so this event survives
+    // the runtime log retention window.
+    const ctx = auditCtxFromRequest(req);
+    await recordAuditEvent({
+      actorId: user.id,
+      actorRole: user.role as
+        | "STUDENT"
+        | "PROFESSOR"
+        | "TEACHING_ASSISTANT"
+        | "UNIVERSITY_ADMIN"
+        | "MASTERALP_STAFF",
+      entity: "USER",
+      entityId: user.id,
+      action: "PASSWORD_RESET",
+      ip: ctx.ip,
+      userAgent: ctx.userAgent,
+    });
 
     return NextResponse.json({ message: "Password has been reset successfully." });
   } catch (error) {

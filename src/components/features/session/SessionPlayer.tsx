@@ -106,7 +106,7 @@ export function SessionPlayer({ sessionId, exitHref, topChrome, onReflectionSubm
 
       return result;
     },
-    [session.answerQuestion, session.completeSession],
+    [session],
   );
 
   // eslint-disable-next-line react-hooks/preserve-manual-memoization
@@ -127,7 +127,7 @@ export function SessionPlayer({ sessionId, exitHref, topChrome, onReflectionSubm
     setShowRepairPreamble(false);
     lastAnswerRef.current = null;
     session.promoteNextQuestion();
-  }, [feedback, session.data, session.promoteNextQuestion]);
+  }, [feedback, session]);
 
   const handleAdvanceFromLearn = useCallback(async () => {
     await session.advanceFromLearn.mutateAsync();

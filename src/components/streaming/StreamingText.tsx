@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 
 /**
@@ -63,6 +63,10 @@ function TextStream({
   const [shown, setShown] = useState(reduced || !autoStart ? text : "");
   const doneRef = useRef(false);
 
+  // The whole point of this effect is a typewriter animation —
+  // setState fires on each frame as the text grows. That's the
+  // textbook "external system synchronisation" exception in the
+  // React rule docs (animations driven by setTimeout).
   useEffect(() => {
     if (reduced) {
       if (!doneRef.current) {
@@ -74,6 +78,7 @@ function TextStream({
     if (!autoStart) return;
     let cancelled = false;
     let i = 0;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setShown("");
     function step() {
       if (cancelled) return;
@@ -155,17 +160,27 @@ function Caret() {
   );
 }
 
+// 2026-05 audit: media-query subscription rewritten via
+// useSyncExternalStore so React-19's set-state-in-effect lint stays
+// happy. Same observable behaviour, cleaner store wiring.
+function subscribeReducedMotion(cb: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+  mq.addEventListener?.("change", cb);
+  return () => mq.removeEventListener?.("change", cb);
+}
+
+function getReducedMotion(): boolean {
+  if (typeof window === "undefined") return false;
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
 function usePrefersReducedMotion(): boolean {
-  const [reduced, setReduced] = useState(false);
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
-    setReduced(mq.matches);
-    const listener = (e: MediaQueryListEvent) => setReduced(e.matches);
-    mq.addEventListener?.("change", listener);
-    return () => mq.removeEventListener?.("change", listener);
-  }, []);
-  return reduced;
+  return useSyncExternalStore(
+    subscribeReducedMotion,
+    getReducedMotion,
+    () => false,
+  );
 }
 
 /**

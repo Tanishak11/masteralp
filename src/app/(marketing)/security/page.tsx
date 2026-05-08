@@ -17,33 +17,54 @@ import type { Metadata } from "next";
 export const metadata: Metadata = {
   title: "Security — MasterAlp",
   description:
-    "Enterprise-grade security, privacy, and compliance you can trust.",
+    "How MasterAlp protects student and faculty data: encryption, access controls, and FERPA-aligned data practices.",
 };
 
 const PILLARS = [
   {
     icon: Lock,
-    title: "Data Encryption",
-    body: "AES-256 encryption at rest and in transit.",
+    title: "Encryption in transit & at rest",
+    body: "TLS 1.2+ for every request; data at rest encrypted by the underlying managed database and object storage.",
   },
   {
     icon: Users,
-    title: "Access Controls",
-    body: "Role-based access and least privilege.",
+    title: "Role-based access",
+    body: "Students, professors, and admins each see only the data their role and enrollment grant — enforced server-side on every request.",
   },
   {
     icon: Server,
-    title: "Secure Infrastructure",
-    body: "Hosted on leading cloud infrastructure.",
+    title: "Managed cloud infrastructure",
+    body: "Runs on Google Cloud Run + Supabase Postgres. No data stored on developer laptops or self-managed servers.",
   },
   {
     icon: Activity,
-    title: "24×7 Monitoring",
-    body: "Continuous monitoring and threat detection.",
+    title: "Audit & error monitoring",
+    body: "Auth events, admin actions, and runtime errors are logged and monitored via Sentry and structured logs.",
   },
 ];
 
-const BADGES = ["SOC 2", "FERPA", "GDPR", "ISO 27001"];
+// We are early-stage and have NOT undergone SOC 2, ISO 27001, or formal
+// FERPA/GDPR audits. We list the practices we actually follow today and
+// the standards we are working toward — without claiming certifications
+// we don't hold.
+const PRACTICES = [
+  {
+    title: "FERPA-aligned",
+    status: "Built with FERPA principles for student educational records.",
+  },
+  {
+    title: "GDPR-aware",
+    status: "Data export and deletion endpoints available to every user.",
+  },
+  {
+    title: "SOC 2",
+    status: "Not yet audited — designing controls toward Type I readiness.",
+  },
+  {
+    title: "ISO 27001",
+    status: "Not currently certified.",
+  },
+];
 
 export default function SecurityPage() {
   return (
@@ -113,31 +134,33 @@ export default function SecurityPage() {
         </div>
       </section>
 
-      {/* COMPLIANCE */}
+      {/* COMPLIANCE — honest status, no false certifications */}
       <section className="border-t border-border/60 bg-muted/30">
         <div className="max-w-7xl mx-auto px-6 py-16">
           <div className="text-center mb-8">
             <h2 className="text-2xl md:text-3xl font-bold tracking-tight mb-3">
-              Compliance & Certifications
+              Where we are on compliance
             </h2>
-            <p className="text-sm text-muted-foreground max-w-lg mx-auto">
-              We meet the standards that educational institutions and
-              enterprises require.
+            <p className="text-sm text-muted-foreground max-w-2xl mx-auto">
+              MasterAlp is an early-stage product running its first
+              institutional pilots. We list the standards we&apos;re aligned
+              with today and the audits we&apos;re working toward — we
+              don&apos;t claim certifications we haven&apos;t earned.
             </p>
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-3xl mx-auto">
-            {BADGES.map((b) => (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 max-w-3xl mx-auto">
+            {PRACTICES.map((p) => (
               <div
-                key={b}
-                className="rounded-2xl border border-border/60 bg-card p-6 flex items-center gap-3"
+                key={p.title}
+                className="rounded-2xl border border-border/60 bg-card p-6 flex items-start gap-3"
               >
                 <div className="h-10 w-10 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
                   <BadgeCheck className="h-5 w-5 text-primary" />
                 </div>
                 <div>
-                  <p className="text-sm font-bold">{b}</p>
-                  <p className="text-[10px] text-muted-foreground">
-                    Compliant
+                  <p className="text-sm font-bold">{p.title}</p>
+                  <p className="text-xs text-muted-foreground leading-relaxed mt-1">
+                    {p.status}
                   </p>
                 </div>
               </div>

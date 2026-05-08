@@ -190,7 +190,7 @@ export function parsePreferences(raw: unknown): Preferences {
   const result = PreferencesSchema.safeParse(raw ?? {});
   if (!result.success) {
     if (typeof console !== "undefined") {
-      // eslint-disable-next-line no-console
+       
       console.warn("[preferences] malformed payload, returning defaults", result.error.issues);
     }
     return defaultPreferences();

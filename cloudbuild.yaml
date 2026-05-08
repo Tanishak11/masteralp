@@ -33,7 +33,12 @@ options:
   # values without each call site needing to set them.
   substitution_option: ALLOW_LOOSE
   logging: CLOUD_LOGGING_ONLY
-  machineType: E2_HIGHCPU_8
+  # 2026-05 audit P0-10: bumped from E2_HIGHCPU_8 (8 GB RAM) so the
+  # post-compile TypeScript pass can run inside `next build` without
+  # OOMing on the bug-fix-drafter NFT trace. Once we have a few weeks
+  # of stable green builds at this size, we flip
+  # `next.config.ts → typescript.ignoreBuildErrors` to `false`.
+  machineType: E2_HIGHCPU_32
 
 images:
   - "${_IMAGE_BASE}:${COMMIT_SHA}"

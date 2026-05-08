@@ -151,6 +151,19 @@ export function MarketingLayout({ children }: { children: React.ReactNode }) {
                 <FooterLink href="/register">Create account</FooterLink>
               </ul>
             </div>
+
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider mb-3">
+                Legal
+              </p>
+              <ul className="space-y-2">
+                <FooterLink href="/privacy">Privacy policy</FooterLink>
+                <FooterLink href="/terms">Terms of service</FooterLink>
+                <FooterLink href="/security">
+                  Security &amp; data practices
+                </FooterLink>
+              </ul>
+            </div>
           </div>
 
           <div className="pt-8 border-t border-border/60 flex flex-col sm:flex-row items-center justify-between gap-3">
@@ -159,9 +172,14 @@ export function MarketingLayout({ children }: { children: React.ReactNode }) {
               higher education.
             </p>
             <div className="flex items-center gap-4 text-xs text-muted-foreground">
-              <span>FERPA-compliant by design</span>
+              <span>Built with FERPA principles in mind</span>
               <span className="hidden sm:inline">•</span>
-              <span className="hidden sm:inline">SOC 2 · GDPR · ISO 27001</span>
+              <Link
+                href="/security"
+                className="hidden sm:inline hover:text-foreground transition-colors"
+              >
+                Security &amp; data practices
+              </Link>
             </div>
           </div>
         </div>

@@ -28,14 +28,19 @@ type Status =
       hoursSinceTouched: number;
     };
 
-export function AbandonedSessionCard() {
+export function AbandonedSessionCard({
+  courseId,
+}: { courseId?: string } = {}) {
   const [status, setStatus] = useState<Status | null>(null);
 
   useEffect(() => {
     let unmounted = false;
     (async () => {
       try {
-        const res = await fetch("/api/student/abandoned-session");
+        const url = courseId
+          ? `/api/student/abandoned-session?courseId=${encodeURIComponent(courseId)}`
+          : "/api/student/abandoned-session";
+        const res = await fetch(url);
         if (unmounted || !res.ok) return;
         const json = (await res.json()) as Status;
         if (unmounted) return;
@@ -47,7 +52,7 @@ export function AbandonedSessionCard() {
     return () => {
       unmounted = true;
     };
-  }, []);
+  }, [courseId]);
 
   if (!status || !status.hasAbandoned) return null;
 

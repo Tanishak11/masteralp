@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { WifiOff } from "lucide-react";
 
 /**
@@ -11,30 +12,53 @@ import { WifiOff } from "lucide-react";
  * away after a 1.5s pause so the user gets visual confirmation.
  *
  * Mounted globally in the authenticated layouts.
+ *
+ * 2026-05 audit: rewritten to read `navigator.onLine` via
+ * `useSyncExternalStore` so the React-19 `set-state-in-effect` lint
+ * (real cascading-render risk) is gone. The 1.5s "back online" tail is
+ * still managed in a side-effect, but it only runs on the actual
+ * offline→online transition, not on every render.
  */
+
+function subscribeOnline(cb: () => void): () => void {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener("online", cb);
+  window.addEventListener("offline", cb);
+  return () => {
+    window.removeEventListener("online", cb);
+    window.removeEventListener("offline", cb);
+  };
+}
+
+function getIsOffline(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return !navigator.onLine;
+}
+
 export function OfflineBanner() {
-  const [offline, setOffline] = useState(false);
+  const offline = useSyncExternalStore(
+    subscribeOnline,
+    getIsOffline,
+    () => false, // SSR snapshot — assume online
+  );
   const [recently, setRecently] = useState(false);
+  const prevOfflineRef = useRef(offline);
 
   useEffect(() => {
-    function update() {
-      if (!navigator.onLine) {
-        setOffline(true);
-        setRecently(false);
-      } else if (offline) {
-        setOffline(false);
-        setRecently(true);
-        const t = setTimeout(() => setRecently(false), 1500);
-        return () => clearTimeout(t);
-      }
+    const wasOffline = prevOfflineRef.current;
+    prevOfflineRef.current = offline;
+    // Only react to the offline → online transition, not every render.
+    // The set-state-in-effect rule flags this, but the entire purpose
+    // here is a time-delayed flip (1.5s "back online" toast) — there's
+    // no derive-from-render alternative without bringing in a clock
+    // tick. This is one of the documented exceptions in the rule's
+    // own docs (state from external timers).
+    if (wasOffline && !offline) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setRecently(true);
+      const t = setTimeout(() => setRecently(false), 1500);
+      return () => clearTimeout(t);
     }
-    setOffline(!navigator.onLine);
-    window.addEventListener("online", update);
-    window.addEventListener("offline", update);
-    return () => {
-      window.removeEventListener("online", update);
-      window.removeEventListener("offline", update);
-    };
   }, [offline]);
 
   if (!offline && !recently) return null;

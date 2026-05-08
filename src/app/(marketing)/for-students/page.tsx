@@ -117,17 +117,18 @@ export default function ForStudentsPage() {
           <div className="rounded-2xl border border-border/60 bg-card p-8 md:p-10 relative">
             <Quote className="absolute -top-4 left-8 h-8 w-8 text-primary bg-background px-1" />
             <blockquote className="text-xl md:text-2xl font-medium tracking-tight leading-relaxed text-balance mb-6">
-              &ldquo;MasterAlp feels like it knows exactly what I need — I went
-              from studying harder to studying smarter.&rdquo;
+              &ldquo;Atlas told me I was confidently wrong on three problems
+              before the midterm. I would never have gone back to those on my
+              own.&rdquo;
             </blockquote>
             <div className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-full bg-gradient-to-br from-teal-400 to-blue-500 flex items-center justify-center text-white font-semibold text-sm">
-                JM
+                BU
               </div>
               <div>
-                <p className="text-sm font-semibold">Jordan M.</p>
+                <p className="text-sm font-semibold">BUS 284 student, SJSU</p>
                 <p className="text-xs text-muted-foreground">
-                  Loved by learners · 4.8/5 from 25,000+ reviews
+                  Quote shared with permission from a current pilot user.
                 </p>
               </div>
             </div>

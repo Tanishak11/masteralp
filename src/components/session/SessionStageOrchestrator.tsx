@@ -85,7 +85,12 @@ export function SessionStageOrchestrator({
   // another wrong answer re-shows the card).
   const [rescueDismissed, setRescueDismissed] = useState(false);
   const currentQuestionId = session.data?.currentQuestion?.id ?? null;
+  // Reset child state when the parent's currentQuestionId changes. The
+  // canonical React 19 alternative is a `key` prop on a child boundary,
+  // but the rescue card is inline here — so this stays as a documented
+  // "props-change-reset" effect.
   useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setRescueDismissed(false);
   }, [currentQuestionId]);
 

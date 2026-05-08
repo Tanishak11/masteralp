@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
+import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 import { rateLimit } from "@/lib/rate-limit";
 
 describe("rateLimit", () => {
@@ -58,5 +58,56 @@ describe("rateLimit", () => {
     const now = Date.now();
     const result = rateLimit("test-key-5", 10, 30_000);
     expect(result.resetAt).toBeGreaterThanOrEqual(now + 30_000);
+  });
+});
+
+// ──────────────────────────────────────────────────────────────────
+// Audit 2026-05 P0-13: synchronous rateLimit must fail closed in
+// production when REDIS_URL is missing. The in-memory store gives
+// false guarantees on multi-instance Cloud Run.
+// ──────────────────────────────────────────────────────────────────
+
+describe("rateLimit production fail-closed (P0-13)", () => {
+  const origNodeEnv = process.env.NODE_ENV;
+  const origRedisUrl = process.env.REDIS_URL;
+
+  beforeEach(() => {
+    vi.useRealTimers();
+  });
+
+  afterEach(() => {
+    process.env.NODE_ENV = origNodeEnv;
+    if (origRedisUrl !== undefined) process.env.REDIS_URL = origRedisUrl;
+    else delete process.env.REDIS_URL;
+  });
+
+  it("throws in production when REDIS_URL is missing", async () => {
+    process.env.NODE_ENV = "production";
+    delete process.env.REDIS_URL;
+    vi.resetModules();
+    const { rateLimit: prodRateLimit } = await import("@/lib/rate-limit");
+    expect(() => prodRateLimit("prod:no-redis", 5, 60_000)).toThrow(
+      /REDIS_URL/,
+    );
+  });
+
+  it("does not throw in production when REDIS_URL is set", async () => {
+    process.env.NODE_ENV = "production";
+    process.env.REDIS_URL = "redis://localhost:6379";
+    vi.resetModules();
+    const { rateLimit: prodRateLimit } = await import("@/lib/rate-limit");
+    expect(() =>
+      prodRateLimit("prod:with-redis", 5, 60_000),
+    ).not.toThrow();
+  });
+
+  it("never throws outside production (dev / test)", async () => {
+    process.env.NODE_ENV = "test";
+    delete process.env.REDIS_URL;
+    vi.resetModules();
+    const { rateLimit: testRateLimit } = await import("@/lib/rate-limit");
+    expect(() =>
+      testRateLimit("test:no-redis", 5, 60_000),
+    ).not.toThrow();
   });
 });

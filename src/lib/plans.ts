@@ -20,11 +20,16 @@ export const PLANS: {
   Professor: Plan;
   Institution: Plan;
 } = {
+  // 2026-05 audit P1-13: Student becomes a free, professor-invited
+  // tier. Charging individual students for a course platform doesn't
+  // model the real buyer (the institution / instructor). Professor +
+  // Institution remain the paid SKUs; PLANS.Student stays exported so
+  // existing paywall logic that branches by role still finds an entry.
   Student: {
     name: "Student",
-    tagline: "For students who want to actually understand their course",
-    price: "$20",
-    priceSuffix: "per student / month",
+    tagline: "Join your course with a code from your professor",
+    price: "Free",
+    priceSuffix: "for students invited by a paid professor",
     features: [
       "Confidence-based assessments",
       "AI-generated study plans & explanations",
@@ -35,31 +40,32 @@ export const PLANS: {
       "Mastery path that adapts after every assessment",
     ],
     billingHighlights: [
-      "Confidence-based assessments & AI grading",
-      "Personalized study plans on your weak areas",
-      "Handwritten answer uploads with vision grading",
-      "Mastery path that adapts after every assessment",
+      "No charge — your professor's seat covers you",
+      "All learner features included",
     ],
   },
   Professor: {
     name: "Professor",
-    tagline: "For teachers who want every student to learn, not just the top half",
-    price: "$20",
-    priceSuffix: "per professor / month",
+    tagline:
+      "For instructors who want every student to learn, not just the top half",
+    price: "$200",
+    priceSuffix: "per professor / month — students included",
     features: [
-      "Everything in Student, plus:",
+      "Unlimited students and courses you teach",
       "Misconception detection across your class",
       "Class mastery + calibration analytics",
       "Manual grading UI with AI-assisted scoring for handwritten work",
       "Canvas LMS integration (roster sync + grade passback)",
       "AI-generated class performance summaries",
       "Export grades and reports as CSV",
+      "Students join free with your course code",
     ],
     billingHighlights: [
       "Misconception detection across your class",
       "Class mastery + calibration analytics",
       "AI-assisted manual grading for handwritten work",
       "Canvas LMS integration with grade passback",
+      "Students join free with your course code",
     ],
   },
   Institution: {

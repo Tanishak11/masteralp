@@ -274,7 +274,7 @@ export function StudentOnboardingFlow() {
       title: "How Atlas works",
       accessory: "graduation-cap",
       narration:
-        "Fifteen specialists collaborate behind every session — a strategist plans the week, an examiner picks the next question, a verifier double-checks your answers. You'll always see why I made a choice.",
+        "Fourteen specialists collaborate behind every session — a strategist plans the week, an examiner picks the next question, a verifier double-checks your answers. You'll always see why I made a choice.",
       render: () => null,
     },
     {

@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { warmPathPlanCache } from "@/lib/agents/path-planner-runner";
 import { Sparkles, BookOpen, ArrowRight } from "lucide-react";
 
 export const dynamic = "force-dynamic";
@@ -53,6 +54,17 @@ export default async function MasteryPathPicker({ searchParams }: Props) {
       })
     : [];
   const cacheByCourse = new Map(caches.map((c) => [c.courseId, c]));
+
+  // 2026-05 audit follow-up: enrollments without a warmed plan trigger
+  // a background warm so the user never sees "No plan yet" twice. The
+  // first render of this picker still shows the empty state for those
+  // courses, but the next refresh has the cached payload. Fire-and-
+  // forget — failures land in the planner's logger.
+  for (const e of enrollments) {
+    if (!cacheByCourse.has(e.courseId)) {
+      warmPathPlanCache(session.user.id, e.courseId);
+    }
+  }
 
   if (enrollments.length === 0) {
     return (
@@ -108,18 +120,33 @@ export default async function MasteryPathPicker({ searchParams }: Props) {
                 <h2 className="text-base font-semibold leading-tight">
                   {e.course.title}
                 </h2>
+                {/* 2026-05 audit P1-9: previous render was a bare
+                    number + label ("33 Off track"), which read as if 33
+                    things were off track. Now the score is named
+                    AlpScore and the label is shown as a status pill. */}
                 {typeof score === "number" ? (
-                  <div className="mt-auto flex items-baseline gap-2">
-                    <span className="text-2xl font-bold tabular-nums">
-                      {Math.round(score)}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {label ?? "AlpScore"}
-                    </span>
+                  <div className="mt-auto flex flex-col gap-1">
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="text-2xl font-bold tabular-nums">
+                        {Math.round(score)}
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        AlpScore
+                      </span>
+                    </div>
+                    {label ? (
+                      <span className="inline-flex w-fit items-center rounded-full border border-border/60 bg-muted/50 px-2 py-0.5 text-[11px] font-medium text-foreground/80">
+                        {label}
+                      </span>
+                    ) : null}
                   </div>
                 ) : (
-                  <span className="mt-auto text-xs text-muted-foreground">
-                    No plan yet — open to generate
+                  <span className="mt-auto inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <span
+                      className="inline-block h-1.5 w-1.5 animate-pulse rounded-full bg-primary"
+                      aria-hidden="true"
+                    />
+                    Atlas is preparing your plan…
                   </span>
                 )}
               </Link>

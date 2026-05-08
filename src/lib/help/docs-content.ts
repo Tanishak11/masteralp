@@ -25,7 +25,7 @@ export const HELP_TOPICS: HelpTopic[] = [
   {
     id: "what-is-atlas",
     title: "What is Atlas?",
-    body: "Atlas is a council of fifteen specialized agents that collaborate to teach you. A strategist plans your week, an examiner picks the next question, a verifier double-checks every answer. You'll always see why I made a choice.",
+    body: "Atlas is a council of fourteen specialized agents that collaborate to teach you. A strategist plans your week, an examiner picks the next question, a verifier double-checks every answer. You'll always see why I made a choice.",
   },
   {
     id: "how-does-mastery-work",

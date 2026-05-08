@@ -545,6 +545,12 @@ model User {
   deletedAt DateTime?
   deletedBy String?
 
+  /// JWT session-token version. Incremented on password reset, role
+  /// change, and admin force-logout — every JWT carries the value at
+  /// issue time, and the auth callback invalidates tokens whose
+  /// `tokenVersion` is stale. Added 2026-05 audit (P0-11).
+  tokenVersion Int @default(0)
+
   university University? @relation(fields: [universityId], references: [id])
 
   taughtCourses   Course[]              @relation("CourseProfessor")
@@ -1098,6 +1104,8 @@ model Assessment {
   syllabusKeyDates     SyllabusKeyDate[]
   classReviews         AssessmentClassReview[]
   assignmentSubmission AssignmentSubmission?       @relation("AssessmentFromSubmission", fields: [assignmentSubmissionId], references: [id], onDelete: SetNull)
+  /// 2026-05 audit P1-4 — plans rebuilt because of this assessment.
+  triggeredStudyPlans  StudyPlan[]                 @relation("StudyPlanTriggerAssessment")
 
   @@index([courseId])
   @@index([courseId, status])
@@ -1356,6 +1364,8 @@ model AssessmentAttempt {
   remediation   RemediationPlan?
   retakeVersion RetakeVersion?       @relation("RetakeAttemptSource")
   gradeRecovery GradeRecoveryRecord?
+  /// 2026-05 audit P1-4 — plans rebuilt because of this attempt.
+  triggeredStudyPlans StudyPlan[]    @relation("StudyPlanTriggerAttempt")
 
   @@index([assessmentId])
   @@index([studentId])
@@ -1403,6 +1413,15 @@ model AttemptResponse {
   @@unique([attemptId, questionId])
   @@index([questionId])
   @@index([errorType])
+  /// 2026-05 audit follow-up — the misconception heatmap aggregates
+  /// confident-wrong responses per (course × student × concept). The
+  /// service-level filter is `(isCorrect=false, confidence∈{HIGH,
+  /// VERY_HIGH})`, so a partial-shaped composite index speeds the
+  /// scan dramatically once a course passes ~50K responses. Postgres
+  /// doesn't support filtered indexes via Prisma, so we keep this
+  /// general — the planner will still use it for the equality on
+  /// isCorrect followed by the IN on confidence.
+  @@index([isCorrect, confidence])
   @@map("attempt_responses")
 }
 
@@ -2012,12 +2031,28 @@ model StudyPlan {
   generatedAt       DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
 
+  /// 2026-05 audit P1-4: provenance for plan regeneration. When a plan
+  /// is rebuilt because the student finished an assessment attempt, we
+  /// record (a) the attempt that triggered it, (b) the parent
+  /// assessment, and (c) a snapshot of the mastery state used by the
+  /// generator. Lets the "Why this plan" UI cite real artefacts and
+  /// makes A/B evaluation of plan variants reproducible. All three are
+  /// nullable so existing plans (and plans triggered by manual edits
+  /// or onboarding) keep working.
+  triggerAttemptId    String?
+  triggerAssessmentId String?
+  masterySnapshot     Json?
+
   student       User                @relation(fields: [studentId], references: [id])
   course        Course              @relation(fields: [courseId], references: [id])
+  triggerAttempt   AssessmentAttempt? @relation("StudyPlanTriggerAttempt", fields: [triggerAttemptId], references: [id], onDelete: SetNull)
+  triggerAssessment Assessment?      @relation("StudyPlanTriggerAssessment", fields: [triggerAssessmentId], references: [id], onDelete: SetNull)
   missions      StudyMission[]
   materialLinks StudyPlanMaterial[]
 
   @@unique([studentId, courseId])
+  @@index([triggerAttemptId])
+  @@index([triggerAssessmentId])
   @@map("study_plans")
 }
 
@@ -4837,4 +4872,43 @@ model AssignmentChatMessage {
 
   @@index([assignmentId, userId, createdAt])
   @@map("assignment_chat_messages")
+}
+
+/// Authentication / authorization audit log (audit 2026-05, P1-2).
+///
+/// Append-only record of security-relevant events: sign-in, sign-out,
+/// password change, role grant/revoke, approval flip, admin force-
+/// logout, retake approval, course-material delete. Surfaces in
+/// /admin/audit and is the single source of truth for "what happened
+/// to this account" forensics.
+///
+/// Intentionally NOT a relation on User — we want logs to outlive a
+/// hard-deleted user (FK is just the cuid). Soft-deletes preserve the
+/// link via the existing `deletedAt` marker on User.
+model AuditLog {
+  id         String    @id @default(cuid())
+  /// Actor — the user that performed the action. Null when the event
+  /// is system-driven (e.g. a cron-induced approval expiry).
+  actorId    String?
+  actorRole  UserRole?
+  /// Subject — the user / course / material the action targets. Free
+  /// string so we can reference any entity without a giant set of FKs.
+  entity     String
+  entityId   String?
+  /// Action verb. Free string but conventionally UPPER_SNAKE_CASE.
+  /// Examples: SIGN_IN, SIGN_IN_FAILED, SIGN_OUT, PASSWORD_RESET,
+  /// ROLE_GRANTED, ROLE_REVOKED, APPROVAL_FLIPPED, FORCE_LOGOUT.
+  action     String
+  /// Optional structured detail. Never put raw passwords/tokens here —
+  /// the logger redactor catches plaintext key names but the raw JSON
+  /// is stored as-is.
+  metadata   Json?
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([entity, entityId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
 }

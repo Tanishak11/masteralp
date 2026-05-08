@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { logEvent } from "@/lib/services/events";
+import { recordAuditEvent, auditCtxFromRequest } from "@/lib/audit-log";
 import {
   requireAuth,
   isErrorResponse,
@@ -143,6 +144,34 @@ export async function DELETE(
         targetRole: target.role,
         targetUniversityId: target.universityId,
       },
+    });
+    // 2026-05 audit P1-2: archived users keep their old JWT until it
+    // expires, but the auth `authorize()` already blocks deletedAt-set
+    // users from re-signing in. Bumping tokenVersion ensures any open
+    // session is hard-evicted on next data-access call too.
+    await db.user.update({
+      where: { id: target.id },
+      data: { tokenVersion: { increment: 1 } },
+    });
+    const auditCtx = auditCtxFromRequest(req);
+    await recordAuditEvent({
+      actorId: userId,
+      actorRole: callerRole as
+        | "STUDENT"
+        | "PROFESSOR"
+        | "TEACHING_ASSISTANT"
+        | "UNIVERSITY_ADMIN"
+        | "MASTERALP_STAFF",
+      entity: "USER",
+      entityId: target.id,
+      action: "USER_ARCHIVED",
+      metadata: {
+        targetEmail: target.email,
+        targetRole: target.role,
+        targetUniversityId: target.universityId,
+      },
+      ip: auditCtx.ip,
+      userAgent: auditCtx.userAgent,
     });
     return NextResponse.json({ ok: true, mode: "archive", user: updated });
   }

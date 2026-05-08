@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { CalendarDays } from "lucide-react";
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -29,7 +30,8 @@ interface ActiveCourseContext {
 }
 
 export function StudentContextChip() {
-  const [active, setActive] = useState<ActiveCourseContext | null>(null);
+  const [contexts, setContexts] = useState<ActiveCourseContext[]>([]);
+  const pathname = usePathname();
 
   useEffect(() => {
     let cancelled = false;
@@ -37,17 +39,12 @@ export function StudentContextChip() {
     async function load() {
       try {
         const res = await fetch("/api/student/current-context", {
-          // cache: no-store would fetch on every nav; this tiny payload
-          // is fine to cache for 60s in the browser.
           next: { revalidate: 60 },
         });
         if (!res.ok) return;
         const data: { activeCourses: ActiveCourseContext[] } = await res.json();
-        // Chip only renders when EXACTLY one active course — matches the
-        // plan's "don't pick a favorite" rule.
-        if (!cancelled && data.activeCourses.length === 1) {
-          setActive(data.activeCourses[0]);
-        }
+        if (cancelled) return;
+        setContexts(data.activeCourses ?? []);
       } catch {
         /* silently ignore; sidebar is still useful without the chip */
       }
@@ -57,6 +54,20 @@ export function StudentContextChip() {
       cancelled = true;
     };
   }, []);
+
+  // 2026-05 audit P1-12: prefer the course in the URL when the user is
+  // browsing a specific course. Falls back to the single-active-course
+  // rule when off any course-scoped page (e.g. /student/today).
+  const active = useMemo<ActiveCourseContext | null>(() => {
+    if (contexts.length === 0) return null;
+    const match = pathname?.match(/\/student\/courses\/([^/]+)/);
+    if (match) {
+      const fromUrl = contexts.find((c) => c.courseId === match[1]);
+      if (fromUrl) return fromUrl;
+    }
+    if (contexts.length === 1) return contexts[0];
+    return null;
+  }, [contexts, pathname]);
 
   if (!active) return null;
 

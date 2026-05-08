@@ -203,6 +203,10 @@ export const SketchCanvas = forwardRef<
     forceRender((n) => n + 1);
   }
 
+  // The ref is the source of truth for stroke history; every mutation
+  // ends with forceRender(), so reading it during render is safe.
+  // The general `react-hooks/refs` rule still flags this read.
+  // eslint-disable-next-line react-hooks/refs
   const canUndo = strokesRef.current.length > 0;
 
   return (

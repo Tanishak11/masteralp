@@ -104,7 +104,7 @@ async function uniqueSlug(base: string): Promise<string> {
   let n = 2;
   // The unique index will reject duplicates anyway; this is just to
   // avoid a noisy retry loop on the common case.
-  // eslint-disable-next-line no-constant-condition
+   
   while (true) {
     const hit = await db.universalConcept.findUnique({
       where: { slug: candidate },
