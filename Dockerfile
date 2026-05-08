@@ -15,6 +15,14 @@ COPY . .
 
 ENV NEXT_TELEMETRY_DISABLED=1
 
+# 2026-05-08: lift Node's old-generation heap ceiling so `next build`
+# can use the bumped Cloud Build machine RAM. Default heap is ~1.5 GB
+# regardless of total system memory — the post-compile TypeScript pass
+# (heavy NFT trace from bug-fix-drafter.ts) needs more. 16 GB leaves
+# enough headroom on the 28.8 GB N1_HIGHCPU_32 worker for the v8
+# young gen and the OS.
+ENV NODE_OPTIONS="--max-old-space-size=16384"
+
 RUN npx prisma generate
 RUN npm run build
 
