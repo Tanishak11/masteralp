@@ -23,22 +23,44 @@ import type { MindActivity } from "@/lib/services/atlas-mind/activity-stream";
  * itself entirely and unsubscribes from the stream.
  */
 
+// 2026-05 audit P1-11: when no activity arrives for this many ms the
+// panel auto-collapses to a thin pill — "Listening for council
+// activity…" was sitting permanently at the bottom-right of every
+// authenticated page even when nothing was happening, which read like
+// an empty loading spinner.
+const IDLE_AFTER_MS = 30_000;
+
 export function AtlasMindPanel() {
   const { preferences } = usePreferences();
   const [items, setItems] = useState<MindActivity[]>([]);
   const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState(false);
   const [connected, setConnected] = useState(false);
+  const [now, setNow] = useState(() => Date.now());
   const sourceRef = useRef<EventSource | null>(null);
+
+  // Tick once a second so the idle threshold below is reactive
+  // without requiring a re-render on every parent change.
+  useEffect(() => {
+    const id = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(id);
+  }, []);
 
   const silentPath = useIsAtlasMindSilent();
   const paused = preferences?.privacy.pauseAtlas ?? false;
   const hidden = dismissed || paused || silentPath;
+  const lastTsRaw = items[items.length - 1]?.ts;
+  const lastTs = lastTsRaw ? new Date(lastTsRaw).getTime() : 0;
+  const idle = lastTs === 0 || now - lastTs > IDLE_AFTER_MS;
 
+  // Subscribes to the SSE stream — every setConnected / setItems call
+  // here is a synchronisation with the external EventSource. Cleanup
+  // closes the source.
   useEffect(() => {
     if (hidden) {
       sourceRef.current?.close();
       sourceRef.current = null;
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setConnected(false);
       return;
     }
@@ -103,7 +125,11 @@ export function AtlasMindPanel() {
             )}
           </p>
           <p className="text-[12px] font-medium text-ink-strong truncate">
-            {head ? `${head.agentLabel} · ${head.summary}` : "Listening for council activity…"}
+            {head && !idle
+              ? `${head.agentLabel} · ${head.summary}`
+              : head
+                ? `Quiet — last: ${head.agentLabel} · ${head.summary}`
+                : "Quiet — Atlas runs when you start a session."}
           </p>
         </div>
         {open ? (

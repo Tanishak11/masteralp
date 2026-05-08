@@ -6,6 +6,7 @@ import { requireAuth, isErrorResponse, apiError, notFound } from "@/lib/api-util
 import { getEmailProvider } from "@/lib/email/provider";
 import { professorRejectedEmail } from "@/lib/email/templates";
 import { logEvent } from "@/lib/services/events";
+import { recordAuditEvent, auditCtxFromRequest } from "@/lib/audit-log";
 
 const bodySchema = z
   .object({
@@ -72,6 +73,29 @@ export async function POST(
       previousStatus: target.approvalStatus,
       reason: reason ?? null,
     },
+  });
+  // 2026-05 audit P1-2: structured AuditLog row alongside legacy logEvent.
+  const auditCtx = auditCtxFromRequest(req);
+  await recordAuditEvent({
+    actorId: authResult.userId,
+    actorRole: "UNIVERSITY_ADMIN",
+    entity: "USER",
+    entityId: target.id,
+    action: "APPROVAL_FLIPPED",
+    metadata: {
+      from: target.approvalStatus,
+      to: "REJECTED",
+      targetEmail: target.email,
+      reason: reason ?? null,
+    },
+    ip: auditCtx.ip,
+    userAgent: auditCtx.userAgent,
+  });
+  // Bump tokenVersion so any session the rejected professor still has
+  // open is invalidated on next data-access call.
+  await db.user.update({
+    where: { id: target.id },
+    data: { tokenVersion: { increment: 1 } },
   });
 
   try {

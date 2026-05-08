@@ -308,6 +308,11 @@ function seedToAngle(seed: string): number {
  */
 function BackgroundDust({ seed }: { seed: string }) {
   const dust = useMemo(() => {
+    // Seeded xorshift RNG, fully scoped inside this useMemo. The
+    // immutability rule sees `h` mutated inside `next()`, but `h` is
+    // a local closed over the memo body — it dies when the memo
+    // returns.
+    /* eslint-disable react-hooks/immutability */
     let h = 2166136261;
     for (let i = 0; i < seed.length; i++) {
       h ^= seed.charCodeAt(i);
@@ -319,6 +324,7 @@ function BackgroundDust({ seed }: { seed: string }) {
       h ^= h >>> 16;
       return ((h >>> 0) / 0xffffffff);
     }
+    /* eslint-enable react-hooks/immutability */
     return Array.from({ length: 80 }, () => ({
       x: next() * VIEWBOX,
       y: next() * VIEWBOX,

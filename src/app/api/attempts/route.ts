@@ -56,6 +56,23 @@ export async function POST(req: Request) {
     }
   }
 
+  // 2026-05 audit P1-8: parentAttemptId is client-controlled. Without
+  // verification, a student could chain a RETAKE off another student's
+  // attempt and inherit grading context. Require the parent to belong
+  // to the same student.
+  if (parentAttemptId) {
+    const parent = await db.assessmentAttempt.findFirst({
+      where: { id: parentAttemptId, studentId: userId },
+      select: { id: true },
+    });
+    if (!parent) {
+      return NextResponse.json(
+        { error: "Parent attempt not found for this student" },
+        { status: 404 },
+      );
+    }
+  }
+
   const attempt = await db.assessmentAttempt.create({
     data: {
       assessmentId,

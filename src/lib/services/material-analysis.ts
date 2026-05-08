@@ -1,6 +1,7 @@
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { getAIProvider, getActiveConfig } from "@/lib/ai/provider";
+import { wrapMaterialChunk, MATERIAL_CHUNK_RULE } from "@/lib/ai/sanitize";
 import type { MaterialChunk } from "@/generated/prisma/client";
 
 const MODEL_LABEL_FALLBACK = "masteralp-analyzer";
@@ -257,7 +258,10 @@ async function runAnalysis(
       : c.pageNumber
         ? `\n[Page ${c.pageNumber}]`
         : "";
-    const entry = `${header}\n${c.text}\n`;
+    // 2026-05 audit P1-3: wrap user-uploaded material in a tagged
+    // block and strip prompt-injection patterns so a malicious PDF
+    // can't issue instructions to the analyser.
+    const entry = `${header}\n${wrapMaterialChunk(c.text)}\n`;
     const entryTokens = Math.ceil(entry.length / 4);
     if (ctxTokens + entryTokens > MAX_CONTEXT_TOKENS) break;
     contextParts.push(entry);
@@ -266,6 +270,8 @@ async function runAnalysis(
   const sourceContext = contextParts.join("\n");
 
   const systemPrompt = `You are MasterAlp, an expert academic material analyst. Analyze uploaded course materials and produce structured academic intelligence for an intelligent learning platform.
+
+UNTRUSTED INPUT: ${MATERIAL_CHUNK_RULE}
 
 RULES:
 1. Extract ONLY what is supported by the source text. Mark inferred items with "isInferred": true.

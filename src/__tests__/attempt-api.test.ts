@@ -140,6 +140,11 @@ describe("POST /api/attempts", () => {
     mockAuth.mockResolvedValue({ user: { id: "s1", role: "STUDENT" } });
     const { db } = await import("@/lib/db");
     vi.mocked(db.assessment.findUnique).mockResolvedValue(publishedAssessment as never);
+    // 2026-05 audit P1-8 — the route now verifies the parent attempt
+    // belongs to the calling student before chaining a retake.
+    vi.mocked(db.assessmentAttempt.findFirst).mockResolvedValue({
+      id: "original-attempt",
+    } as never);
     vi.mocked(db.assessmentAttempt.create).mockResolvedValue({
       id: "retake-attempt", assessmentId: "assess-1", studentId: "s1",
       status: "IN_PROGRESS", attemptType: "RETAKE", parentAttemptId: "original-attempt",

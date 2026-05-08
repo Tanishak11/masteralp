@@ -149,7 +149,8 @@ export function KnowledgeMap({
             variant={BackgroundVariant.Dots}
             gap={32}
             size={1}
-            className="text-muted-foreground/30"
+            // 2026-05 audit P1-10: bumped from /30 to /50 for readability.
+            className="text-muted-foreground/50"
           />
           <Controls
             showInteractive={false}

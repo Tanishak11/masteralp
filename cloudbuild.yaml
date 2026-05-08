@@ -33,6 +33,22 @@ options:
   # values without each call site needing to set them.
   substitution_option: ALLOW_LOOSE
   logging: CLOUD_LOGGING_ONLY
+  # 2026-05-08: tried bumping to E2_HIGHCPU_32 to fix the OOM in
+  # next build's post-compile TypeScript pass — quota refused
+  # ("Cloud Build cannot run builds of this machine type in this
+  # region"). Tried N1_HIGHCPU_32 — region refused ("region does
+  # not allow N1 machine types: please use E2 variants"). Cloud
+  # Build's E2 menu in us-central1 only offers E2_MEDIUM,
+  # E2_HIGHCPU_8, and E2_HIGHCPU_32 — no E2_HIGHCPU_16. Reverted
+  # to E2_HIGHCPU_8 (8 GB) and put `ignoreBuildErrors: true` back
+  # in next.config.ts so `next build` skips its own TS pass — CI's
+  # separate `tsc --noEmit` step already gates type errors before
+  # this workflow runs, so the in-build TS check was redundant
+  # defense-in-depth.
+  #
+  # To re-enable in-build type checking later: file a Cloud Build
+  # quota-increase request for E2_HIGHCPU_32 in us-central1, then
+  # bump this back and flip `ignoreBuildErrors: false`.
   machineType: E2_HIGHCPU_8
 
 images:

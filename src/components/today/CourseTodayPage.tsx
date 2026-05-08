@@ -42,9 +42,9 @@ export function CourseTodayPage({ courseId }: { courseId: string }) {
         </p>
       </header>
 
-      <AbandonedSessionCard />
+      <AbandonedSessionCard courseId={courseId} />
       <StressfulWeekCard courseId={courseId} />
-      <PreLectureBanner />
+      <PreLectureBanner courseId={courseId} />
 
       <div className="space-y-6">
         <YesterdayCard courseId={courseId} />

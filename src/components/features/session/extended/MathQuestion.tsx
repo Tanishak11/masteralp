@@ -24,10 +24,14 @@ export function MathQuestion({
   const [renderError, setRenderError] = useState<string | null>(null);
   const previewRef = useRef<HTMLDivElement | null>(null);
 
+  // Renders KaTeX into the DOM ref — synchronising with an external
+  // imperative library. Errors during render flow back into renderError
+  // state. The rule's "external system" exception applies.
   useEffect(() => {
     if (!previewRef.current) return;
     if (latex.trim().length === 0) {
       previewRef.current.innerHTML = "";
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setRenderError(null);
       return;
     }

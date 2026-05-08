@@ -273,17 +273,42 @@ export async function getMaterialsForUser(
 export async function getMaterialsForCourse(
   courseId: string,
   requestingUserId: string,
-  options?: { search?: string; status?: string }
+  options?: { search?: string; status?: string },
 ) {
+  // 2026-05 audit P0-14: cross-tenant tightening. Same-university
+  // verification keeps a stale courseId from leaking material to a
+  // user in another university, even if the route forgets to check.
+  const requester = await db.user.findUnique({
+    where: { id: requestingUserId },
+    select: { universityId: true, role: true },
+  });
+  if (!requester) return [];
+
   const course = await db.course.findFirst({
     where: { id: courseId },
-    select: { professorId: true, enrollments: { where: { studentId: requestingUserId }, select: { id: true } } },
+    select: {
+      professorId: true,
+      universityId: true,
+      enrollments: {
+        where: { studentId: requestingUserId },
+        select: { id: true },
+      },
+    },
   });
 
   if (!course) return [];
+
+  const sameTenant =
+    requester.universityId !== null &&
+    requester.universityId === course.universityId;
   const isEnrolled = course.enrollments.length > 0;
   const isProfessor = course.professorId === requestingUserId;
-  if (!isEnrolled && !isProfessor) return [];
+  const isTenantAdmin =
+    sameTenant &&
+    (requester.role === "UNIVERSITY_ADMIN" ||
+      requester.role === "MASTERALP_STAFF");
+
+  if (!isEnrolled && !isProfessor && !isTenantAdmin) return [];
 
   const where: Record<string, unknown> = {
     courseId,

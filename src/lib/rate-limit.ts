@@ -43,13 +43,24 @@ function memoryCheck(key: string, limit: number, windowMs: number): RateLimitRes
 
 /**
  * Synchronous rate limiter using an in-memory store.
- * Works for single-instance deployments (single Cloud Run instance, Vercel, etc.).
+ * Works for single-instance deployments. In production it now refuses
+ * to silently provide false guarantees on multi-instance Cloud Run
+ * (audit 2026-05, P0-13): callers must migrate to {@link rateLimitAsync}
+ * so we can use Redis if it's available.
+ *
+ * Tests and dev (NODE_ENV !== "production") still hit the in-memory
+ * store, so unit tests remain fast.
  */
 export function rateLimit(
   key: string,
   limit: number = 60,
   windowMs: number = 60_000
 ): RateLimitResult {
+  if (process.env.NODE_ENV === "production" && !process.env.REDIS_URL) {
+    throw new Error(
+      "rateLimit() called in production without REDIS_URL. Use rateLimitAsync() with Redis, or scale to --max-instances=1.",
+    );
+  }
   return memoryCheck(key, limit, windowMs);
 }
 

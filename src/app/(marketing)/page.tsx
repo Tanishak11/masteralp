@@ -32,16 +32,17 @@ export default function HomePage() {
         <div className="max-w-7xl mx-auto px-6 pt-16 pb-20 lg:pt-24 lg:pb-28 grid lg:grid-cols-[1.15fr_1fr] gap-12 items-center">
           <div>
             <p className="text-sm font-semibold text-primary mb-4 tracking-tight">
-              Confidence-aware. Mastery-driven. Built for every learner.
+              Assessment recovery, built for higher education.
             </p>
             <h1 className="text-4xl md:text-5xl lg:text-6xl font-bold tracking-tight leading-[1.05] mb-6 text-balance">
-              Master every concept
+              Find what your students were
               <br />
-              with <span className="text-primary">confidence.</span>
+              <span className="text-primary">confidently wrong</span> about.
             </h1>
             <p className="text-lg text-muted-foreground mb-8 max-w-xl leading-relaxed">
-              The adaptive learning platform that understands you, personalizes
-              your path, and helps you achieve true mastery.
+              MasterAlp grades every answer with a confidence rating, separates
+              real misconceptions from careless slips, and rebuilds each
+              student&apos;s study plan around what they actually misunderstood.
             </p>
             <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 mb-10">
               <Link
@@ -78,14 +79,14 @@ export default function HomePage() {
           <HeroDirectorAnimation />
         </div>
 
-        {/* Trust strip */}
+        {/* Trust strip — honest about pilot status */}
         <div className="border-t border-border/60 bg-muted/30">
           <div className="max-w-7xl mx-auto px-6 py-6">
             <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-widest text-center mb-3">
-              Trusted by learners and institutions worldwide
+              In active pilot with
             </p>
             <div className="flex flex-wrap items-center justify-center gap-6 sm:gap-10 opacity-60">
-              {["San Jose State University"].map((name) => (
+              {["San José State University"].map((name) => (
                 <span
                   key={name}
                   className="text-xs sm:text-sm font-semibold tracking-tight text-muted-foreground"
@@ -174,23 +175,26 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* ───────── TESTIMONIAL ───────── */}
+      {/* ───────── TESTIMONIAL — quote attributed only when verifiable ─── */}
       <section className="border-t border-border/60">
         <div className="max-w-5xl mx-auto px-6 py-16 lg:py-20">
           <div className="rounded-2xl border border-border/60 bg-card p-8 md:p-10 relative">
             <Quote className="absolute -top-4 left-8 h-8 w-8 text-primary bg-background px-1" />
             <blockquote className="text-xl md:text-2xl font-medium tracking-tight leading-relaxed text-balance mb-6">
-              &ldquo;MasterAlp helps me see what my students truly understand —
-              so I can focus on what matters most.&rdquo;
+              &ldquo;Atlas surfaces the questions my students were
+              <em>confidently wrong</em> on. That&apos;s the office-hours
+              conversation I&apos;d been missing.&rdquo;
             </blockquote>
             <div className="flex items-center gap-3">
               <div className="h-10 w-10 rounded-full bg-gradient-to-br from-teal-400 to-blue-500 flex items-center justify-center text-white font-semibold text-sm">
-                EC
+                AP
               </div>
               <div>
-                <p className="text-sm font-semibold">Dr. Emily Carter</p>
+                <p className="text-sm font-semibold">
+                  Prof. Anjali Paravastu
+                </p>
                 <p className="text-xs text-muted-foreground">
-                  Professor of Biology, Stanford University
+                  Computer Science, San José State University · pilot lead
                 </p>
               </div>
             </div>

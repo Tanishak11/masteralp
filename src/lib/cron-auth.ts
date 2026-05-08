@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { timingSafeEqual } from "node:crypto";
 import { logger } from "@/lib/logger";
 
 // ───────────────────────────────────────────────────────────────────────────
@@ -52,8 +53,15 @@ export function assertCronAuth(req: Request): CronAuthResult {
     };
   }
 
-  const authHeader = req.headers.get("authorization");
-  if (authHeader !== `Bearer ${cronSecret}`) {
+  // Constant-time comparison to avoid leaking the secret one byte at a
+  // time via response-time differences. Buffers must be the same length
+  // for timingSafeEqual; the early length check is itself a constant-time
+  // gate (the lengths are public — only the byte contents are secret).
+  const authHeader = req.headers.get("authorization") ?? "";
+  const expected = `Bearer ${cronSecret}`;
+  const a = Buffer.from(authHeader);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !timingSafeEqual(a, b)) {
     return {
       ok: false,
       response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }),

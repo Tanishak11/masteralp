@@ -18,10 +18,15 @@ import { getPreferences } from "@/lib/services/preferences";
 
 const PRE_LECTURE_WINDOW_MS = 6 * 60 * 60 * 1000;
 
-export async function GET() {
+export async function GET(req: Request) {
   const auth = await requireAuth("STUDENT");
   if (isErrorResponse(auth)) return auth;
   const { userId } = auth;
+
+  // 2026-05 audit P0-6: optional course scope so the course-specific
+  // Today page never surfaces another course's lecture banner.
+  const scopedCourseId = new URL(req.url).searchParams.get("courseId");
+
 
   // Phase 24 (Pillar 10) — pause guard. The pre-lecture banner is a
   // nudge ("Lecture in 6h"); when paused via /coach > settings we
@@ -42,7 +47,10 @@ export async function GET() {
   }
 
   const enrollments = await db.enrollment.findMany({
-    where: { studentId: userId },
+    where: {
+      studentId: userId,
+      ...(scopedCourseId ? { courseId: scopedCourseId } : {}),
+    },
     select: { courseId: true },
   });
   if (enrollments.length === 0) {

@@ -52,10 +52,12 @@ function makeRequest(body: unknown): Request {
   });
 }
 
+// Password meets the 2026-05 audit P2-2 schema: ≥12 chars, upper,
+// lower, digit, symbol.
 const validStudent = {
   name: "Test Student",
   email: "student@demo.edu",
-  password: "password123",
+  password: "Test-Pass-123!",
   role: "STUDENT" as const,
 };
 
@@ -101,7 +103,7 @@ describe("POST /api/auth/register", () => {
     });
 
     const res = await POST(makeRequest({
-      name: "Dr. Smith", email: "prof@demo.edu", password: "password123", role: "PROFESSOR",
+      name: "Dr. Smith", email: "prof@demo.edu", password: "Test-Pass-123!", role: "PROFESSOR",
     }));
     expect(res.status).toBe(201);
     const body = await res.json();

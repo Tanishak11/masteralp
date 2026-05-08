@@ -37,31 +37,37 @@ const FAQS = [
 export default function PricingPage() {
   const [cycle, setCycle] = useState<"monthly" | "annual">("monthly");
 
+  // 2026-05 audit P1-13: pricing rationalised. Student is free with a
+  // professor's join code; Professor is the entry-paid SKU; Institution
+  // is the volume SKU. Monthly/annual toggle now changes a real number
+  // (Professor) and a label (Institution) — the previous hard-coded
+  // $192 mismatched the $20×12=$240 monthly figure.
   const plans = [
     {
       ...PLAN_DATA.Student,
       badge: null,
-      price: cycle === "monthly" ? PLAN_DATA.Student.price : "$192",
-      priceSuffix:
-        cycle === "monthly" ? "per student / month" : "per student / year",
-      cta: { label: "Get Started", href: "/register" },
+      price: PLAN_DATA.Student.price,
+      priceSuffix: PLAN_DATA.Student.priceSuffix,
+      cta: { label: "Join with a code", href: "/student/join" },
       highlight: false,
     },
     {
       ...PLAN_DATA.Professor,
-      badge: "Most Popular",
-      price: cycle === "monthly" ? PLAN_DATA.Professor.price : "$192",
+      badge: "Most popular",
+      price: cycle === "monthly" ? "$200" : "$1,920",
       priceSuffix:
-        cycle === "monthly" ? "per professor / month" : "per professor / year",
-      cta: { label: "Get Started", href: "/register" },
+        cycle === "monthly"
+          ? "per professor / month — students included"
+          : "per professor / year — students included (save 20%)",
+      cta: { label: "Run a 4-week pilot", href: "/contact" },
       highlight: true,
     },
     {
       ...PLAN_DATA.Institution,
       badge: null,
       price: "Custom",
-      priceSuffix: "for departments & schools",
-      cta: { label: "Contact Sales", href: "/contact" },
+      priceSuffix: "department, school, or district pricing",
+      cta: { label: "Talk to us", href: "/contact" },
       highlight: false,
     },
   ];

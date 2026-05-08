@@ -41,6 +41,31 @@ export function LectureLiveClient({
   const eventSourceRef = useRef<EventSource | null>(null);
   const fadeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
+  // 2026-05 audit: hoist applyEvent above the useEffect so the SSE
+  // onmessage handler doesn't reach into a temporal-dead-zone variable
+  // (the React-19 immutability rule was rightly flagging this).
+  const applyEvent = useCallback((ev: LectureSseEvent) => {
+    if (ev.type === "chunk") {
+      setChunks((prev) => [...prev, ev.chunk]);
+    } else if (ev.type === "whisper") {
+      setWhisper(ev.card);
+      // Auto-dismiss after 60s if no action taken.
+      if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current);
+      fadeTimerRef.current = setTimeout(() => setWhisper(null), 60_000);
+    } else if (ev.type === "pulse") {
+      setPulse(ev.summary);
+    } else if (ev.type === "topic") {
+      setTopic(
+        ev.conceptId
+          ? { id: ev.conceptId, name: ev.conceptName ?? "concept" }
+          : null,
+      );
+    } else if (ev.type === "session_ended") {
+      setState("idle");
+      setSessionId(null);
+    }
+  }, []);
+
   // Subscribe / unsubscribe to SSE based on sessionId.
   useEffect(() => {
     if (!sessionId) return;
@@ -65,29 +90,7 @@ export function LectureLiveClient({
       es.close();
       if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current);
     };
-  }, [sessionId, courseId]);
-
-  function applyEvent(ev: LectureSseEvent) {
-    if (ev.type === "chunk") {
-      setChunks((prev) => [...prev, ev.chunk]);
-    } else if (ev.type === "whisper") {
-      setWhisper(ev.card);
-      // Auto-dismiss after 60s if no action taken.
-      if (fadeTimerRef.current) clearTimeout(fadeTimerRef.current);
-      fadeTimerRef.current = setTimeout(() => setWhisper(null), 60_000);
-    } else if (ev.type === "pulse") {
-      setPulse(ev.summary);
-    } else if (ev.type === "topic") {
-      setTopic(
-        ev.conceptId
-          ? { id: ev.conceptId, name: ev.conceptName ?? "concept" }
-          : null,
-      );
-    } else if (ev.type === "session_ended") {
-      setState("idle");
-      setSessionId(null);
-    }
-  }
+  }, [sessionId, courseId, applyEvent]);
 
   const handleStart = useCallback(async () => {
     setError(null);

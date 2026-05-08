@@ -71,6 +71,10 @@ export function NudgeBanner({ courseId }: Props) {
     }
   };
 
+  // iconForKind returns one of three stable lucide imports (Sparkles,
+  // AlertTriangle, Bell) — module-level component references, not
+  // newly-created components. The static-components rule misfires.
+  // eslint-disable-next-line react-hooks/static-components
   const Icon = iconForKind(nudge.kind);
   const tone =
     nudge.kind === "WIN_CELEBRATION"
@@ -96,6 +100,9 @@ export function NudgeBanner({ courseId }: Props) {
       data-kind={nudge.kind}
       className={`flex items-start gap-3 rounded-2xl border p-4 shadow-sm ${tone}`}
     >
+      {/* See iconForKind comment above — Icon is one of three stable
+          lucide imports, not a freshly-created component. */}
+      {/* eslint-disable-next-line react-hooks/static-components */}
       <Icon className="mt-0.5 size-5 shrink-0" aria-hidden />
       <div className="min-w-0 flex-1">
         <p className="text-sm font-semibold leading-tight">{headline}</p>

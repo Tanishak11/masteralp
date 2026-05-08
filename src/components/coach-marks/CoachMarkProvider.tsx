@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { usePathname } from "next/navigation";
 import { usePreferences } from "@/hooks/use-preferences";
 import { findCoachMarkForRoute, type CoachMarkDef } from "./registry";
@@ -23,28 +23,33 @@ import { CoachMark } from "./CoachMark";
 export function CoachMarkProvider() {
   const pathname = usePathname();
   const { preferences, update } = usePreferences();
+
+  // 2026-05 audit: derive the candidate from props instead of writing
+  // it via setState inside an effect. The 480ms delay before SHOWING
+  // (so the page paints + anchor selector resolves) is the only
+  // legitimately effect-driven part — split that into its own state.
+  const candidate = useMemo<CoachMarkDef | null>(() => {
+    if (!preferences) return null;
+    if (preferences.privacy.pauseAtlas) return null;
+    const dismissed = preferences.coachMarks.dismissed ?? [];
+    return findCoachMarkForRoute(pathname ?? "", dismissed) ?? null;
+  }, [pathname, preferences]);
+
   const [active, setActive] = useState<CoachMarkDef | null>(null);
 
   useEffect(() => {
-    if (!preferences) {
-      setActive(null);
-      return;
-    }
-    if (preferences.privacy.pauseAtlas) {
-      setActive(null);
-      return;
-    }
-    const dismissed = preferences.coachMarks.dismissed ?? [];
-    const candidate = findCoachMarkForRoute(pathname ?? "", dismissed);
-    // Slight delay so the page paints + anchor selector resolves
-    // before we measure for positioning.
     if (!candidate) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setActive(null);
       return;
     }
+    // setActive is the time-delayed reveal — the React rule's
+    // documented "external timer" exception. The candidate itself is
+    // pure-derived above; only the show-after-paint timer is
+    // effectful here.
     const t = setTimeout(() => setActive(candidate), 480);
     return () => clearTimeout(t);
-  }, [pathname, preferences]);
+  }, [candidate]);
 
   if (!active) return null;
 

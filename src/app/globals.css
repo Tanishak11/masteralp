@@ -171,10 +171,13 @@
   --surface-night:     oklch(0.18 0.020 60);
 
   /* ── Ink ──────────────────────────────────────────────────────── */
-  --ink-strong:  oklch(0.20 0.020 60);
-  --ink:         oklch(0.34 0.020 60);
-  --ink-muted:   oklch(0.56 0.020 60);
-  --ink-subtle:  oklch(0.74 0.020 60);
+  /* Tightened in 2026-05 audit: previous --ink-muted (0.56) on the cream
+   * --card background read as ghost-gray, especially on /student/today.
+   * Pulled muted/subtle toward --ink so body copy clears WCAG AA on cream. */
+  --ink-strong:  oklch(0.18 0.020 60);
+  --ink:         oklch(0.30 0.020 60);
+  --ink-muted:   oklch(0.44 0.020 60);
+  --ink-subtle:  oklch(0.62 0.020 60);
 
   /* ── Accents ──────────────────────────────────────────────────── */
   --accent-progress:       oklch(0.78 0.220 140);

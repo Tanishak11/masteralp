@@ -32,8 +32,13 @@ export function CoachMark({
   } | null>(null);
   const [centered, setCentered] = useState(!mark.anchor);
 
+  // Reads the DOM anchor's bounding rect — measurement happens after
+  // render, the resulting position is intrinsic effect-driven state.
+  // This is one of the documented "sync with external system" cases
+  // the `set-state-in-effect` rule explicitly allows.
   useEffect(() => {
     if (!mark.anchor) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setCentered(true);
       return;
     }

@@ -38,6 +38,7 @@ export type AbandonedSession =
 
 export async function getAbandonedSession(
   studentId: string,
+  courseId?: string,
 ): Promise<AbandonedSession> {
   // Pause guard — short-circuit before the joins.
   const prefs = await getPreferences(studentId).catch(() => null);
@@ -55,6 +56,11 @@ export async function getAbandonedSession(
     .findFirst({
       where: {
         studentId,
+        // 2026-05 audit P0-6: course scope. On the course-specific
+        // /student/courses/[courseId]/mastery-path/today, we must not
+        // surface another course's abandoned session — that's how the
+        // CS 47 page was showing "Managing Product Development" copy.
+        ...(courseId ? { courseId } : {}),
         status: "ACTIVE",
         sessionVersion: 3,
         updatedAt: { lte: cutoffStale, gte: cutoffAbandon },

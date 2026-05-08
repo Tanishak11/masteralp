@@ -5,9 +5,10 @@ import { requireAuth, isErrorResponse, apiError, notFound } from "@/lib/api-util
 import { getEmailProvider } from "@/lib/email/provider";
 import { professorApprovedEmail } from "@/lib/email/templates";
 import { logEvent } from "@/lib/services/events";
+import { recordAuditEvent, auditCtxFromRequest } from "@/lib/audit-log";
 
 export async function POST(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const authResult = await requireAuth("UNIVERSITY_ADMIN");
@@ -55,6 +56,30 @@ export async function POST(
       professorEmail: target.email,
       previousStatus: target.approvalStatus,
     },
+  });
+  // 2026-05 audit P1-2: structured AuditLog row alongside the legacy
+  // logEvent call. Both are kept until /admin/audit fully migrates.
+  const auditCtx = auditCtxFromRequest(req);
+  await recordAuditEvent({
+    actorId: authResult.userId,
+    actorRole: "UNIVERSITY_ADMIN",
+    entity: "USER",
+    entityId: target.id,
+    action: "APPROVAL_FLIPPED",
+    metadata: {
+      from: target.approvalStatus,
+      to: "APPROVED",
+      targetEmail: target.email,
+    },
+    ip: auditCtx.ip,
+    userAgent: auditCtx.userAgent,
+  });
+  // The approval mints an authoritative session-state change. Bump
+  // tokenVersion so any older JWT (issued while the user was PENDING
+  // and pre-paywall) is forced through a fresh login.
+  await db.user.update({
+    where: { id: target.id },
+    data: { tokenVersion: { increment: 1 } },
   });
 
   // Best-effort "you're approved" email. Don't block the admin action on it.

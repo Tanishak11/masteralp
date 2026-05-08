@@ -56,7 +56,9 @@ const navGroups = [
   {
     items: [
       { name: "Join Course", href: "/student/join", icon: UserPlus },
-      { name: "Marketplace", href: "/marketplace",  icon: Store },
+      // 2026-05 audit P2-8: Marketplace removed from the default nav
+      // until there's anything in it — an empty store lowers
+      // credibility. Route stays mounted; reachable via Cmd-K.
     ],
   },
 ];

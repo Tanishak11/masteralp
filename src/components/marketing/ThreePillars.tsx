@@ -12,7 +12,7 @@ const PILLARS = [
     icon: Brain,
     title: "A council, not a chatbot",
     body:
-      "Fifteen specialized agents collaborate on every decision Atlas makes. You can see why each choice happened — the Strategist plans, the Examiner picks, the Verifier checks.",
+      "Fourteen specialized agents collaborate on every decision Atlas makes. You can see why each choice happened — the Strategist plans, the Examiner picks, the Verifier checks.",
     cta: { label: "Meet the council", href: "/agents" },
   },
   {

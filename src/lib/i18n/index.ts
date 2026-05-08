@@ -62,7 +62,7 @@ export function useT(namespace?: string): TranslateFn {
     const template = lookupMessage(messages, fullKey);
     if (template === undefined) {
       if (process.env.NODE_ENV !== "production") {
-        // eslint-disable-next-line no-console
+         
         console.warn(`[i18n] missing key "${fullKey}" for locale "${locale}"`);
       }
       return fullKey;

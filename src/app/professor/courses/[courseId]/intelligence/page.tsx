@@ -19,6 +19,7 @@ import { MisconceptionTagCloud } from "@/components/features/professor/intellige
 import { InterventionScheduler } from "@/components/features/professor/intelligence/InterventionScheduler";
 import { AtRiskStudentsListV2 } from "@/components/features/professor/intelligence/AtRiskStudentsListV2";
 import { MisconceptionHeatmap } from "@/components/features/professor/intelligence/MisconceptionHeatmap";
+import { ClassMisconceptionGrid } from "@/components/features/professor/misconception-heatmap";
 import { CohortHeader } from "@/components/features/professor/intelligence/CohortHeader";
 import { AtlasMascot } from "@/components/mascot/AtlasMascot";
 import { EmptyState } from "@/components/layout/empty-state";
@@ -136,6 +137,11 @@ export default async function CourseIntelligencePage({
 
           {/* Bottom row — heatmap (kept; W7 adds predictive x-ray overlay) */}
           <MisconceptionHeatmap clusters={payload.misconceptionClusters} />
+
+          {/* 2026-05 audit follow-up — the (concept × student) grid the
+              audit called the "deal-closer screen". Cells count
+              confident-wrong responses; clicking a cell drills in. */}
+          <ClassMisconceptionGrid courseId={courseId} />
 
           <div className="rounded-tile border border-border bg-card p-3 text-[11px] text-ink-muted flex items-center gap-3 flex-wrap">
             <span>
