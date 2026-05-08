@@ -2,6 +2,12 @@ import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { getAIProvider, getActiveConfig } from "@/lib/ai/provider";
 import { retrieveChunks, buildSourceContext } from "@/lib/services/retrieval";
+import { classifyTrivial } from "@/lib/services/tutor/trivial-classifier";
+
+// Re-exported so existing concept-tutor consumers keep working. The
+// canonical implementation now lives in the shared module so the master
+// tutor route can short-circuit greetings the same way.
+export { classifyTrivial };
 
 // Diagnostic payload is included in tutor responses only when this is set,
 // so we can inspect prod-only failures without leaking provider errors to
@@ -63,10 +69,14 @@ export interface TutorAnswer {
 
 export async function askTutor(opts: TutorAskOptions): Promise<TutorAnswer> {
   // Verify student is enrolled in the course — otherwise we shouldn't
-  // retrieve private material chunks for them.
+  // retrieve private material chunks for them. Pull the course title
+  // here too so we can ground the LLM in the actual subject matter
+  // even when retrieval returns nothing — prevents the "cybersecurity
+  // hackathon" hallucination we saw on courses with no parsed
+  // materials yet.
   const enrollment = await db.enrollment.findFirst({
     where: { studentId: opts.studentId, courseId: opts.courseId },
-    select: { id: true },
+    select: { id: true, course: { select: { title: true, code: true } } },
   });
   if (!enrollment) {
     return {
@@ -76,6 +86,9 @@ export async function askTutor(opts: TutorAskOptions): Promise<TutorAnswer> {
       suggestedTopic: null,
     };
   }
+  const courseLabel = enrollment.course.code
+    ? `${enrollment.course.code} — ${enrollment.course.title}`
+    : enrollment.course.title;
 
   // Short-circuit greetings / acknowledgements: retrieval + LLM would
   // pull irrelevant course chunks and dump them at the student. Friendly
@@ -114,6 +127,19 @@ export async function askTutor(opts: TutorAskOptions): Promise<TutorAnswer> {
     take: 30,
   });
 
+  // No materials at all — refuse to call the LLM. Without any course
+  // grounding the model improvises plausible-sounding off-topic prose
+  // (e.g. "cybersecurity hackathon" on a course that's about something
+  // else). Better to be honest than to hallucinate confidently.
+  if (materials.length === 0) {
+    return {
+      answer:
+        `Your professor hasn't uploaded materials for ${courseLabel} yet, so I don't have anything to ground my answers in. Once they upload a syllabus or lecture, I'll be able to help with concept-specific questions here.`,
+      citations: [],
+      suggestedTopic: conceptName,
+    };
+  }
+
   const query = conceptName ? `${conceptName}: ${opts.question}` : opts.question;
 
   let sourceContext = "";
@@ -144,14 +170,17 @@ export async function askTutor(opts: TutorAskOptions): Promise<TutorAnswer> {
 
   const system = `You are MasterAlp's tutor — a patient, precise teacher helping a university student understand course material.
 
+COURSE: ${courseLabel}
+
 GROUND RULES:
-1. If the student is greeting, chatting, or asking what you can do, respond naturally in ≤ 2 sentences and invite them to ask a real question. Do NOT dump course content at them.
-2. If they ask a real question AND source materials are provided below, your answer MUST come from those materials. Cite concepts that appear there by name.
-3. If the materials don't cover the question, say so briefly ("The course materials don't cover this directly — here's a careful general answer:") and still try to help.
-4. Never fabricate formulas, definitions, or citations. Never invent course content just because retrieval returned a chunk — if the chunk doesn't actually answer the question, ignore it.
-5. Be direct and structured. Start with the core answer in one sentence, then expand.
-6. ≤ 180 words unless the student asks for more.
-7. Prefer concrete examples. Math and code should be clearly formatted.${
+1. Stay strictly within the subject matter of "${courseLabel}". If the student asks about something unrelated (e.g. a different field), redirect them back to this course's actual topics in one sentence — do NOT pretend to know their other interests, hackathons, side projects, or career plans.
+2. If the student is greeting, chatting, or asking what you can do, respond naturally in ≤ 2 sentences and invite them to ask a real question. Do NOT dump course content at them.
+3. If they ask a real question AND source materials are provided below, your answer MUST come from those materials. Cite concepts that appear there by name.
+4. If the materials don't cover the question, say so briefly ("The course materials don't cover this directly — here's a careful general answer:") and still try to help, but stay within the course's subject area.
+5. Never fabricate formulas, definitions, citations, or facts about the student. Never invent context like "your hackathon focus" or "your interest in X" — if it isn't in the source materials or the student's own message, you don't know it.
+6. Be direct and structured. Start with the core answer in one sentence, then expand.
+7. ≤ 180 words unless the student asks for more.
+8. Prefer concrete examples. Math and code should be clearly formatted.${
     conceptName
       ? `\n\nThe student's current focus concept is: "${conceptName}". Frame explanations around it.`
       : ""
@@ -236,40 +265,6 @@ function fallbackAnswer(
   return `I couldn't compose a complete answer just now. Try rephrasing, or pick a specific concept on the graph to narrow the context.`;
 }
 
-// ── Trivial-message detection ──────────────────────────────────────────
-//
-// Greetings / acknowledgements / capability probes shouldn't trigger RAG
-// and an LLM call. If we let them through, retrieval returns the top-scored
-// chunks for "hello" (which is whatever is indexed — often unrelated) and
-// the model dutifully "answers" from them. That's how a student says "hi"
-// and gets a wall of text about MIPS loaders.
-//
-// This heuristic is intentionally conservative: it ONLY matches obvious
-// small talk. Any borderline message ("what?", "can you help me") falls
-// through to the real tutor pipeline.
-
-const GREETING_PATTERNS = [
-  /^(hi|hey|hello|hola|yo|sup|howdy|heya)[\s!.?,]*$/i,
-  /^(good\s+(morning|afternoon|evening|day))[\s!.?,]*$/i,
-  /^(thanks|thank you|thx|ty|cool|nice|great|ok|okay|got it|gotcha)[\s!.?,]*$/i,
-  /^(what('s| is) up|wassup)[\s!.?,]*$/i,
-];
-
-const CAPABILITY_PATTERNS = [
-  /^(what can you do|who are you|help)[\s!.?,]*$/i,
-  /^(how (do|does) (this|you) work)[\s!.?,]*$/i,
-];
-
-function classifyTrivial(question: string): string | null {
-  const q = question.trim();
-  if (q.length === 0) {
-    return "What can I help you with? Ask about a concept, a formula, or a question from your course.";
-  }
-  if (GREETING_PATTERNS.some((r) => r.test(q))) {
-    return "Hey! What can I help you with? Ask me to explain a concept, work through a problem, or quiz you — or click a concept on the map and I'll scope my answers to it.";
-  }
-  if (CAPABILITY_PATTERNS.some((r) => r.test(q))) {
-    return "I can explain concepts from your course, walk through worked examples, or quiz you. I ground my answers in your professor's materials when I can. Try asking about a specific topic or click a concept on the map to focus the conversation.";
-  }
-  return null;
-}
+// Trivial-message detection (greetings, thanks, capability probes) lives
+// in @/lib/services/tutor/trivial-classifier so the master tutor route
+// can short-circuit greetings the same way this service does.

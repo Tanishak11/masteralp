@@ -1,0 +1,15 @@
+{
+  "name": "balanced-cohort",
+  "description": "Mean-zero cohort with a balanced bank of 60 items spanning b ∈ [-2, 2]. Adaptive test should land most students under 8 items with MAE < 0.3 logits.",
+  "studentCount": 30,
+  "bankSize": 60,
+  "studentAbilityMean": 0.0,
+  "studentAbilityStd": 1.0,
+  "bankBMin": -2.0,
+  "bankBMax": 2.0,
+  "bankAMin": 0.7,
+  "bankAMax": 1.5,
+  "seed": 17,
+  "maxMeanItems": 12,
+  "maxMAE": 0.4
+}

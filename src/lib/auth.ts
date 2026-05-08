@@ -3,6 +3,8 @@ import Credentials from "next-auth/providers/credentials";
 import { compare } from "bcryptjs";
 import { db } from "@/lib/db";
 import { authConfig } from "@/lib/auth.config";
+import { recordAuditEvent } from "@/lib/audit-log";
+import { verifyHandoffToken } from "@/lib/integrations/lti/handoff";
 
 export type UserRole =
   | "UNIVERSITY_ADMIN"
@@ -19,12 +21,14 @@ declare module "next-auth" {
       email: string;
       role: UserRole;
       universityId: string | null;
+      tokenVersion: number;
     };
   }
 
   interface User {
     role: UserRole;
     universityId: string | null;
+    tokenVersion: number;
   }
 }
 
@@ -46,9 +50,22 @@ declare module "next-auth" {
  */
 function requireEmailVerification(): boolean {
   const flag = process.env.REQUIRE_EMAIL_VERIFICATION;
+  // 2026-05 audit P1-7: production fails closed. Only an explicit
+  // REQUIRE_EMAIL_VERIFICATION=false (literal) disables the gate, and
+  // we log every disablement so a misconfigured deploy is loud.
+  if (process.env.NODE_ENV === "production") {
+    if (flag === "false" || flag === "0") {
+       
+      console.warn(
+        "[auth] REQUIRE_EMAIL_VERIFICATION explicitly disabled in production",
+      );
+      return false;
+    }
+    return true;
+  }
   if (flag === "true" || flag === "1") return true;
   if (flag === "false" || flag === "0") return false;
-  return process.env.NODE_ENV === "production";
+  return false;
 }
 
 function isEmailVerified(prefs: unknown): boolean {
@@ -107,8 +124,82 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           email: user.email,
           role: user.role as UserRole,
           universityId: user.universityId,
+          tokenVersion: user.tokenVersion ?? 0,
+        };
+      },
+    }),
+    /**
+     * Phase 17 — LTI 1.3 handoff provider.
+     *
+     * The LTI launch flow runs inside `ltijs` (catch-all route at
+     * `/api/lti/[...path]`); after provisioning, it mints a 60s
+     * single-use HMAC JWT and redirects to
+     * `/api/auth/signin/lti?token=…`. This provider verifies the
+     * token and returns the User row to set the session cookie. The
+     * password column is never touched on this path.
+     */
+    Credentials({
+      id: "lti",
+      name: "lti",
+      credentials: {
+        token: { label: "token", type: "text" },
+      },
+      async authorize(credentials) {
+        const token = (credentials?.token as string | undefined) ?? "";
+        if (!token) return null;
+        const handoff = await verifyHandoffToken(token);
+        const user = await db.user.findUnique({
+          where: { id: handoff.userId },
+        });
+        if (!user) return null;
+        if (user.deletedAt) return null;
+        return {
+          id: user.id,
+          name: user.name,
+          email: user.email,
+          role: user.role as UserRole,
+          universityId: user.universityId,
+          tokenVersion: user.tokenVersion ?? 0,
         };
       },
     }),
   ],
+  // 2026-05 audit P1-2: append to AuditLog on every login/logout. We
+  // don't have IP/UA in this callback (NextAuth runs it server-side
+  // outside the request), so we record what we know and accept the
+  // tradeoff. Forensic chain stays intact via correlation with the
+  // surrounding request log.
+  events: {
+    async signIn({ user, account }) {
+      if (!user?.id) return;
+      await recordAuditEvent({
+        actorId: user.id,
+        actorRole: (user as { role?: UserRole }).role ?? null,
+        entity: "USER",
+        entityId: user.id,
+        action: "SIGN_IN",
+        metadata: {
+          provider: account?.provider ?? "unknown",
+        },
+      });
+    },
+    async signOut(message) {
+      // NextAuth v5 fires signOut with either a `token` (JWT strategy)
+      // or a `session` (database strategy). We're on JWT, but type
+      // both branches so the callback compiles either way.
+      const m = message as unknown as {
+        token?: { id?: string } | null;
+        session?: { userId?: string; user?: { id?: string } } | null;
+      };
+      const userId =
+        m.token?.id ?? m.session?.user?.id ?? m.session?.userId ?? null;
+      if (!userId) return;
+      await recordAuditEvent({
+        actorId: userId,
+        entity: "USER",
+        entityId: userId,
+        action: "SIGN_OUT",
+      });
+    },
+  },
 });

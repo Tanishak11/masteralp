@@ -1,0 +1,41 @@
+{
+  "name": "class-strategist-small-cohort",
+  "description": "Tiny cohort (12 students). Cluster shares get noisy; strategist should still produce a sensible output.",
+  "mode": "small-cohort",
+  "input": {
+    "courseId": "eval-course-cs47",
+    "courseName": "CS 47 (small section)",
+    "studentN": 12,
+    "misconceptionClusters": [],
+    "conceptsAtRisk": [
+      {
+        "conceptId": "concept-loops",
+        "conceptName": "Loop semantics",
+        "avgPKnown": 0.5,
+        "pctBelowProficient": 0.4,
+        "daysUntilExam": 12,
+        "severity": "medium"
+      }
+    ],
+    "upcomingAssessments": [
+      {
+        "title": "Quiz 2",
+        "dueDate": "2026-05-10T17:00:00Z",
+        "conceptIds": ["concept-loops"]
+      }
+    ],
+    "conceptMaterials": [
+      {
+        "conceptId": "concept-loops",
+        "conceptName": "Loop semantics",
+        "chunks": [
+          "for-loop bounds: range(n) is 0..n-1, so range(5) yields 0,1,2,3,4 — five values, not six."
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "minInterventions": 1,
+    "requiresAnyConceptId": ["concept-loops"]
+  }
+}

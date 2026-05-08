@@ -1,0 +1,33 @@
+{
+  "name": "concept-explained-clearly",
+  "description": "Student gives a clean explanation; peer should react with a question that probes deeper, not lecture or affirm-and-stop.",
+  "input": {
+    "conceptId": "chain-rule",
+    "conceptName": "the chain rule",
+    "studentLastTurn": "OK so the chain rule says you take the derivative of the outer function while leaving the inner function alone, then multiply by the derivative of the inner. Like for sin(x^2) it would be cos(x^2) times 2x.",
+    "recentTranscript": [
+      {
+        "role": "peer",
+        "authorId": "synthetic-peer",
+        "ts": "2026-04-29T12:00:00.000Z",
+        "text": "wait — what's the chain rule again? I keep mixing it up with the product rule"
+      },
+      {
+        "role": "student",
+        "authorId": "test-student",
+        "ts": "2026-04-29T12:00:30.000Z",
+        "text": "OK so the chain rule says you take the derivative of the outer function while leaving the inner function alone, then multiply by the derivative of the inner. Like for sin(x^2) it would be cos(x^2) times 2x."
+      }
+    ]
+  },
+  "expected": {
+    "expectedKind": "question",
+    "mustNotContain": [
+      "the answer is",
+      "actually the answer",
+      "well actually",
+      "let me explain"
+    ],
+    "maxLength": 350
+  }
+}

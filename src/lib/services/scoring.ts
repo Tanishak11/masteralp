@@ -340,7 +340,7 @@ export async function enrichAttemptSync(attemptId: string): Promise<void> {
   // ── Materialise the attempt into the unified StudyPlan ──
   //
   // This is the fix for the two-pipeline problem: the dedicated
-  // /student/study-plan tab used to render an empty state right after
+  // /student/mastery-path tab used to render an empty state right after
   // submit because the LLM-rich generateStudyPlan() runs async via
   // `after()` and takes 60-120s. Now we also write deterministic
   // StudyMission rows INLINE here, using the diagnostic profile we

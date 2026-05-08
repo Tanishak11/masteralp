@@ -1,0 +1,10 @@
+forest-twilight.webp
+---------------------
+Source: https://unsplash.com/photos/A9uziURoov4
+Photographer: Carmen Dominguez (@sandivan on Unsplash)
+License: Unsplash License (https://unsplash.com/license)
+  - Free to use for commercial and non-commercial purposes.
+  - Attribution appreciated but not required.
+
+CDN URL fetched (1600x720, WebP, q=72):
+https://images.unsplash.com/photo-1768320098630-d7f691b8c4e2?w=1600&h=720&fit=crop&fm=webp&q=72

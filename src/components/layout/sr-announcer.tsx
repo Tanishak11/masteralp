@@ -14,6 +14,26 @@ export function announce(message: string) {
   }
 }
 
+/**
+ * UX Wave 6 — Celebration-class announcements.
+ *
+ * Wraps the underlying `announce()` so celebrations land with prefixed
+ * voice ("Achievement: ...") and don't get drowned in non-celebratory
+ * status updates. SR users hear the same milestones as sighted users.
+ */
+export function announceCelebration(
+  kind: "level-up" | "streak-saved" | "summit",
+  detail: string,
+) {
+  const prefix =
+    kind === "level-up"
+      ? "Level up"
+      : kind === "streak-saved"
+        ? "Streak saved"
+        : "Summit reached";
+  announce(`${prefix}: ${detail}`);
+}
+
 export function SRAnnouncerProvider() {
   const [message, setMessage] = useState("");
 

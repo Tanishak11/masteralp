@@ -1,16 +1,16 @@
 import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { redirect } from "next/navigation";
-import { PageHeader } from "@/components/layout/page-header";
 import { EmptyState } from "@/components/layout/empty-state";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { InterventionCreateDialog } from "@/components/features/interventions/intervention-create-dialog";
 import { BulkInterventionDialog } from "@/components/features/interventions/bulk-intervention-dialog";
 import { format } from "date-fns";
-import { AlertTriangle, CheckCircle2, Clock, MessageSquare, Send } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Clock, MessageSquare } from "lucide-react";
 import { ResolveButton } from "@/components/features/interventions/resolve-button";
 import { ReplyButton } from "@/components/features/interventions/reply-button";
+import { AtlasMascot } from "@/components/mascot/AtlasMascot";
 
 const STATUS_CONFIG: Record<string, { label: string; icon: typeof Clock; variant: "default" | "secondary" | "destructive" | "outline" }> = {
   ACTIVE: { label: "Active", icon: Clock, variant: "destructive" },
@@ -57,17 +57,32 @@ export default async function InterventionsPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Interventions"
-        description="Reach out to students who need help. Track your outreach and their responses."
-      />
+      <header className="rounded-pebble border border-border bg-card p-6 shadow-depth-2 flex items-start gap-4">
+        <AtlasMascot pose="encouraging" size={64} accessory="pointer" animate />
+        <div className="flex-1 min-w-0">
+          <p className="text-[11px] font-bold uppercase tracking-[0.12em] text-ink-muted">
+            Interventions
+          </p>
+          <h1 className="page-title">Reach the right student at the right time</h1>
+          <p className="mt-1 text-sm text-ink-muted max-w-2xl">
+            Atlas surfaces students worth a nudge in the Class Brain dashboard.
+            From here, send a follow-up, send a bulk note, or track who responded.
+          </p>
+        </div>
+      </header>
 
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-4 flex-wrap">
         <div className="flex gap-2">
-          <Badge variant="destructive">
+          <Badge
+            variant="outline"
+            className="rounded-pill text-[10px] font-bold uppercase tracking-widest border-destructive/40 bg-destructive/10 text-destructive"
+          >
             {activeCount} active
           </Badge>
-          <Badge variant="secondary">
+          <Badge
+            variant="outline"
+            className="rounded-pill text-[10px] font-bold uppercase tracking-widest border-thinking/40 bg-thinking-soft text-thinking"
+          >
             {acknowledgedCount} acknowledged
           </Badge>
         </div>
@@ -88,11 +103,10 @@ export default async function InterventionsPage() {
 
       {interventions.length === 0 ? (
         <EmptyState
-          icon={Send}
+          mascot="waving"
           title="No interventions yet"
-          description="Create an intervention to reach out to a student who may be struggling. They'll see it in their dashboard."
+          description="Create an intervention to reach out to a student who may be struggling. They'll see it in their inbox."
           bordered
-          compact
         />
       ) : (
         <div className="space-y-3">

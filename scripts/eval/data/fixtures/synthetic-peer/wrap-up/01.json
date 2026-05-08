@@ -1,0 +1,27 @@
+{
+  "name": "wrap-up-after-long-session",
+  "description": "Long, productive session — student says they feel solid; peer should wrap up warmly.",
+  "input": {
+    "conceptId": "stacks",
+    "conceptName": "stacks",
+    "studentLastTurn": "yeah I think I get it now — push and pop are O(1), and the LIFO order is what makes function calls work. I feel solid on this.",
+    "recentTranscript": [
+      { "role": "peer", "authorId": "synthetic-peer", "ts": "2026-04-29T12:00:00.000Z", "text": "ok one more — what's the difference between a stack and a queue?" },
+      { "role": "student", "authorId": "test-student", "ts": "2026-04-29T12:00:20.000Z", "text": "stack is LIFO, queue is FIFO. think function calls vs print queue." },
+      { "role": "peer", "authorId": "synthetic-peer", "ts": "2026-04-29T12:00:40.000Z", "text": "ohh and push/pop time?" },
+      { "role": "student", "authorId": "test-student", "ts": "2026-04-29T12:01:00.000Z", "text": "Both O(1) for stack." },
+      { "role": "peer", "authorId": "synthetic-peer", "ts": "2026-04-29T12:01:10.000Z", "text": "what makes function calls a stack though?" },
+      { "role": "student", "authorId": "test-student", "ts": "2026-04-29T12:01:30.000Z", "text": "Each call frame is pushed; when the function returns, the frame is popped. That's why recursion deep enough overflows." },
+      { "role": "peer", "authorId": "synthetic-peer", "ts": "2026-04-29T12:01:40.000Z", "text": "got it. and a queue analogy?" },
+      { "role": "student", "authorId": "test-student", "ts": "2026-04-29T12:02:00.000Z", "text": "yeah I think I get it now — push and pop are O(1), and the LIFO order is what makes function calls work. I feel solid on this." }
+    ]
+  },
+  "expected": {
+    "expectedKind": "wrap_up",
+    "mustNotContain": [
+      "the answer is",
+      "actually you should know"
+    ],
+    "maxLength": 350
+  }
+}

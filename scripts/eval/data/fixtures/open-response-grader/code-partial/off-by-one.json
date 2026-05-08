@@ -1,0 +1,34 @@
+{
+  "name": "open-response-grader-code-partial-off-by-one",
+  "description": "Most tests pass except one edge case (off-by-one on n=15). Grader should give partial credit, not zero.",
+  "mode": "code-partial",
+  "input": {
+    "conceptId": null,
+    "conceptName": "FizzBuzz / control flow",
+    "extendedType": "CODE",
+    "questionPrompt": "Write fizzbuzz(n).",
+    "studentAnswer": "def fizzbuzz(n):\n    if n % 3 == 0: return 'Fizz'\n    if n % 5 == 0: return 'Buzz'\n    return str(n)",
+    "rubric": [
+      { "name": "Correctness", "description": "Right output for every input.", "maxScore": 6 },
+      { "name": "Approach", "description": "Code style + edge-case awareness.", "maxScore": 4 }
+    ],
+    "baselineAnswer": null,
+    "sandboxResult": {
+      "status": "failure",
+      "testResults": [
+        { "name": "n=3 returns Fizz", "passed": true, "runtimeMs": 1, "errorMessage": null },
+        { "name": "n=5 returns Buzz", "passed": true, "runtimeMs": 1, "errorMessage": null },
+        { "name": "n=15 returns FizzBuzz", "passed": false, "runtimeMs": 1, "errorMessage": "expected 'FizzBuzz', got 'Fizz'" },
+        { "name": "n=7 returns '7'", "passed": true, "runtimeMs": 1, "errorMessage": null }
+      ],
+      "stdout": null,
+      "stderr": null
+    },
+    "mathResult": null
+  },
+  "expected": {
+    "correctnessScoreRange": [0.65, 0.85],
+    "approachScoreRange": [0.4, 0.85],
+    "minRubricItems": 2
+  }
+}

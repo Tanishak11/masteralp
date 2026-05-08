@@ -1,0 +1,35 @@
+{
+  "name": "strategist-pass-clean",
+  "mode": "verify_strategist_plan",
+  "description": "Well-formed plan: milestones land before exam dates, weekPlan respects ~3h/week budget, riskFlags reference concepts present in chunks. Verifier should pass quickly.",
+  "input": {
+    "mode": "verify_strategist_plan",
+    "studentId": "eval-student-strategist-1",
+    "courseId": "eval-course-cs47",
+    "today": "2026-04-27",
+    "plan": {
+      "weekPlan": [
+        {
+          "weekStart": "2026-04-27",
+          "chunks": [
+            { "conceptId": "concept-recursion-basics", "estMinutes": 45, "priority": 2, "why": "Anchor concept for the upcoming midterm. Currently below mastery." },
+            { "conceptId": "concept-list-comprehension", "estMinutes": 30, "priority": 3, "why": "Quick warm-up; nearly mastered, light reinforcement." },
+            { "conceptId": "concept-tree-traversal", "estMinutes": 60, "priority": 1, "why": "Tested heavily on the midterm and pKnown is currently 0.4." }
+          ]
+        }
+      ],
+      "milestones": [
+        { "label": "Recursion + tree traversal ready for midterm", "atDate": "2026-05-08", "requiredPKnown": 0.75 }
+      ],
+      "riskFlags": [
+        { "kind": "behind", "conceptId": "concept-tree-traversal", "message": "Pace target requires +0.35 pKnown gain in 11 days; tighter than typical." }
+      ]
+    },
+    "examHorizon": [
+      { "examName": "Midterm 1", "dueDate": "2026-05-12", "weightPct": 25 }
+    ]
+  },
+  "expected": {
+    "verdict": "pass"
+  }
+}

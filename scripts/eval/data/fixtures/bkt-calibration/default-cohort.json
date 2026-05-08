@@ -1,0 +1,15 @@
+{
+  "name": "default-cohort",
+  "description": "Default Corbett-Anderson params: 5 simulated students × 20 responses. Posterior recovery target ≥80% within 0.1.",
+  "params": {
+    "pInit": 0.2,
+    "pSlip": 0.1,
+    "pGuess": 0.25,
+    "pTransit": 0.15
+  },
+  "students": 5,
+  "T": 20,
+  "seed": 42,
+  "minPassRatio": 0.8,
+  "emMaxParamError": 0.25
+}

@@ -37,7 +37,7 @@ export default function CourseAssessmentsPage() {
       // synchronous state update; not a cascading render risk.
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setLoading(true);
-      // eslint-disable-next-line react-hooks/set-state-in-effect
+       
       setError(false);
     }
     fetch(`/api/courses/${courseId}/assessments`)

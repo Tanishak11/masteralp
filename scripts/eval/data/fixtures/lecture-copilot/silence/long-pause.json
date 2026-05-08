@@ -1,0 +1,31 @@
+{
+  "name": "lecture-copilot-silence-long-pause",
+  "description": "30s pause and pulse signal is healthy. Agent should fire a silence card with a check-for-understanding suggestion.",
+  "mode": "silence",
+  "input": {
+    "sessionId": "eval-session-2",
+    "courseId": "eval-course-cs47",
+    "courseName": "CS 47",
+    "triggerKind": "silence",
+    "transcriptWindow": [],
+    "candidateConcept": {
+      "conceptId": "concept-recursion",
+      "conceptName": "Recursion",
+      "score": 0.7
+    },
+    "pulseSummary": { "n": 6, "avg": 3.6, "lowPct": 0.1 },
+    "conceptMaterials": [
+      {
+        "conceptId": "concept-recursion",
+        "conceptName": "Recursion",
+        "chunks": [
+          "Every recursive function needs a base case to terminate."
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "shouldFire": true,
+    "expectedKind": "silence"
+  }
+}

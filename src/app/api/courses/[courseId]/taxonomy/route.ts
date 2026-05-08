@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { z } from "zod/v4";
 
 import { requireAuth, isErrorResponse } from "@/lib/api-utils";
+import { linkConceptToUniversal } from "@/lib/services/universal-skill-linker";
 const addItemSchema = z.object({
   type: z.enum(["topic", "concept", "chapter", "objective"]),
   name: z.string().min(1),
@@ -61,6 +62,10 @@ export async function POST(
         break;
       case "concept":
         item = await db.concept.create({ data: { courseId, name } });
+        // Phase 15 — fire the universal-skill-graph auto-linker. Best-effort
+        // (the helper swallows transient embedding errors); the nightly
+        // backfill cron will retry anything that didn't link.
+        void linkConceptToUniversal(item.id).catch(() => undefined);
         break;
       case "chapter":
         item = await db.chapter.create({

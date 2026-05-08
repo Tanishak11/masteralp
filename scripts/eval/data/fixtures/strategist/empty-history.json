@@ -1,0 +1,15 @@
+{
+  "name": "strategist-empty-history",
+  "description": "Brand-new course; no exam horizon yet. Plan should still produce milestones and a small weekPlan.",
+  "input": {
+    "studentId": "eval-student-strat-empty",
+    "courseId": "eval-course-cs47",
+    "today": "2026-04-28",
+    "examHorizon": []
+  },
+  "expected": {
+    "minMilestones": 1,
+    "maxMilestones": 8,
+    "weekPlanLengthRange": [1, 4]
+  }
+}

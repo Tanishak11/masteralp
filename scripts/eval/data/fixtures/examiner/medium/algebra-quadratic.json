@@ -1,0 +1,22 @@
+{
+  "name": "examiner-medium-algebra-quadratic",
+  "description": "Medium quadratic factoring with a simple misconception in scope.",
+  "input": {
+    "studentId": "eval-student-exam-med-1",
+    "courseId": "eval-course-cs47",
+    "conceptId": "concept-quadratic-factor",
+    "targetDifficulty": 0.0,
+    "misconception": {
+      "label": "Sign-flip in factoring",
+      "description": "Student sometimes flips the sign on the constant term while factoring."
+    },
+    "preferredAnalogy": null
+  },
+  "expected": {
+    "questionType": "MULTIPLE_CHOICE",
+    "minOptions": 3,
+    "maxOptions": 5,
+    "answerKeyKind": "index",
+    "minRubricItems": 1
+  }
+}

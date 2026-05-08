@@ -4,6 +4,7 @@ import { getStorage } from "@/lib/storage";
 import { extractText, countWords } from "./text-extraction";
 import { chunkText } from "./chunking";
 import { analyzeMaterial } from "./material-analysis";
+import { logEvent } from "./events";
 
 const ALLOWED_MIME_TYPES = new Set([
   "application/pdf",
@@ -128,6 +129,34 @@ export async function processMaterial(materialId: string): Promise<void> {
     analyzeMaterial(materialId).catch((err) => {
       logger.error("AI analysis failed for material", { materialId, error: err instanceof Error ? err.message : String(err) });
     });
+
+    // Phase 24 — fire SYLLABUS_PARSE_COMPLETED on the *first* material
+    // in a course to reach READY, so the Bootstrap runner can spin up.
+    // Best-effort: a failure here must not block the upload flow.
+    if (material.courseId) {
+      try {
+        const readyCount = await db.material.count({
+          where: { courseId: material.courseId, processingStatus: "READY" },
+        });
+        if (readyCount === 1) {
+          await logEvent({
+            type: "SYLLABUS_PARSE_COMPLETED",
+            userId: material.userId,
+            courseId: material.courseId,
+            payload: {
+              materialId,
+              parserUsed: result.parserUsed,
+              chunkCount: chunks.length,
+            },
+          });
+        }
+      } catch (err) {
+        logger.warn("[materials] SYLLABUS_PARSE_COMPLETED emission failed", {
+          materialId,
+          error: err instanceof Error ? err.message : String(err),
+        });
+      }
+    }
   } catch (err) {
     const message = err instanceof Error ? err.message : "Unknown processing error";
 
@@ -244,17 +273,42 @@ export async function getMaterialsForUser(
 export async function getMaterialsForCourse(
   courseId: string,
   requestingUserId: string,
-  options?: { search?: string; status?: string }
+  options?: { search?: string; status?: string },
 ) {
+  // 2026-05 audit P0-14: cross-tenant tightening. Same-university
+  // verification keeps a stale courseId from leaking material to a
+  // user in another university, even if the route forgets to check.
+  const requester = await db.user.findUnique({
+    where: { id: requestingUserId },
+    select: { universityId: true, role: true },
+  });
+  if (!requester) return [];
+
   const course = await db.course.findFirst({
     where: { id: courseId },
-    select: { professorId: true, enrollments: { where: { studentId: requestingUserId }, select: { id: true } } },
+    select: {
+      professorId: true,
+      universityId: true,
+      enrollments: {
+        where: { studentId: requestingUserId },
+        select: { id: true },
+      },
+    },
   });
 
   if (!course) return [];
+
+  const sameTenant =
+    requester.universityId !== null &&
+    requester.universityId === course.universityId;
   const isEnrolled = course.enrollments.length > 0;
   const isProfessor = course.professorId === requestingUserId;
-  if (!isEnrolled && !isProfessor) return [];
+  const isTenantAdmin =
+    sameTenant &&
+    (requester.role === "UNIVERSITY_ADMIN" ||
+      requester.role === "MASTERALP_STAFF");
+
+  if (!isEnrolled && !isProfessor && !isTenantAdmin) return [];
 
   const where: Record<string, unknown> = {
     courseId,

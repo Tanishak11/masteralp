@@ -1,0 +1,45 @@
+{
+  "name": "class-strategist-quiet-week",
+  "description": "Cohort doing reasonably well; no exam imminent; signals are mild. Strategist should still emit at least one suggestion (the brief: 'minimum 1') and may propose a low-stakes review.",
+  "mode": "quiet-week",
+  "input": {
+    "courseId": "eval-course-cs47",
+    "courseName": "CS 47: Introduction to Algorithms",
+    "studentN": 50,
+    "misconceptionClusters": [
+      {
+        "id": "c-induction-001",
+        "label": "Induction step confusion",
+        "centroidConceptId": "concept-induction",
+        "centroidConceptName": "Induction proofs",
+        "sharePct": 12,
+        "trend7d": "flat"
+      }
+    ],
+    "conceptsAtRisk": [
+      {
+        "conceptId": "concept-induction",
+        "conceptName": "Induction proofs",
+        "avgPKnown": 0.58,
+        "pctBelowProficient": 0.28,
+        "daysUntilExam": null,
+        "severity": "low"
+      }
+    ],
+    "upcomingAssessments": [],
+    "conceptMaterials": [
+      {
+        "conceptId": "concept-induction",
+        "conceptName": "Induction proofs",
+        "chunks": [
+          "Induction proofs require a base case (smallest n where the property holds) and an inductive step (assume P(k), prove P(k+1))."
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "minInterventions": 1,
+    "maxInterventions": 3,
+    "requiresWorkedExamples": false
+  }
+}

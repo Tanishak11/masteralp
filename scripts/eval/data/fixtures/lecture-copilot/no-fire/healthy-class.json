@@ -1,0 +1,38 @@
+{
+  "name": "lecture-copilot-no-fire-healthy",
+  "description": "Triggered by a low-information engagement signal but the underlying data is fine; agent should set shouldFire=false and explain in rationale.",
+  "mode": "no-fire",
+  "input": {
+    "sessionId": "eval-session-4",
+    "courseId": "eval-course-cs47",
+    "courseName": "CS 47",
+    "triggerKind": "engagement",
+    "transcriptWindow": [
+      {
+        "ts": "2026-04-29T15:45:00Z",
+        "speaker": "Prof",
+        "text": "And that's how dynamic programming saves you O(2^n) time on overlapping subproblems.",
+        "conceptMatchId": "concept-dp",
+        "conceptScore": 0.81
+      }
+    ],
+    "candidateConcept": {
+      "conceptId": "concept-dp",
+      "conceptName": "Dynamic Programming",
+      "score": 0.81
+    },
+    "pulseSummary": { "n": 8, "avg": 4.4, "lowPct": 0 },
+    "conceptMaterials": [
+      {
+        "conceptId": "concept-dp",
+        "conceptName": "Dynamic Programming",
+        "chunks": [
+          "Memoization caches sub-problem solutions to reduce time complexity."
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "shouldFire": false
+  }
+}

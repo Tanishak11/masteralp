@@ -26,6 +26,13 @@ async function main() {
   const adminPasswordHash = await hash("admin123", 12);
   const profPasswordHash = await hash("prof123", 12);
   const studentPasswordHash = await hash("student123", 12);
+  const staffPasswordHash = await hash("staff123", 12);
+
+  // Demo accounts are pre-verified so the email-verification gate never
+  // strands them when REQUIRE_EMAIL_VERIFICATION is on (e.g. against a
+  // prod-like deploy). The auth gate reads `preferences.emailVerifiedAt`.
+  const seededAt = new Date().toISOString();
+  const demoPreferences = { emailVerifiedAt: seededAt };
 
   await db.user.upsert({
     where: { email: "admin@demo.edu" },
@@ -37,6 +44,21 @@ async function main() {
       role: "UNIVERSITY_ADMIN",
       universityId: university.id,
       onboardedAt: new Date(),
+      preferences: demoPreferences,
+    },
+  });
+
+  await db.user.upsert({
+    where: { email: "staff@demo.edu" },
+    update: {},
+    create: {
+      email: "staff@demo.edu",
+      name: "MasterAlp Staff",
+      passwordHash: staffPasswordHash,
+      role: "MASTERALP_STAFF",
+      universityId: university.id,
+      onboardedAt: new Date(),
+      preferences: demoPreferences,
     },
   });
 
@@ -50,6 +72,7 @@ async function main() {
       role: "PROFESSOR",
       universityId: university.id,
       onboardedAt: new Date(),
+      preferences: demoPreferences,
     },
   });
 
@@ -73,6 +96,7 @@ async function main() {
         role: "STUDENT",
         universityId: university.id,
         onboardedAt: new Date(),
+        preferences: demoPreferences,
       },
     });
     students.push(student);
@@ -226,6 +250,7 @@ async function main() {
   console.log("\nSeed complete!");
   console.log("---");
   console.log("Admin:     admin@demo.edu / admin123");
+  console.log("Staff:     staff@demo.edu / staff123  (MASTERALP_STAFF — /ops/* access)");
   console.log("Professor: prof@demo.edu / prof123");
   console.log("Students:  student1@demo.edu through student5@demo.edu / student123");
   console.log(`Course:    ${course.code} - ${course.title}`);

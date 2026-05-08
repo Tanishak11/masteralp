@@ -1,0 +1,26 @@
+{
+  "name": "sandbox-smoke-python-hello",
+  "description": "Python sandbox: hello-world arithmetic. Used by scripts/eval/sandbox-smoke.ts to confirm the E2B integration is healthy.",
+  "language": "python",
+  "source": "def add(a, b):\n    return a + b\n\nprint(add(2, 2))",
+  "testCases": [
+    {
+      "name": "add(2,2)=4",
+      "stdin": null,
+      "entrypoint": "add",
+      "args": [2, 2],
+      "expectedStdout": null,
+      "expectedReturn": 4,
+      "timeoutMs": 5000
+    },
+    {
+      "name": "add(0,0)=0",
+      "stdin": null,
+      "entrypoint": "add",
+      "args": [0, 0],
+      "expectedStdout": null,
+      "expectedReturn": 0,
+      "timeoutMs": 5000
+    }
+  ]
+}

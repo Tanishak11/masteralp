@@ -6,6 +6,8 @@ import { logger } from "@/lib/logger";
 import { z } from "zod/v4";
 import { rateLimit } from "@/lib/rate-limit";
 import { tooManyRequests } from "@/lib/api-utils";
+import { BCRYPT_COST, passwordSchema } from "@/lib/auth-password";
+import { recordAuditEvent, auditCtxFromRequest } from "@/lib/audit-log";
 import { getEmailProvider } from "@/lib/email/provider";
 import { verifyEmailEmail, newProfessorPendingAdminEmail } from "@/lib/email/templates";
 import { isDemoEmail } from "@/lib/stripe";
@@ -14,7 +16,7 @@ import { isValidPromoCode } from "@/lib/promo";
 const registerSchema = z.object({
   name: z.string().min(2),
   email: z.email(),
-  password: z.string().min(8, "Password must be at least 8 characters"),
+  password: passwordSchema,
   role: z.enum(["PROFESSOR", "STUDENT"]),
   // Optional pilot promo code. When it matches PILOT_PROMO_CODE the user
   // is created with paymentStatus=EXEMPT (same effect as @demo.edu auto-
@@ -68,7 +70,7 @@ export async function POST(req: Request) {
     // sign up. To re-enable a domain allowlist, gate on `university.domain`
     // here (or read from an env var like ALLOWED_EMAIL_DOMAINS).
 
-    const passwordHash = await hash(password, 12);
+    const passwordHash = await hash(password, BCRYPT_COST);
 
     const verificationToken = crypto.randomBytes(32).toString("hex");
     const verificationExpires = new Date(
@@ -173,6 +175,30 @@ export async function POST(req: Request) {
         });
       }
     }
+
+    // 2026-05 audit P1-2: append to AuditLog so registration events
+    // survive runtime log retention and surface in /admin/audit.
+    const auditCtx = auditCtxFromRequest(req);
+    await recordAuditEvent({
+      actorId: user.id,
+      actorRole: user.role as
+        | "STUDENT"
+        | "PROFESSOR"
+        | "TEACHING_ASSISTANT"
+        | "UNIVERSITY_ADMIN"
+        | "MASTERALP_STAFF",
+      entity: "USER",
+      entityId: user.id,
+      action: "USER_REGISTERED",
+      metadata: {
+        role: user.role,
+        approvalStatus,
+        promoApplied,
+        universityId: user.universityId,
+      },
+      ip: auditCtx.ip,
+      userAgent: auditCtx.userAgent,
+    });
 
     return NextResponse.json(
       { user: { id: user.id, name: user.name, email: user.email, role: user.role } },

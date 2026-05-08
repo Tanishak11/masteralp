@@ -31,6 +31,9 @@ export default auth((req) => {
   const isLogoutPage = pathname === "/logout";
   // Marketing surfaces — unauthenticated visitors must be able to reach
   // these to learn about the product before signing up.
+  // /demo is the public sandbox the homepage CTA promises ("no login, no
+  // setup"); the route is fixture-driven (no DB, no LLM), so it stays
+  // public. /agents is the council transparency page linked from the demo.
   const isMarketingPage =
     pathname === "/features" ||
     pathname === "/for-professors" ||
@@ -38,7 +41,11 @@ export default auth((req) => {
     pathname === "/pricing" ||
     pathname === "/security" ||
     pathname === "/contact" ||
-    pathname === "/offline";
+    pathname === "/offline" ||
+    pathname === "/demo" ||
+    pathname === "/agents" ||
+    pathname === "/privacy" ||
+    pathname === "/terms";
   const isPublicPage =
     pathname === "/" ||
     isAuthPage ||
@@ -130,5 +137,13 @@ export default auth((req) => {
 });
 
 export const config = {
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|public).*)"],
+  // Exclude every Next internal route AND any path that has a file
+  // extension (logos, icons, manifests, robots.txt, sitemap.xml, OG
+  // images, fonts, source maps, etc.). The previous matcher only excluded
+  // the literal `public` segment, but assets under `public/` are served
+  // at the URL root — so `/logo-horizontal.png` was passing through
+  // middleware and 307-redirecting to /login for unauthenticated users.
+  matcher: [
+    "/((?!_next/static|_next/image|_next/data|favicon.ico|robots.txt|sitemap.xml|manifest.webmanifest|.*\\..*).*)",
+  ],
 };

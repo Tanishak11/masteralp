@@ -1,0 +1,36 @@
+{
+  "name": "strategist-flag-overcommitted",
+  "mode": "verify_strategist_plan",
+  "description": "Borderline-flag: weekPlan totals ~6 hours when the agent is supposed to cap at ~4h/week without a goal/preference signal. Tests the overcommitted heuristic.",
+  "input": {
+    "mode": "verify_strategist_plan",
+    "studentId": "eval-student-strategist-3",
+    "courseId": "eval-course-cs47",
+    "today": "2026-04-27",
+    "plan": {
+      "weekPlan": [
+        {
+          "weekStart": "2026-04-27",
+          "chunks": [
+            { "conceptId": "concept-recursion-basics", "estMinutes": 60, "priority": 2, "why": "Core concept." },
+            { "conceptId": "concept-list-comprehension", "estMinutes": 60, "priority": 3, "why": "Reinforce." },
+            { "conceptId": "concept-tree-traversal", "estMinutes": 90, "priority": 1, "why": "Heavy lift." },
+            { "conceptId": "concept-graph-traversal", "estMinutes": 60, "priority": 2, "why": "Adjacent concept." },
+            { "conceptId": "concept-dynamic-programming", "estMinutes": 90, "priority": 2, "why": "Final-exam material." }
+          ]
+        }
+      ],
+      "milestones": [
+        { "label": "Algorithms ready for final", "atDate": "2026-06-01", "requiredPKnown": 0.8 }
+      ],
+      "riskFlags": []
+    },
+    "examHorizon": [
+      { "examName": "Final", "dueDate": "2026-06-12", "weightPct": 40 }
+    ]
+  },
+  "expected": {
+    "verdict": "flag",
+    "anyIssueType": ["other", "contradiction", "weak_evidence"]
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "cold-start",
+  "description": "Phase 1 cold-start fixture (per plan §40 gate 1). When the Director has no working memory yet (brand-new student/course pair), the very first event must produce a COLD_START replan decision.",
+  "startUnseeded": true,
+  "events": [
+    { "type": "SESSION_STARTED", "payload": { "sessionId": "s1", "conceptId": "c0" } }
+  ],
+  "expected": {
+    "expectAtLeastOneReplan": true,
+    "expectColdStartFirst": true
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "examiner-easy-loops-counter",
+  "description": "Easy for-loop counter trace; concept = basic iteration semantics.",
+  "input": {
+    "studentId": "eval-student-exam-easy-3",
+    "courseId": "eval-course-cs47",
+    "conceptId": "concept-for-loop-basic",
+    "targetDifficulty": -1.2,
+    "misconception": null,
+    "preferredAnalogy": "video games"
+  },
+  "expected": {
+    "questionType": "MULTIPLE_CHOICE",
+    "minOptions": 3,
+    "maxOptions": 5,
+    "answerKeyKind": "index",
+    "minRubricItems": 1
+  }
+}

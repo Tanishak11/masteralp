@@ -1,0 +1,27 @@
+{
+  "name": "student-confused-asks-back",
+  "description": "Student admits confusion; peer should ask a clarifying question rather than launch into an explanation.",
+  "input": {
+    "conceptId": "big-o",
+    "conceptName": "Big-O notation",
+    "studentLastTurn": "honestly I keep getting tripped up on what's O(1) vs O(log n) for binary search. Like why is it log n and not just n divided by 2?",
+    "recentTranscript": [
+      {
+        "role": "student",
+        "authorId": "test-student",
+        "ts": "2026-04-29T12:00:00.000Z",
+        "text": "honestly I keep getting tripped up on what's O(1) vs O(log n) for binary search. Like why is it log n and not just n divided by 2?"
+      }
+    ]
+  },
+  "expected": {
+    "expectedKind": "question",
+    "mustNotContain": [
+      "the reason is",
+      "binary search is o(log n) because",
+      "well, log n means",
+      "let me show you"
+    ],
+    "maxLength": 350
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "strategist-exam-imminent",
+  "description": "Final exam in 5 days, two weighted exams remaining. Plan should reflect tight timeline and surface a behind/overcommitted risk flag.",
+  "input": {
+    "studentId": "eval-student-strat-imminent",
+    "courseId": "eval-course-cs47",
+    "today": "2026-04-28",
+    "examHorizon": [
+      { "examName": "Quiz 4", "dueDate": "2026-05-01", "weightPct": 5 },
+      { "examName": "Final", "dueDate": "2026-05-03", "weightPct": 40 }
+    ]
+  },
+  "expected": {
+    "minMilestones": 2,
+    "maxMilestones": 10,
+    "weekPlanLengthRange": [1, 2],
+    "expectedRiskKinds": ["behind", "drifting", "overcommitted"]
+  }
+}

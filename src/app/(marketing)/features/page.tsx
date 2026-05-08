@@ -67,7 +67,7 @@ const FEATURES: Feature[] = [
     tab: "Platform",
     title: "Seamless Integrations",
     body: "Works with your LMS and favorite tools, with enterprise-grade security.",
-    bullets: ["Canvas LMS", "SSO (SAML/OIDC)", "SOC 2 · FERPA · GDPR"],
+    bullets: ["Canvas LMS", "SSO (SAML/OIDC)", "FERPA-aligned data practices"],
   },
 ];
 

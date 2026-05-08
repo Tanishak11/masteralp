@@ -62,7 +62,7 @@ export function WeekMasterySpotlight({
   // Scope the session start to this course. Phase 2 mastery path will
   // auto-focus the "On deck this week" bucket when it sees an active
   // syllabus context.
-  const startSessionHref = `/student/study-plan?course=${encodeURIComponent(courseId)}`;
+  const startSessionHref = `/student/mastery-path?course=${encodeURIComponent(courseId)}`;
 
   return (
     <section

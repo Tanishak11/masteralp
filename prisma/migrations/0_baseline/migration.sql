@@ -2434,10 +2434,4 @@ ALTER TABLE "ai_usage_events" ADD CONSTRAINT "ai_usage_events_courseId_fkey" FOR
 
 -- AddForeignKey
 ALTER TABLE "nps_responses" ADD CONSTRAINT "nps_responses_userId_fkey" FOREIGN KEY ("userId") REFERENCES "users"("id") ON DELETE CASCADE ON UPDATE CASCADE;
-┌─────────────────────────────────────────────────────────┐
-│  Update available 7.5.0 -> 7.8.0                        │
-│  Run the following to update                            │
-│    npm i --save-dev prisma@latest                       │
-│    npm i @prisma/client@latest                          │
-└─────────────────────────────────────────────────────────┘
 

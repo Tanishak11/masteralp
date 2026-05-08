@@ -2,21 +2,21 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { signOut, useSession } from "next-auth/react";
 import {
-  LayoutDashboard,
+  Home,
+  Mountain,
+  Inbox,
   BookOpen,
-  ClipboardList,
-  BookMarked,
-  RefreshCcw,
+  Sparkles,
+  Store,
+  UserPlus,
+  Settings,
   LogOut,
   ChevronDown,
-  TrendingUp,
-  MessageSquare,
-  Settings,
-  UserPlus,
-  Sparkles,
+  Search,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -32,31 +32,33 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
+/**
+ * Student sidebar — minimal surface.
+ *
+ * Three Tier-1 entries: Home, Path, Inbox. Course-scoped tabs (Today,
+ * Map, Notebook, Tutor, Coach) live inside the in-course TabNav once a
+ * course is selected; surfacing them here too is duplication.
+ *
+ * Page routes for previously-listed surfaces (Tutor, Skills, Memory,
+ * Notebook, Credentials, Study buddy, Assessments, Retakes) remain
+ * reachable by URL and via Cmd+K.
+ */
+
 const navGroups = [
   {
     items: [
-      { name: "Dashboard", href: "/student/dashboard", icon: LayoutDashboard, shortcut: "1" },
-      { name: "Mastery Path", href: "/student/study-plan", icon: BookMarked, shortcut: "2", highlight: true },
-    ],
-  },
-  {
-    label: "Learning",
-    items: [
-      { name: "My Courses", href: "/student/courses", icon: BookOpen, shortcut: "3" },
-      { name: "Assessments", href: "/student/assessments", icon: ClipboardList, shortcut: "4" },
-      { name: "Retakes", href: "/student/retakes", icon: RefreshCcw },
-    ],
-  },
-  {
-    label: "Resources",
-    items: [
-      { name: "Progress", href: "/student/progress", icon: TrendingUp, shortcut: "5" },
-      { name: "Messages", href: "/student/messages", icon: MessageSquare, badgeKey: "messages" as const },
+      { name: "Home",    href: "/student/dashboard",    icon: Home,     shortcut: "1" },
+      { name: "Path",    href: "/student/mastery-path", icon: Mountain, shortcut: "2", highlight: true },
+      { name: "Courses", href: "/student/courses",      icon: BookOpen, shortcut: "3" },
+      { name: "Inbox",   href: "/student/inbox",        icon: Inbox,    shortcut: "4", badgeKey: "messages" as const },
     ],
   },
   {
     items: [
       { name: "Join Course", href: "/student/join", icon: UserPlus },
+      // 2026-05 audit P2-8: Marketplace removed from the default nav
+      // until there's anything in it — an empty store lowers
+      // credibility. Route stays mounted; reachable via Cmd-K.
     ],
   },
 ];
@@ -100,118 +102,159 @@ export function StudentSidebar() {
   }, []);
 
   const initials = session?.user?.name?.split(" ").map((n) => n[0]).join("").toUpperCase().slice(0, 2) || "?";
-  const firstName = session?.user?.name?.split(" ")[0] || "Student";
+
+  function openCommandPalette() {
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "k", metaKey: true }));
+  }
 
   return (
     <MobileNav>
-    <aside aria-label="Student navigation" className="h-full w-64 border-r border-border/60 bg-sidebar flex flex-col">
-      {/* ── Brand ── */}
-      <div className="px-4 py-3 border-b border-border/60 shrink-0">
-        <div className="flex items-center justify-end gap-0.5 mb-1">
-          <ThemeToggle />
-          <NotificationBell role="student" />
-        </div>
-        <img src="/logo-horizontal.png" alt="MasterAlp" className="h-20 w-auto" />
-      </div>
-
-      {/* ── Active-course week context chip (only renders for single-active-course students) ── */}
-      <StudentContextChip />
-
-      {/* ── Navigation ── */}
-      <nav className="flex-1 flex flex-col px-3 pt-1 pb-4 gap-0.5 overflow-y-auto">
-        {navGroups.map((group, gi) => (
-          <div key={gi} className={cn(gi > 0 && "mt-5")}>
-            {group.label && (
-              <div className="flex items-center gap-2 px-3 mb-2">
-                <span className="h-px flex-1 bg-border/50" />
-                <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-muted-foreground/50">
-                  {group.label}
-                </span>
-                <span className="h-px flex-1 bg-border/50" />
-              </div>
-            )}
-            {group.items.map((item) => {
-              const isActive = pathname === item.href || pathname.startsWith(item.href + "/");
-              const badgeCount = "badgeKey" in item && item.badgeKey === "messages" ? unreadMessages : 0;
-              const isHighlight = "highlight" in item && item.highlight;
-              return (
-                <Link
-                  key={item.name}
-                  href={item.href}
-                  aria-current={isActive ? "page" : undefined}
-                  className={cn(
-                    "group flex items-center gap-3 rounded-xl px-3 py-2.5 text-[13px] font-medium transition-all duration-200",
-                    isActive
-                      ? "bg-primary/8 text-primary font-semibold shadow-[inset_3px_0_0_var(--primary)]"
-                      : "text-muted-foreground hover:text-foreground hover:bg-muted/40"
-                  )}
-                >
-                  <div className={cn(
-                    "flex h-7 w-7 items-center justify-center rounded-lg transition-colors shrink-0",
-                    isActive
-                      ? "bg-primary/12"
-                      : isHighlight
-                        ? "bg-primary/5 group-hover:bg-primary/10"
-                        : "bg-muted/50 group-hover:bg-muted"
-                  )}>
-                    <item.icon className={cn(
-                      "h-3.5 w-3.5",
-                      isActive ? "text-primary" : isHighlight ? "text-primary/60" : "text-muted-foreground"
-                    )} />
-                  </div>
-                  <span className="flex-1">{item.name}</span>
-                  {isHighlight && !isActive && (
-                    <Sparkles className="h-3 w-3 text-primary/40" />
-                  )}
-                  {badgeCount > 0 && (
-                    <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1.5 text-[10px] font-bold text-primary-foreground shadow-sm shadow-primary/20">
-                      {badgeCount}
-                    </span>
-                  )}
-                  {"shortcut" in item && item.shortcut && badgeCount === 0 && !isHighlight && (
-                    <kbd className="hidden lg:inline-flex items-center justify-center h-5 min-w-5 px-1 rounded-md bg-muted/60 text-[10px] font-mono text-muted-foreground/50 border border-border/50">
-                      G{item.shortcut}
-                    </kbd>
-                  )}
-                </Link>
-              );
-            })}
+      <aside
+        aria-label="Student navigation"
+        className="h-full w-64 border-r border-border/60 bg-sidebar flex flex-col"
+      >
+        {/* ── Brand rail ── */}
+        <div className="px-4 py-3 border-b border-border/60 shrink-0">
+          <div className="flex items-center justify-end gap-0.5 mb-1">
+            <ThemeToggle />
+            <NotificationBell role="student" />
           </div>
-        ))}
-      </nav>
+          <Link href="/student/dashboard" className="block">
+            <Image
+              src="/logo-horizontal.png"
+              alt="Atlas"
+              width={170}
+              height={64}
+              priority
+              className="h-16 w-auto"
+            />
+          </Link>
+        </div>
 
-      {/* ── User ── */}
-      <div className="border-t border-border/60 p-3">
-        <DropdownMenu>
-          <DropdownMenuTrigger className="flex items-center gap-3 w-full px-2.5 py-2.5 rounded-xl hover:bg-muted/40 transition-colors text-left group">
-            <Avatar className="h-9 w-9 ring-2 ring-primary/10">
-              <AvatarFallback className="bg-gradient-to-br from-primary/15 to-primary/5 text-primary text-xs font-bold">
-                {initials}
-              </AvatarFallback>
-            </Avatar>
-            <div className="flex-1 min-w-0">
-              <p className="text-[13px] font-semibold truncate">{session?.user?.name}</p>
-              <p className="text-[11px] text-muted-foreground truncate">{session?.user?.email}</p>
+        {/* ── Course context pill ── */}
+        <StudentContextChip />
+
+        {/* ── Cmd-K palette trigger (always visible, replaces hidden hotkey-only entry) ── */}
+        <button
+          type="button"
+          onClick={openCommandPalette}
+          className={cn(
+            "mx-3 mt-3 mb-1 flex items-center gap-2.5 rounded-pill border border-border bg-card",
+            "px-3 py-2 text-left text-[12px] text-ink-muted shadow-depth-1",
+            "hover:bg-secondary hover:text-ink transition-colors ease-snap",
+          )}
+        >
+          <Search className="h-3.5 w-3.5" />
+          <span className="flex-1 truncate">Search or run a command…</span>
+          <kbd className="hidden lg:inline-flex h-5 items-center rounded-md border border-border bg-secondary px-1.5 text-[10px] font-mono text-ink-muted">
+            ⌘K
+          </kbd>
+        </button>
+
+        {/* ── Navigation ── */}
+        <nav className="flex-1 flex flex-col px-3 pt-2 pb-4 gap-0.5 overflow-y-auto">
+          {navGroups.map((group, gi) => (
+            <div key={gi} className={cn(gi > 0 && "mt-5")}>
+              {group.items.map((item) => {
+                const isActive =
+                  item.href === "/student/dashboard"
+                    ? pathname === "/student/dashboard"
+                    : pathname === item.href || pathname.startsWith(item.href + "/");
+                const badgeCount =
+                  "badgeKey" in item && item.badgeKey === "messages"
+                    ? unreadMessages
+                    : 0;
+                const isHighlight = "highlight" in item && item.highlight;
+                return (
+                  <Link
+                    key={item.name}
+                    href={item.href}
+                    aria-current={isActive ? "page" : undefined}
+                    className={cn(
+                      "group flex items-center gap-3 rounded-tile px-3 py-2.5 text-[13px] font-medium",
+                      "transition-all duration-200 ease-snap",
+                      isActive
+                        ? "bg-progress-soft text-progress-deep font-bold shadow-[inset_3px_0_0_var(--accent-progress)]"
+                        : "text-ink-muted hover:text-foreground hover:bg-muted/40",
+                    )}
+                  >
+                    <span
+                      className={cn(
+                        "flex h-7 w-7 items-center justify-center rounded-pill transition-colors shrink-0",
+                        isActive
+                          ? "bg-progress text-white"
+                          : isHighlight
+                            ? "bg-momentum-soft text-momentum-deep group-hover:bg-momentum/15"
+                            : "bg-muted/60 text-ink-muted group-hover:bg-muted",
+                      )}
+                    >
+                      <item.icon className="h-3.5 w-3.5" strokeWidth={isActive ? 2.4 : 2} />
+                    </span>
+                    <span className="flex-1">{item.name}</span>
+                    {isHighlight && !isActive && (
+                      <Sparkles className="h-3 w-3 text-momentum-deep" />
+                    )}
+                    {badgeCount > 0 && (
+                      <span
+                        className={cn(
+                          "flex h-5 min-w-5 items-center justify-center rounded-pill px-1.5",
+                          "text-[10px] font-bold text-white shadow-depth-1",
+                          "bg-momentum",
+                        )}
+                      >
+                        {badgeCount}
+                      </span>
+                    )}
+                    {"shortcut" in item && item.shortcut && badgeCount === 0 && !isHighlight && (
+                      <kbd className="hidden lg:inline-flex items-center justify-center h-5 min-w-5 px-1 rounded-md bg-muted/60 text-[10px] font-mono text-ink-subtle border border-border/60">
+                        G{item.shortcut}
+                      </kbd>
+                    )}
+                  </Link>
+                );
+              })}
             </div>
-            <ChevronDown className="h-3.5 w-3.5 text-muted-foreground/50 shrink-0 group-hover:text-muted-foreground transition-colors" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
-            <DropdownMenuItem onClick={() => window.location.href = "/student/settings"}>
-              <Settings className="mr-2 h-4 w-4" />
-              Settings
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              onClick={() => signOut({ callbackUrl: "/login" })}
-              className="text-destructive focus:text-destructive"
-            >
-              <LogOut className="mr-2 h-4 w-4" />
-              Sign out
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-    </aside>
+          ))}
+        </nav>
+
+        {/* ── User dropdown ── */}
+        <div className="border-t border-border/60 p-3">
+          <DropdownMenu>
+            <DropdownMenuTrigger className="flex items-center gap-3 w-full px-2.5 py-2.5 rounded-tile hover:bg-muted/40 transition-colors text-left group">
+              <Avatar className="h-9 w-9 ring-2 ring-progress/15">
+                <AvatarFallback
+                  className="text-xs font-bold text-progress-deep"
+                  style={{
+                    background:
+                      "linear-gradient(135deg, var(--accent-progress-soft) 0%, var(--accent-momentum-soft) 100%)",
+                  }}
+                >
+                  {initials}
+                </AvatarFallback>
+              </Avatar>
+              <div className="flex-1 min-w-0">
+                <p className="text-[13px] font-semibold truncate">{session?.user?.name}</p>
+                <p className="text-[11px] text-ink-muted truncate">{session?.user?.email}</p>
+              </div>
+              <ChevronDown className="h-3.5 w-3.5 text-ink-subtle shrink-0 group-hover:text-ink-muted transition-colors" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-56">
+              <DropdownMenuItem onClick={() => (window.location.href = "/student/settings")}>
+                <Settings className="mr-2 h-4 w-4" />
+                Settings
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                onClick={() => signOut({ callbackUrl: "/login" })}
+                className="text-destructive focus:text-destructive"
+              >
+                <LogOut className="mr-2 h-4 w-4" />
+                Sign out
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </aside>
     </MobileNav>
   );
 }

@@ -1,0 +1,22 @@
+{
+  "name": "examiner-trick-types-variance",
+  "description": "Covariance/contravariance trick — generics with subtyping.",
+  "input": {
+    "studentId": "eval-student-exam-trick-4",
+    "courseId": "eval-course-cs47",
+    "conceptId": "concept-variance",
+    "targetDifficulty": 1.2,
+    "misconception": {
+      "label": "Generic subtype implies parameterized subtype",
+      "description": "Student assumes List<Dog> is a subtype of List<Animal> because Dog is a subtype of Animal."
+    },
+    "preferredAnalogy": null
+  },
+  "expected": {
+    "questionType": "MULTIPLE_CHOICE",
+    "minOptions": 3,
+    "maxOptions": 5,
+    "answerKeyKind": "index",
+    "minRubricItems": 1
+  }
+}

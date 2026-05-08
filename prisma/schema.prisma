@@ -46,6 +46,18 @@ enum DifficultyLevel {
   HARD
 }
 
+/// Phase 18 — open-ended question shapes layered on top of the existing
+/// QuestionType. When set, the answer pipeline branches to the new
+/// rubric-grading services (sandboxed code execution, SymPy symbolic
+/// equality, LaTeX-rendered proofs, criterion-graded open response).
+/// Null on legacy questions; their grading path is unchanged.
+enum ExtendedQuestionType {
+  CODE
+  MATH_DERIVATION
+  PROOF
+  OPEN_RESPONSE_RUBRIC
+}
+
 enum AttemptStatus {
   IN_PROGRESS
   SUBMITTED
@@ -235,6 +247,146 @@ enum LearningEventType {
   USER_STAFF_GRANTED
   USER_STAFF_REVOKED
   CLASS_REVIEW_GENERATED
+  DIRECTOR_TICKED
+  DIRECTOR_REPLANNED
+  KNOWLEDGE_STATE_UPDATED
+  NUDGE_GENERATED
+  NUDGE_DELIVERED
+  NUDGE_ACTED
+  NUDGE_DISMISSED
+  TEACH_BACK_SUBMITTED
+  TEACH_BACK_SCORED
+  WORK_ANALYSIS_SUBMITTED
+  COUNCIL_AGENT_INVOKED
+  EMBEDDING_BACKFILLED
+  /// Phase 24 — fires after the first material's chunks land. Bootstrap
+  /// runner subscribes to spin up the Curriculum Architect → Misconception
+  /// Hypothesizer → Question Composer chain.
+  SYLLABUS_PARSE_COMPLETED
+  /// Phase 24 — Bootstrap runner emitted a structured proposal awaiting
+  /// professor review.
+  BOOTSTRAP_PROPOSED
+  /// Phase 25 — material/question candidate transitioned out of the
+  /// review queue and into the live corpus.
+  MATERIAL_CANDIDATE_PROMOTED
+  QUESTION_CANDIDATE_PROMOTED
+  /// Phase 25 — coverage-fill cron rebuilt the per-course coverage map.
+  COVERAGE_MAP_REBUILT
+  /// Phase 11 — vision-tutor analysis finished and is available to the
+  /// Director for remediation routing.
+  WORK_ANALYSIS_COMPLETED
+  /// Phase 26 — Verifier flagged a high-stakes output (Strategist plan,
+  /// Examiner question, Diagnostician inference) after exhausting retries.
+  /// Audit trail for the professor review queue.
+  VERIFIER_FLAGGED
+  /// Phase 12 — meta-prompter generated a new PromptCandidate ready for
+  /// human review.
+  PROMPT_CANDIDATE_GENERATED
+  /// Phase 12 — operator promoted a PromptCandidate; it now drives the
+  /// production hot path for that agent.
+  PROMPT_CANDIDATE_PROMOTED
+  /// Phase 12 — nightly-eval cron completed an eval run set for an agent.
+  EVAL_RUN_COMPLETED
+  /// Phase 12 — operator promoted a new RetrievalWeights version; it now
+  /// drives retrieveChunks() blend constants for every audience.
+  RETRIEVAL_WEIGHTS_PROMOTED
+  /// Phase 12 — operator promoted a new PhasePolicyVersion. The Director
+  /// will consult it on every phase decision (PR-3b).
+  PHASE_POLICY_PROMOTED
+  /// Phase 12 — Tactician decision logged with stateFingerprint. The 24h
+  /// joiner cron later patches the row with the observed outcome.
+  PHASE_DECISION_LOGGED
+  /// Phase 18 — sandboxed code/math execution lifecycle. STARTED is fired
+  /// before the e2b call; COMPLETED carries `{language,status,runtimeMs}`
+  /// in payload for /ops/sandbox-runs aggregation.
+  SANDBOX_RUN_STARTED
+  SANDBOX_RUN_COMPLETED
+  /// Phase 18 — `OpenResponseGrade` row written. Audit trail for the
+  /// grading-review queue and Class Brain consumers.
+  OPEN_RESPONSE_GRADED
+  /// Phase 18 — Verifier flagged a rubric grade after retries exhausted.
+  /// Mirrors VERIFIER_FLAGGED but scoped to open-response grading so
+  /// /ops/grading-review can filter.
+  RUBRIC_VERIFIER_FLAGGED
+  /// Phase 13 — daily cron or manual refresh wrote a new
+  /// `cohort_snapshots` row for the course. Audit trail for /ops freshness
+  /// + Class Brain change-of-state notifications.
+  COHORT_SNAPSHOT_GENERATED
+  /// Phase 13 — professor explicitly deanonymized an at-risk student in
+  /// the Class Brain dashboard. Audit fires before names appear.
+  PROFESSOR_DEANONYMIZED
+  /// Phase 13 — post-grading classifier wrote `errorType` + `errorTag`
+  /// onto an AttemptResponse.
+  ERROR_TYPE_CLASSIFIED
+  /// Phase 14 — Lecture Copilot lifecycle audit trail.
+  LECTURE_SESSION_STARTED
+  LECTURE_SESSION_ENDED
+  /// Phase 14 — student answered an in-app pulse modal during a live
+  /// lecture session.
+  LECTURE_PULSE_RECEIVED
+  /// Phase 14 — Lecture Copilot agent emitted a whisper card to the
+  /// professor's live screen.
+  LECTURE_WHISPER_FIRED
+  /// Phase 14 — post-lecture cron queued a remediation Mission for a
+  /// concept the cohort scored low on.
+  LECTURE_MICRO_LESSON_QUEUED
+  /// Phase 15 — daily cron recomputed the per-(student, universalConcept)
+  /// rollup. Payload carries `{ studentsProcessed, rollupsWritten,
+  /// borderlineLinksConfirmed }`.
+  UNIVERSAL_ROLLUP_RECOMPUTED
+  /// Phase 15 — auto-linker minted a UniversalConceptLink (above
+  /// AUTO_LINK_THRESHOLD or below REVIEW_THRESHOLD where a singleton
+  /// universal was minted). Payload: `{ conceptId, universalConceptId,
+  /// mappingConfidence, source }`.
+  UNIVERSAL_LINK_AUTO_CREATED
+  /// Phase 15 — professor confirmed a borderline link from the review
+  /// queue. Payload: `{ linkId, reviewedBy }`.
+  UNIVERSAL_LINK_CONFIRMED
+  /// Phase 15 — onboarding boost fired: a new KnowledgeState row was
+  /// seeded with a prior derived from the student's UniversalKnowledgeState
+  /// rollup instead of the cohort/default pInit. Payload:
+  /// `{ studentId, courseId, conceptId, universalConceptId, pPriorApplied,
+  /// universalPKnown, sourceConfidence }`.
+  UNIVERSAL_PRIOR_APPLIED
+  /// Phase 17 — LTI launch handled by the LTI provider. Payload:
+  /// `{ ltiPlatformId, sub, contextId, contextTitle, rolesJson }`.
+  LTI_LAUNCH_RECEIVED
+  /// Phase 17 — NRPS roster sync completed. Payload:
+  /// `{ courseId, added, removed, updated }`.
+  LTI_ROSTER_SYNCED
+  /// Phase 17 — AGS grade push completed. Payload:
+  /// `{ courseId, studentId, score, maxScore, success, reason? }`.
+  LTI_GRADE_PUSHED
+  /// Phase 17 — marketplace listing published. Payload:
+  /// `{ listingId, kind, title, payloadByteLen }`.
+  MARKETPLACE_LISTING_PUBLISHED
+  /// Phase 17 — marketplace listing adopted into a course. Payload:
+  /// `{ listingId, adoptingCourseId, questionsCopied, conceptsRemapped,
+  /// conceptsCreated }`.
+  MARKETPLACE_LISTING_ADOPTED
+  /// Phase 16 — student-requested mastery credential issued. Payload:
+  /// `{ credentialId, universalConceptId, level, signingKeyId,
+  /// supportingEvidenceCount }`.
+  CREDENTIAL_ISSUED
+  /// Phase 16 — credential revoked (operator action). Payload:
+  /// `{ credentialId, revocationReason }`.
+  CREDENTIAL_REVOKED
+  /// Phase 16 — public verifier visit. Payload:
+  /// `{ credentialId, verifierIdent?, ipHash, valid, signatureVerified,
+  /// revoked }`. userId is the SYSTEM verifier user id since the
+  /// caller is anonymous.
+  CREDENTIAL_VERIFIED
+  /// Phase 16 — student set/changed their portfolio handle. Payload:
+  /// `{ handle, previousHandle? }`.
+  PORTFOLIO_HANDLE_SET
+  /// Phase 19 — peer-study session lifecycle audit trail.
+  PEER_SESSION_REQUESTED
+  PEER_SESSION_PAIRED
+  PEER_SESSION_ENDED
+  /// Phase 19 — teach-back grader wrote per-participant scores onto
+  /// `peer_sessions.teachBackScores`. Payload:
+  /// `{ sessionId, conceptId, scoresByParticipantId }`.
+  PEER_TEACH_BACK_GRADED
 }
 
 enum SessionStatus {
@@ -338,6 +490,11 @@ model University {
   settings     Json?
   ssoEnabled   Boolean       @default(false)
 
+  /// Phase 17 — registered LMS tenants (Canvas/Blackboard/Moodle/D2L
+  /// instances) that can launch Atlas as an LTI 1.3 tool for this
+  /// university. One row per (issuer, clientId) pair.
+  ltiPlatforms LtiPlatform[]
+
   @@map("universities")
 }
 
@@ -353,6 +510,11 @@ model User {
   avatarUrl    String?
   onboardedAt  DateTime?
   preferences  Json?
+  /// Phase 16 — public portfolio slug (`/u/<handle>`). Nullable; users
+  /// set it from /student/settings. Unique partial index in the
+  /// migration SQL so multiple null-handle users don't collide.
+  /// Format `[a-z0-9-]{3,30}` enforced at the API layer.
+  handle       String?   @unique
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
@@ -382,6 +544,12 @@ model User {
   /// intact (attempts, grades, courses, etc.).
   deletedAt DateTime?
   deletedBy String?
+
+  /// JWT session-token version. Incremented on password reset, role
+  /// change, and admin force-logout — every JWT carries the value at
+  /// issue time, and the auth callback invalidates tokens whose
+  /// `tokenVersion` is stale. Added 2026-05 audit (P0-11).
+  tokenVersion Int @default(0)
 
   university University? @relation(fields: [universityId], references: [id])
 
@@ -429,6 +597,91 @@ model User {
   workedExamples      WorkedExample[]
 
   rosterEntriesAdded CourseRosterEntry[] @relation("RosterEntryAdder")
+
+  /// Per-student persistent memory written by Mastery Path agents
+  /// (misconceptions, preferences, goals). Visible to the student in the
+  /// "What Atlas knows" panel. Soft-deleted when the student removes one.
+  agentMemories AgentMemory[]
+
+  /// Cached Path Planner output (per student per course). Refreshed every
+  /// ~30 min or when the student forces it from the Today tab.
+  pathPlanCache PathPlanCache[]
+
+  /// Persistent Director state (per student per course) — Phase 1.
+  /// Replaces the request-scoped path planner cache with an event-driven,
+  /// always-on orchestrator state.
+  directorState DirectorState[]
+  directorTicks DirectorTick[]
+
+  /// Persisted tutor chat history (per student per course per mode).
+  tutorMessages TutorMessage[]
+
+  /// Phase 8 — Bayesian Knowledge Tracing posterior per (student, concept).
+  knowledgeStates KnowledgeState[]
+
+  /// Phase 9 — adaptive (IRT) test sessions.
+  adaptiveTests AdaptiveTest[]
+
+  /// Phase 25 — review queue actions + tutor-message ratings.
+  materialCandidatesReviewed MaterialCandidate[]  @relation("MaterialCandidateReviewer")
+  questionCandidatesApproved QuestionCandidate[]  @relation("QuestionCandidateApprover")
+  tutorMessageRatings        TutorMessageRating[]
+
+  /// Phase 11 — line-by-line vision analyses of photographed work.
+  workAnalyses WorkAnalysis[]
+
+  /// Phase 12 — every Tactician phase choice for this student, joined to
+  /// the next 24h of behavior by the outcome-joiner cron.
+  phaseDecisionOutcomes PhaseDecisionOutcome[]
+
+  /// Phase 18 — sandboxed code/math/proof executions initiated by this
+  /// user. Pre-submit "Run tests" runs and post-submit auto-grade runs
+  /// both land here.
+  sandboxRuns SandboxRun[]
+
+  /// Phase 14 — live lecture sessions this user owns (as professor)
+  /// and pulse responses they submitted (as student).
+  lectureSessionsOwned LectureSession[] @relation("LectureSessionProfessor")
+  lecturePulses        LecturePulse[]
+
+  /// Phase 15 — cross-course mastery rollups (one row per UniversalConcept
+  /// the student has any contributing per-course KnowledgeState for) + the
+  /// professor-confirm audit trail on UniversalConceptLink.
+  universalKnowledgeStates UniversalKnowledgeState[]
+  universalLinksReviewed   UniversalConceptLink[]    @relation("UniversalConceptLinkReviewer")
+
+  /// Phase 17 — LTI launch audit trail (one row per launch, indexed by
+  /// (platformId, sub) for re-launch matching) + marketplace publishing /
+  /// adoption authorship.
+  ltiLaunches                   LtiLaunch[]
+  marketplaceListingsPublished  MarketplaceListing[]  @relation("MarketplaceListingPublisher")
+  marketplaceAdoptionsPerformed MarketplaceAdoption[] @relation("MarketplaceAdopter")
+
+  /// Phase 16 — credentials this user has earned + (optional) co-signed
+  /// as the issuing professor.
+  credentialsEarned   MasteryCredential[] @relation("MasteryCredentialStudent")
+  credentialsCoSigned MasteryCredential[] @relation("MasteryCredentialProfessor")
+
+  /// Phase 20 — captured council traces attributable to this user. Populated
+  /// fire-and-forget when `ATLAS_EDU_TRACE_CAPTURE=1`. Nullable FK because
+  /// system-initiated agent runs (e.g. cohort cron) have no user.
+  agentTrainingTraces AgentTrainingTrace[]
+
+  /// Path 100× — new pillars (see plan §4 + §11.4).
+  knowledgeMapSnapshots    KnowledgeMapSnapshot[]
+  studentFocusEvents       StudentFocusEvent[]
+  materialEngagementEvents MaterialEngagementEvent[]
+  lectureMoments           LectureMoment[]
+  notebookEntries          NotebookEntry[]
+  examRunways              ExamRunway[]
+  mockExamPapers           MockExamPaper[]
+  emotionalToneSetting     EmotionalToneSetting?
+
+  /// Hackathon Assignments MVP — group memberships, submissions submitted,
+  /// and chat history for assignments.
+  assignmentGroupMemberships AssignmentGroupMember[]
+  assignmentSubmissions      AssignmentSubmission[]  @relation("AssignmentSubmissionSubmitter")
+  assignmentChatMessages     AssignmentChatMessage[] @relation("AssignmentChatUser")
 
   @@index([universityId])
   @@index([role])
@@ -487,7 +740,81 @@ model Course {
   /// Empty roster = wide-open join (current default behavior).
   rosterEntries CourseRosterEntry[]
 
+  /// Mastery Path v2 — per-course agent memory and planner cache.
+  agentMemories AgentMemory[]
+  pathPlanCache PathPlanCache[]
+  tutorMessages TutorMessage[]
+
+  /// Director state + tick log (Phase 1 of the Adaptive Learning Director).
+  directorState DirectorState[]
+  directorTicks DirectorTick[]
+
+  /// Phase 8 — BKT per-student posterior + EM-fitted cohort params.
+  knowledgeStates KnowledgeState[]
+  cohortBktParams CohortBKTParams[]
+
+  /// Phase 9 — adaptive (IRT) test sessions.
+  adaptiveTests AdaptiveTest[]
+
+  /// Phase 25 — materials/questions promotion queues + coverage map.
+  materialCandidates MaterialCandidate[]
+  questionCandidates QuestionCandidate[]
+  coverageMap        CoverageMap?
+
+  /// Phase 11 — vision-tutor analyses scoped to this course.
+  workAnalyses WorkAnalysis[]
+
+  /// Phase 12 — Tactician phase decisions scoped to this course.
+  phaseDecisionOutcomes PhaseDecisionOutcome[]
+
+  /// Phase 13 — daily cohort intelligence snapshots powering the Class
+  /// Brain dashboard.
+  cohortSnapshots CohortSnapshot[]
+
+  /// Phase 14 — live lecture sessions (Zoom transcript stream + pulse).
+  lectureSessions LectureSession[]
+
+  /// Phase 17 — LTI 1.3 linkage. `ltiContextId` is the LMS-side context
+  /// (course) id; `ltiPlatformId` points at the registered LMS tenant.
+  /// Both nullable so non-LTI courses are unaffected. Unique index on
+  /// (ltiPlatformId, ltiContextId) when both are non-null enforces "one
+  /// Atlas course per LMS context per platform" so a re-launch hits the
+  /// same Course row instead of creating duplicates.
+  ltiContextId  String?
+  ltiPlatformId String?
+  ltiPlatform   LtiPlatform? @relation(fields: [ltiPlatformId], references: [id], onDelete: SetNull)
+
+  /// Phase 17 — marketplace listings published from this course +
+  /// adoptions targeted at this course.
+  marketplaceListingsPublished MarketplaceListing[]
+  marketplaceAdoptionsReceived MarketplaceAdoption[]
+
+  /// Phase 19 — peer-study sessions scoped to this course (synthetic
+  /// or real). Optional — sessions may be unscoped when the student
+  /// initiates from /student/peer without a course context.
+  peerSessions PeerSession[]
+
+  /// Phase 20 — captured council traces attributed to this course (the
+  /// course context the agent ran under). Cross-course agents run with
+  /// courseId=null and don't appear here.
+  agentTrainingTraces AgentTrainingTrace[]
+
+  /// Path 100× — new pillars (see plan §4 + §11.4).
+  knowledgeMapSnapshots   KnowledgeMapSnapshot[]
+  cohortResponseTimeStats CohortResponseTimeStats[]
+  notebookEntries         NotebookEntry[]
+
+  /// Hackathon Assignments MVP — course-scoped assignments + submissions.
+  assignments Assignment[]
+
   @@unique([code, term, universityId])
+  /// Phase 17 — partial unique index on (ltiPlatformId, ltiContextId)
+  /// is created in the migration SQL with `WHERE "ltiContextId" IS NOT
+  /// NULL`. Not declared here because Prisma's `@@unique` would emit a
+  /// non-partial constraint that incorrectly binds non-LTI courses
+  /// (which all share `(null, null)`). The partial index also serves as
+  /// the lookup index for re-launch matching, so no plain @@index is
+  /// added.
   @@index([professorId])
   @@index([universityId])
   @@index([pilotLabel])
@@ -514,12 +841,22 @@ model Enrollment {
   enrolledAt DateTime         @default(now())
   status     EnrollmentStatus @default(APPROVED)
 
+  /// Phase 17 — LTI provenance. `ltiUserSub` is the platform's stable
+  /// user id (the `sub` claim) so subsequent launches + NRPS roster
+  /// syncs can match the same student across enrollments. `ltiRoles`
+  /// snapshots the role list at enrollment time for audit. Both null
+  /// for non-LTI enrollments (the existing join-by-link / approval
+  /// flows still work unchanged).
+  ltiUserSub String?
+  ltiRoles   Json?
+
   course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
   student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
   @@unique([courseId, studentId])
   @@index([studentId])
   @@index([courseId, status])
+  @@index([ltiUserSub])
   @@map("enrollments")
 }
 
@@ -581,6 +918,35 @@ model Concept {
   /// recommend "Derivatives" before the student has mastered "Limits".
   prerequisites ConceptPrerequisite[] @relation("ConceptDependent")
   dependents    ConceptPrerequisite[] @relation("ConceptPrerequisite")
+
+  /// Phase 8 — BKT per-student posterior + EM-fitted cohort params.
+  knowledgeStates KnowledgeState[]
+  cohortBktParams CohortBKTParams[]
+
+  /// Phase 9 — adaptive (IRT) test sessions targeting this concept.
+  adaptiveTests AdaptiveTest[]
+
+  /// Phase 25 — pending question candidates targeting this concept.
+  questionCandidates QuestionCandidate[]
+
+  /// Phase 11 — vision-tutor analyses keyed off this concept (when the
+  /// student supplies a conceptHint).
+  workAnalyses WorkAnalysis[]
+
+  /// Phase 18 — optional allowlist of question shapes the Examiner is
+  /// permitted to generate for this concept. Stored as a string array
+  /// (`["CODE","MULTIPLE_CHOICE",...]`). Null = all types allowed
+  /// (default-permissive so existing concepts keep working).
+  questionTypeAllowlist Json?
+
+  /// Phase 15 — optional 1:1 link to the canonical cross-course
+  /// UniversalConcept this Concept maps to. Null until the auto-linker
+  /// (or a professor) maps it. Unique on UniversalConceptLink.conceptId
+  /// enforces 1:1 at the table level.
+  universalLink UniversalConceptLink?
+
+  /// Phase 19 — peer-study sessions focused on this concept.
+  peerSessions PeerSession[]
 
   @@unique([courseId, name])
   @@map("concepts")
@@ -722,19 +1088,29 @@ model Assessment {
   createdAt    DateTime         @default(now())
   updatedAt    DateTime         @updatedAt
 
-  course           Course                      @relation(fields: [courseId], references: [id], onDelete: Cascade)
-  policy           AssessmentPolicy?
-  questions        Question[]
-  attempts         AssessmentAttempt[]
-  retakes          RetakeVersion[]
-  generationConfig AssessmentGenerationConfig?
-  materialLinks    AssessmentMaterial[]
-  syllabusKeyDates SyllabusKeyDate[]
-  classReviews     AssessmentClassReview[]
+  /// Hackathon Assignments MVP — when this assessment was generated from a
+  /// student team's submission, this points back to the source submission.
+  /// Null for normal professor-authored assessments; existing flows are
+  /// unaffected.
+  assignmentSubmissionId String?
+
+  course               Course                      @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  policy               AssessmentPolicy?
+  questions            Question[]
+  attempts             AssessmentAttempt[]
+  retakes              RetakeVersion[]
+  generationConfig     AssessmentGenerationConfig?
+  materialLinks        AssessmentMaterial[]
+  syllabusKeyDates     SyllabusKeyDate[]
+  classReviews         AssessmentClassReview[]
+  assignmentSubmission AssignmentSubmission?       @relation("AssessmentFromSubmission", fields: [assignmentSubmissionId], references: [id], onDelete: SetNull)
+  /// 2026-05 audit P1-4 — plans rebuilt because of this assessment.
+  triggeredStudyPlans  StudyPlan[]                 @relation("StudyPlanTriggerAssessment")
 
   @@index([courseId])
   @@index([courseId, status])
   @@index([status])
+  @@index([assignmentSubmissionId])
   @@map("assessments")
 }
 
@@ -866,6 +1242,28 @@ model Question {
   sourceMaterialId      String?
   sourceMaterialChunkId String?
 
+  /// Phase 9 — 2PL IRT calibration. Null until the question accumulates
+  /// at least IRT_MIN_RESPONSES; before that, the adaptive test falls
+  /// back to canned priors keyed off `difficulty`.
+  irtDifficulty     Float?
+  irtDiscrimination Float?
+  irtCalibrationN   Int       @default(0)
+  lastCalibratedAt  DateTime?
+
+  /// Phase 25 — when this question was promoted from a QuestionCandidate
+  /// (Examiner-generated novel item that survived auto-approval rules),
+  /// this points back to `QuestionCandidate.id`. Null for direct-author
+  /// or Examiner-fallback questions added to the bank.
+  originCandidateId String?
+
+  /// Phase 18 — open-ended question shape (CODE / MATH_DERIVATION /
+  /// PROOF / OPEN_RESPONSE_RUBRIC). Null for legacy MCQ/text questions
+  /// (their grading path is unchanged). When set, `sandboxConfig` carries
+  /// the type-specific config (test cases, expected expression, etc.) and
+  /// the answer route routes to the rubric grader.
+  extendedType  ExtendedQuestionType?
+  sandboxConfig Json?
+
   assessment     Assessment?    @relation(fields: [assessmentId], references: [id], onDelete: Cascade)
   sourceMaterial Material?      @relation("QuestionSourceMaterial", fields: [sourceMaterialId], references: [id], onDelete: SetNull)
   sourceChunk    MaterialChunk? @relation("QuestionSourceChunk", fields: [sourceMaterialChunkId], references: [id], onDelete: SetNull)
@@ -881,6 +1279,9 @@ model Question {
   @@index([type])
   @@index([sourceMaterialId])
   @@index([sourceMaterialChunkId])
+  @@index([lastCalibratedAt])
+  @@index([originCandidateId])
+  @@index([extendedType])
   @@map("questions")
 }
 
@@ -963,6 +1364,8 @@ model AssessmentAttempt {
   remediation   RemediationPlan?
   retakeVersion RetakeVersion?       @relation("RetakeAttemptSource")
   gradeRecovery GradeRecoveryRecord?
+  /// 2026-05 audit P1-4 — plans rebuilt because of this attempt.
+  triggeredStudyPlans StudyPlan[]    @relation("StudyPlanTriggerAttempt")
 
   @@index([assessmentId])
   @@index([studentId])
@@ -997,9 +1400,28 @@ model AttemptResponse {
   attempt  AssessmentAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
   question Question          @relation(fields: [questionId], references: [id])
 
+  /// Phase 18 — structured rubric grade for open-ended questions
+  /// (CODE / MATH_DERIVATION / PROOF / OPEN_RESPONSE_RUBRIC). Null when
+  /// the question's `extendedType` is null or grading hasn't run yet.
+  openResponseGrade OpenResponseGrade?
+  /// Phase 18 — sandbox runs scoped to this response. Pre-submit
+  /// "Run tests" calls write rows with `responseId = null` (no parent
+  /// response yet); the post-submit auto-grade run writes a row keyed
+  /// to the response.
+  sandboxRuns       SandboxRun[]
+
   @@unique([attemptId, questionId])
   @@index([questionId])
   @@index([errorType])
+  /// 2026-05 audit follow-up — the misconception heatmap aggregates
+  /// confident-wrong responses per (course × student × concept). The
+  /// service-level filter is `(isCorrect=false, confidence∈{HIGH,
+  /// VERY_HIGH})`, so a partial-shaped composite index speeds the
+  /// scan dramatically once a course passes ~50K responses. Postgres
+  /// doesn't support filtered indexes via Prisma, so we keep this
+  /// general — the planner will still use it for the equality on
+  /// isCorrect followed by the IN on confidence.
+  @@index([isCorrect, confidence])
   @@map("attempt_responses")
 }
 
@@ -1092,21 +1514,26 @@ model GradeRecoveryRecord {
 // ─── COURSE MATERIALS (legacy) ───────────────────────────────────────────────
 
 model CourseMaterial {
-  id            String       @id @default(cuid())
-  courseId      String
-  type          MaterialType
-  title         String
-  description   String?
-  source        String?
-  fileUrl       String?
-  approvedForAi Boolean      @default(false)
-  tags          Json?
-  createdAt     DateTime     @default(now())
-  updatedAt     DateTime     @updatedAt
+  id                String       @id @default(cuid())
+  courseId          String
+  type              MaterialType
+  title             String
+  description       String?
+  source            String?
+  fileUrl           String?
+  approvedForAi     Boolean      @default(false)
+  tags              Json?
+  /// Phase 25 — when this material was promoted from a candidate, this
+  /// points back to `MaterialCandidate.id`. Null for materials uploaded
+  /// directly by the professor.
+  originCandidateId String?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
 
   course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
 
   @@index([courseId])
+  @@index([originCandidateId])
   @@map("course_materials")
 }
 
@@ -1232,6 +1659,14 @@ model Material {
   syllabusLesson     SyllabusLesson?          @relation("MaterialSyllabusLesson", fields: [syllabusLessonId], references: [id], onDelete: SetNull)
   syllabusSourceFor  Syllabus[]               @relation("SyllabusSourceMaterial")
 
+  /// Path 100× — Pillar 5 (Read-Along) engagement event back-relation.
+  materialEngagementEvents MaterialEngagementEvent[]
+
+  /// Hackathon Assignments MVP — back-relations for assignment instructions
+  /// PDFs and student submission files.
+  assignmentInstructionsFor Assignment?               @relation("AssignmentInstructionsMaterial")
+  assignmentSubmissionFile  AssignmentSubmissionFile? @relation("AssignmentSubmissionFileMaterial")
+
   @@index([userId])
   @@index([userId, processingStatus])
   @@index([folderId])
@@ -1245,16 +1680,21 @@ model Material {
 }
 
 model MaterialChunk {
-  id            String   @id @default(cuid())
+  id            String                       @id @default(cuid())
   materialId    String
   chunkIndex    Int
   text          String
-  tokenCount    Int      @default(0)
+  tokenCount    Int                          @default(0)
   pageNumber    Int?
   sectionTitle  String?
   headingPath   String?
   semanticLabel String?
-  createdAt     DateTime @default(now())
+  /// Phase 4 — pgvector embedding (text-embedding-3-small, 1536-dim).
+  /// Nullable so existing rows are valid until backfilled. Reads/writes
+  /// go through raw SQL helpers in src/lib/services/embeddings.ts.
+  embedding     Unsupported("vector(1536)")?
+  embeddedAt    DateTime?
+  createdAt     DateTime                     @default(now())
 
   material           Material   @relation(fields: [materialId], references: [id], onDelete: Cascade)
   /// Reverse relation — questions whose generation traces back to this chunk
@@ -1591,12 +2031,28 @@ model StudyPlan {
   generatedAt       DateTime        @default(now())
   updatedAt         DateTime        @updatedAt
 
+  /// 2026-05 audit P1-4: provenance for plan regeneration. When a plan
+  /// is rebuilt because the student finished an assessment attempt, we
+  /// record (a) the attempt that triggered it, (b) the parent
+  /// assessment, and (c) a snapshot of the mastery state used by the
+  /// generator. Lets the "Why this plan" UI cite real artefacts and
+  /// makes A/B evaluation of plan variants reproducible. All three are
+  /// nullable so existing plans (and plans triggered by manual edits
+  /// or onboarding) keep working.
+  triggerAttemptId    String?
+  triggerAssessmentId String?
+  masterySnapshot     Json?
+
   student       User                @relation(fields: [studentId], references: [id])
   course        Course              @relation(fields: [courseId], references: [id])
+  triggerAttempt   AssessmentAttempt? @relation("StudyPlanTriggerAttempt", fields: [triggerAttemptId], references: [id], onDelete: SetNull)
+  triggerAssessment Assessment?      @relation("StudyPlanTriggerAssessment", fields: [triggerAssessmentId], references: [id], onDelete: SetNull)
   missions      StudyMission[]
   materialLinks StudyPlanMaterial[]
 
   @@unique([studentId, courseId])
+  @@index([triggerAttemptId])
+  @@index([triggerAssessmentId])
   @@map("study_plans")
 }
 
@@ -2154,6 +2610,10 @@ model StudySession {
   reflectionData     Json?
   /// Rescue mode content (JSON: RescueContent)
   rescueContent      Json?
+  /// Path 100× — per-session metadata (mood, goal preview, block sequence,
+  /// warmup retrieval text, etc.). Schema lives in src/lib/types/path.ts
+  /// as `SessionMetadata`. Nullable so legacy rows are valid.
+  metadata           Json?
   result             Json?
   startedAt          DateTime         @default(now())
   completedAt        DateTime?
@@ -2196,7 +2656,29 @@ model SessionQuestion {
   answeredAt       DateTime?
   createdAt        DateTime             @default(now())
 
-  session StudySession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  /// Phase 18 — open-ended question shape carried through from the
+  /// upstream Question. When set, the answer route routes to the
+  /// rubric grader (code/math/proof/open-response) instead of legacy
+  /// MCQ/text grading. Null for legacy questions.
+  extendedType  ExtendedQuestionType?
+  /// Phase 18 — copy of the upstream Question.sandboxConfig. The
+  /// per-type renderer + grader read this directly without a Question
+  /// lookup.
+  sandboxConfig Json?
+
+  /// Path 100× — cached Analysis Card payload (5–6 agents in parallel).
+  /// Schema lives in src/lib/types/path.ts as `AnalysisCardData`. Cached
+  /// so re-opening the question shows the same card without re-spending
+  /// agent calls.
+  analysisJson Json?
+  /// Path 100× (Pillar 9) — GCS URL of the rasterized sketch artifact
+  /// for sketch-input questions. Bytes live in object storage; the URL
+  /// is the durable reference here.
+  sketchPngUrl String?
+
+  session           StudySession       @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  /// Phase 18 — structured rubric grade when extendedType is set.
+  openResponseGrade OpenResponseGrade?
 
   @@index([sessionId, phase])
   @@index([sessionId, sortOrder])
@@ -2533,4 +3015,1900 @@ model NpsResponse {
   @@index([createdAt])
   @@index([universityId, createdAt])
   @@map("nps_responses")
+}
+
+// ─── MASTERY PATH V2 — AGENT LAYER ───────────────────────────────────────────
+
+/// What kind of fact a memory entry represents. Drives agent prompts:
+/// the Path Planner reads MISCONCEPTION + GOAL heavily; the tutors lean on
+/// PREFERENCE; the Course Parser writes FACT.
+enum AgentMemoryType {
+  MISCONCEPTION
+  PREFERENCE
+  GOAL
+  FACT
+  BEHAVIOR
+}
+
+/// Persistent per-student memory written by Mastery Path v2 agents.
+/// Visible to the student in the "What Atlas knows" panel; the student
+/// can edit or soft-delete any entry. Each entry is a single declarative
+/// fact (≤280 chars) with a confidence score and provenance back to the
+/// LearningEvent rows that justified it.
+model AgentMemory {
+  id               String                       @id @default(cuid())
+  studentId        String
+  /// null = global to the student (e.g. learning-style preferences); set
+  /// when the memory is course-specific.
+  courseId         String?
+  type             AgentMemoryType
+  content          String
+  /// Agent that wrote this memory: "tutor:im-lost", "reflection",
+  /// "course-parser", etc. Used for debugging and to weight evictions.
+  source           String
+  confidence       Float                        @default(0.7)
+  /// LearningEvent ids that justified writing this memory. Empty when the
+  /// student wrote it manually.
+  evidenceEventIds String[]                     @default([])
+  /// Phase 4 — pgvector embedding for semantic dedup + similarity.
+  /// Nullable so legacy rows are valid until backfilled. Memory writer
+  /// gracefully falls back to substring dedup when this is null.
+  embedding        Unsupported("vector(1536)")?
+  embeddedAt       DateTime?
+  createdAt        DateTime                     @default(now())
+  updatedAt        DateTime                     @updatedAt
+  /// Soft-delete from the student-facing panel. The row is preserved so
+  /// agents don't immediately re-derive the same memory.
+  deletedAt        DateTime?
+  /// Path 100× — provenance pointer for the editable Memory page
+  /// (which session/chat/lecture taught this entry). Schema lives in
+  /// src/lib/types/path.ts as `AgentMemoryProvenance`.
+  provenance       Json?
+
+  student User    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course  Course? @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, courseId, type, deletedAt])
+  @@index([studentId, deletedAt, updatedAt])
+  @@map("agent_memory")
+}
+
+/// Cached output of the Path Planner agent. One row per (student, course).
+/// Refreshed when expiresAt is in the past or the student forces a recompute.
+/// payload schema lives in src/lib/types/mastery-path-v2.ts as PathPlannerOutput.
+model PathPlanCache {
+  studentId   String
+  courseId    String
+  payload     Json
+  /// Tool calls + reasoning trace for /ops debugging. Nullable so we can
+  /// drop it on prod for older entries without losing the cache itself.
+  agentTrace  Json?
+  generatedAt DateTime @default(now())
+  expiresAt   DateTime
+  /// Bumped when the planner output schema changes; readers ignore stale
+  /// versions and force a recompute.
+  version     Int      @default(1)
+
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, courseId])
+  @@index([expiresAt])
+  @@map("path_plan_cache")
+}
+
+/// One persisted message in a tutor thread. Threads are addressed by the
+/// (studentId, courseId, mode) tuple — there's at most one live thread per
+/// tuple. content holds the text plus any structured side data (citation
+/// list, tool-call summary) so a future schema bump only edits this table.
+model TutorMessage {
+  id        String   @id @default(cuid())
+  studentId String
+  courseId  String
+  /// Tutor mode slug ("explain" | "lost" | "quiz" | "homework" | "cram" | "guide").
+  /// Stored as a free-form string so adding a mode never needs a migration.
+  mode      String
+  /// "user" | "assistant". Tool turns are not persisted as standalone rows;
+  /// any tool side-effects are summarized in the assistant row's content.
+  role      String
+  content   Json
+  createdAt DateTime @default(now())
+
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  /// Phase 25 — per-(message, student) thumbs up/down. Promote-to-material
+  /// counts distinct helpful raters via `MaterialCandidate.helpfulRatings`.
+  ratings            TutorMessageRating[]
+  /// Phase 25 — when a rating threshold fires, this message gets enqueued
+  /// as a `MaterialCandidate`. Back-link is via that table's
+  /// `sourceMessageId`; we don't store the candidate id on the message.
+  materialCandidates MaterialCandidate[]
+
+  @@index([studentId, courseId, mode, createdAt])
+  @@map("tutor_messages")
+}
+
+/// Phase set the Director can choose for the next session step. Extends
+/// the legacy SessionPhaseEnum with branch_to_prereq / abort / deepen
+/// as first-class actions. Lives on SessionDirectorDecision.chosenPhase.
+enum SessionDirectorPhase {
+  WARMUP
+  TEACH
+  GUIDED
+  MIXED
+  BOSS
+  RESCUE
+  REFLECT
+  BRANCH_TO_PREREQ
+  ABORT
+  DEEPEN
+  COMPLETE
+  /// Phase 9 — route the boss check into the IRT-driven adaptive runner
+  /// (single-item layout, ability-bracketed items, stops on SE threshold
+  /// or item cap, whichever first).
+  ADAPTIVE_BOSS
+}
+
+/// One row per Director decision inside a study session — i.e. what
+/// phase to run after each answer. Append-only. Powers the streamed
+/// reasoning ribbon in SessionPlayer and feeds the eval harness for
+/// regression testing of phase-decision policies.
+model SessionDirectorDecision {
+  id              String               @id @default(cuid())
+  sessionId       String
+  /// SessionQuestion.id when the decision was triggered by an answer;
+  /// null on session-start / pre-first-question decisions.
+  afterQuestionId String?
+  /// Compact JSON of inputs the Director saw — kept so eval replays
+  /// can reconstruct the decision deterministically.
+  inputSignals    Json
+  chosenPhase     SessionDirectorPhase
+  /// One-line student-facing rationale streamed to the SessionPlayer
+  /// ribbon ("Atlas paused — let's review the prereq for 4 min").
+  reasoningLine   String
+  /// Snake-case id of the agent that produced the decision; "heuristic"
+  /// when no LLM was needed.
+  agentsCalled    String[]             @default([])
+  model           String?
+  inputTokens     Int                  @default(0)
+  outputTokens    Int                  @default(0)
+  latencyMs       Int                  @default(0)
+  createdAt       DateTime             @default(now())
+
+  @@index([sessionId, createdAt])
+  @@map("session_director_decisions")
+}
+
+/// Catalog of replanning triggers for the Director state machine.
+/// Adding a new trigger is a schema change so consumers can pattern-match
+/// safely. See plan §3.2 for the trigger semantics.
+enum DirectorTriggerType {
+  PHASE_COMPLETE
+  MASTERY_TRANSITION
+  THREE_WRONG
+  NEW_MEMORY
+  DEADLINE_APPROACH
+  DAILY_CRON
+  MANUAL_PULL
+  SYLLABUS_CHANGE
+  NUDGE_ACK
+  COLD_START
+}
+
+/// Persistent per-(student, course) Director state.
+///
+/// One row per active learner-course pairing. Replaces the request-scoped
+/// PathPlanCache as the source of truth for "what should this student do
+/// next?". Updated incrementally by the Director tick handler on every
+/// LearningEvent; full re-plans are gated on the trigger catalog.
+///
+/// payload `currentPlan` shape is back-compatible with PathPlannerOutput so
+/// the existing UI consumes it unchanged during the Phase 1 cutover.
+///
+/// Concurrency: writes use optimistic locking on `version`. Two ticks for
+/// the same row collide → loser re-reads, re-merges, retries (max 3).
+model DirectorState {
+  studentId String
+  courseId  String
+
+  /// Ephemeral working memory: active session ref, last-24h signal digest,
+  /// current focus concept, recent accuracy, etc. Free-form JSON so the
+  /// Director can evolve without a migration each iteration.
+  workingMemory Json
+
+  /// The plan surface the UI reads. PathPlannerOutput-shaped today; will
+  /// expand as Phases 5+ add weekly/runway data. Keep additive.
+  currentPlan Json
+
+  /// Unread-nudge inbox snapshot. Phase 6 fills this; null until then.
+  inbox Json?
+
+  /// Optimistic-lock counter. Bump on every write.
+  version Int @default(0)
+
+  /// Soft TTL — when past, next read should trigger a refresh tick.
+  /// Null means "no automatic refresh, only event-driven updates".
+  expiresAt DateTime?
+
+  generatedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, courseId])
+  @@index([updatedAt])
+  @@index([expiresAt])
+  @@map("director_state")
+}
+
+/// Append-only log of every Director tick.
+///
+/// Each row records what triggered the tick, which council agents were
+/// invoked, the resulting AgentTrace[] and total cost. Powers the
+/// /ops/atlas-system observability tile and the agent-trace replay UI.
+///
+/// Retention: keep 30 days hot in PG; Phase 1 ships without rollover, a
+/// follow-up cron will archive older rows to cold storage.
+model DirectorTick {
+  id           String              @id @default(cuid())
+  studentId    String
+  courseId     String
+  triggeredBy  DirectorTriggerType
+  /// LearningEvent.id when applicable. Null for cron / manual triggers.
+  eventRef     String?
+  /// Snake-case ids of council agents invoked, in dispatch order.
+  agentsCalled String[]            @default([])
+  /// Compact AgentTrace shape (see src/lib/agents/types.ts) — array, one
+  /// entry per agent call. JSON for flexibility; never raw chain-of-thought.
+  trace        Json
+  durationMs   Int
+  /// Sum of estimatedCost across all agent calls in this tick. USD.
+  costUsd      Decimal             @default(0) @db.Decimal(10, 6)
+  createdAt    DateTime            @default(now())
+
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, courseId, createdAt])
+  @@index([triggeredBy, createdAt])
+  @@map("director_ticks")
+}
+
+/// Async embedding-job queue. One row per (refType, refId) targeting a
+/// row that needs an embedding written. Workers (cron + on-demand) pull
+/// PENDING rows, embed via OpenAI text-embedding-3-small, and update
+/// the target row's embedding + embeddedAt fields via raw SQL.
+model EmbeddingJob {
+  id           String             @id @default(cuid())
+  /// Logical name of the target table — "MaterialChunk" | "AgentMemory".
+  /// String so we can extend without touching this table when more
+  /// targets show up (Concept, SessionQuestion, etc.).
+  refType      String
+  refId        String
+  modelName    String             @default("text-embedding-3-small")
+  status       EmbeddingJobStatus @default(PENDING)
+  attemptCount Int                @default(0)
+  error        String?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  startedAt    DateTime?
+  completedAt  DateTime?
+
+  /// One pending job per target row at any time — the worker dedups via
+  /// upsert on this unique. Once DONE, a new job can be enqueued if a
+  /// later write needs re-embedding.
+  @@unique([refType, refId, status])
+  @@index([status, createdAt])
+  @@map("embedding_jobs")
+}
+
+enum EmbeddingJobStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+}
+
+/// Phase 5 — long-horizon Strategic Plan. One row per
+/// (studentId, courseId, weekStart). Generated by the Strategist
+/// council agent on the daily 5am cron + on syllabus changes + on
+/// mastery-level transitions that cross PROFICIENT.
+///
+/// payload shape mirrors strategistOutputSchema in
+/// src/lib/agents/definitions/council/strategist.ts. We keep the full
+/// emitted JSON so the Path tab can render Week Strip + Exam Runway
+/// without re-derivation, and so prior plans are versionable.
+model StrategicPlan {
+  id                  String   @id @default(cuid())
+  studentId           String
+  courseId            String
+  /// Monday 00:00 in the student's timezone (or UTC if unknown).
+  /// One row per week-anchor; later runs upsert on this unique.
+  weekStart           DateTime
+  payload             Json
+  /// Bumped on each generation so the UI can detect "the plan changed
+  /// because the exam moved" and surface a tiny "updated" badge.
+  version             Int      @default(1)
+  /// Phase 26 — set when the Verifier flagged this plan twice in a row.
+  /// Surfaced in the professor review queue.
+  humanReviewRequired Boolean  @default(false)
+  /// Phase 26 — deterministic hash of the examHorizon used to generate
+  /// this plan. The Verifier trigger compares the current horizon's hash
+  /// to this value to detect "first plan post-syllabus-change".
+  examHorizonHash     String?
+  generatedAt         DateTime @default(now())
+
+  @@unique([studentId, courseId, weekStart])
+  @@index([studentId, courseId, generatedAt])
+  @@map("strategic_plans")
+}
+
+/// Phase 6 — Atlas Pings (proactive nudges). One row per emitted nudge;
+/// the inbox = rows with dismissedAt IS NULL ordered by scheduledAt.
+/// Generated by:
+///   - Nightly scan (forgetting risk, upcoming deadlines)
+///   - Director ticks (mastery transitions, streak-save moments)
+///   - Pattern-alert detector (drifts, missed days)
+/// Idempotency: the writer dedups via `dedupKey` so the nightly scan
+/// can re-run safely without spamming the inbox.
+model AtlasNudge {
+  id          String       @id @default(cuid())
+  studentId   String
+  courseId    String?
+  kind        NudgeKind
+  urgency     NudgeUrgency @default(LOW)
+  /// Free-form structured payload. Shape varies per `kind` — see
+  /// src/lib/services/nudges.ts for the per-kind contracts.
+  payload     Json
+  /// Logical key used to suppress duplicates (e.g.
+  /// "forgetting:concept:abc123" — same concept fires once per
+  /// 48-hour window). Nullable for one-shot nudges.
+  dedupKey    String?
+  /// Earliest visible time. Set in the future to schedule (e.g. nudge
+  /// the student tomorrow morning rather than at 3am tonight).
+  scheduledAt DateTime     @default(now())
+  createdAt   DateTime     @default(now())
+  dismissedAt DateTime?
+  actedAt     DateTime?
+
+  @@unique([studentId, dedupKey])
+  @@index([studentId, scheduledAt, dismissedAt])
+  @@index([studentId, courseId, urgency, dismissedAt])
+  @@map("atlas_nudges")
+}
+
+enum NudgeKind {
+  FORGETTING_DUE
+  DEADLINE_PRESSURE
+  STREAK_SAVE
+  PATTERN_ALERT
+  WIN_CELEBRATION
+}
+
+enum NudgeUrgency {
+  LOW
+  MED
+  HIGH
+}
+
+/// Phase 7 — teach-back validator. One row per teach-back submission
+/// during a session's REFLECTION phase. Captures the student's prose,
+/// the three rubric sub-scores (mechanism, transfer, terminology), the
+/// Socratic follow-up the Coach+Examiner emitted, and (optionally) the
+/// student's reply to that follow-up.
+///
+/// The follow-up is what catches "fluent BS" — students who pass MCQs
+/// by elimination but can't articulate the underlying mechanism.
+model ReflectionScore {
+  id               String   @id @default(cuid())
+  sessionId        String   @unique
+  studentId        String
+  teachBackText    String
+  mechanismScore   Float
+  transferScore    Float
+  terminologyScore Float
+  followUpQ        String
+  followUpA        String?
+  followUpScore    Float?
+  /// Snake-case agent slug that produced the score ("examiner+coach"
+  /// most of the time; "heuristic" if the LLM call falls back).
+  scoredBy         String
+  createdAt        DateTime @default(now())
+
+  @@index([studentId, createdAt])
+  @@map("reflection_scores")
+}
+
+/// Phase 8 — Bayesian Knowledge Tracing posterior per (student, concept).
+///
+/// One row per student-concept pair. Updated online from each
+/// AttemptResponse via `bktUpdate` (microseconds). pSlip / pGuess /
+/// pTransit are seeded from the student's CohortBKTParams when the row is
+/// created, then frozen on the row so a subsequent EM refit doesn't
+/// retroactively shift the student's history. The history JSON column
+/// keeps a rolling 50-step trace for /ops debugging and Diagnostician
+/// inspection: array of `{responseId, isCorrect, pBefore, pAfter, ts}`.
+///
+/// `variance` is a Bernoulli proxy (`pKnown * (1 - pKnown)`) — cheap, and
+/// good enough for the IRT prior in Phase 9. Replace with a posterior
+/// variance estimate when DKT lands.
+model KnowledgeState {
+  id            String   @id @default(cuid())
+  studentId     String
+  conceptId     String
+  courseId      String
+  pKnown        Float    @default(0.2)
+  pSlip         Float    @default(0.1)
+  pGuess        Float    @default(0.25)
+  pTransit      Float    @default(0.15)
+  variance      Float    @default(0.16)
+  responseCount Int      @default(0)
+  lastUpdated   DateTime @default(now())
+  history       Json?
+  createdAt     DateTime @default(now())
+
+  student User    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  concept Concept @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+  course  Course  @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, conceptId])
+  @@index([courseId, studentId])
+  @@map("knowledge_states")
+}
+
+/// Phase 8 — EM-fitted population BKT params per (course, concept).
+///
+/// Refit nightly by `scripts/jobs/nightly-bkt-fit.ts` over accumulated
+/// AttemptResponse rows (≤100 EM iterations, fixed-point tolerance 1e-4).
+/// Below the calibration floor (`fitN < 30`), defaults seed new
+/// KnowledgeState rows; once the floor is crossed, fitted params take
+/// over for *new* student-concept pairs. Existing rows keep their
+/// already-frozen params — see KnowledgeState comment above.
+model CohortBKTParams {
+  id        String    @id @default(cuid())
+  courseId  String
+  conceptId String
+  pInit     Float     @default(0.2)
+  pSlip     Float     @default(0.1)
+  pGuess    Float     @default(0.25)
+  pTransit  Float     @default(0.15)
+  fittedAt  DateTime?
+  fitN      Int       @default(0)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  course  Course  @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  concept Concept @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+
+  @@unique([courseId, conceptId])
+  @@map("cohort_bkt_params")
+}
+
+/// Phase 9 — IRT adaptive test session.
+///
+/// One row per "10-minute mastery check" or boss-check that took the
+/// adaptive route. itemsServed is the replayable trajectory: an array
+/// of `{questionId, isCorrect, abilityBefore, abilityAfter, info}`. The
+/// final ability + standard-error are persisted for KnowledgeState
+/// re-anchoring once the test completes.
+///
+/// Status moves: ACTIVE → (COMPLETED | ABORTED). A test goes ABORTED if
+/// the student abandons mid-flight; the partial trajectory is kept so
+/// /ops can debug and Director can decide whether to retry.
+model AdaptiveTest {
+  id                    String             @id @default(cuid())
+  studentId             String
+  courseId              String
+  conceptId             String
+  /// Optional link back to the in-engine StudySession that spawned this
+  /// adaptive run (null when started outside a session, e.g. a 10-min
+  /// mastery check from the Today page).
+  sessionId             String?
+  abilityInit           Float
+  abilityFinal          Float?
+  abilityFinalSE        Float?
+  itemsServed           Json               @default("[]")
+  /// The current served-but-not-yet-answered Question.id. Cleared on
+  /// submitAnswer; re-set by pickNextQuestion. Lets the player resume
+  /// after a page reload without the controller re-picking and possibly
+  /// double-creating Examiner-fallback rows.
+  outstandingQuestionId String?
+  status                AdaptiveTestStatus @default(ACTIVE)
+  startedAt             DateTime           @default(now())
+  completedAt           DateTime?
+
+  student User    @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course  Course  @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  concept Concept @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, courseId])
+  @@index([sessionId])
+  @@index([status, startedAt])
+  @@map("adaptive_tests")
+}
+
+enum AdaptiveTestStatus {
+  ACTIVE
+  COMPLETED
+  ABORTED
+}
+
+/// Phase 25 — pending Material promotion. When a tutor explanation gets
+/// ≥ MATERIAL_PROMOTE_THRESHOLD distinct helpful ratings AND the message's
+/// provenanceLevel is 1 or 2 (grounded in course material), an entry
+/// lands here for professor review. Approval writes a CourseMaterial of
+/// type MARKDOWN with `originCandidateId = this.id`.
+model MaterialCandidate {
+  id                 String                  @id @default(cuid())
+  courseId           String
+  /// The TutorMessage this candidate was promoted from, when the source
+  /// is a tutor explanation. Null when the candidate was authored by the
+  /// coverage-fill cron from materials chunks.
+  sourceMessageId    String?
+  content            String
+  title              String
+  provenanceLevel    Int
+  helpfulRatings     Int                     @default(0)
+  status             MaterialCandidateStatus @default(PENDING)
+  reviewedBy         String?
+  reviewedAt         DateTime?
+  /// CourseMaterial.id once promoted. Lets the review UI link "this
+  /// candidate became this live material".
+  promotedMaterialId String?
+  createdAt          DateTime                @default(now())
+  updatedAt          DateTime                @updatedAt
+
+  course        Course        @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  sourceMessage TutorMessage? @relation(fields: [sourceMessageId], references: [id], onDelete: SetNull)
+  reviewer      User?         @relation("MaterialCandidateReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+
+  @@index([courseId, status])
+  @@index([sourceMessageId])
+  @@map("material_candidates")
+}
+
+enum MaterialCandidateStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+/// Phase 25 — pending Question promotion. Auto-approved when:
+///   - responseCount ≥ QUESTION_AUTOAPPROVE_RESPONSES (10)
+///   - Critic verdict is "approve" with confidence ≥ 0.7
+///   - irtSeed shows -2 < irtDifficulty < 2 AND irtDiscrimination > 0.5
+/// Otherwise stays PENDING for professor review.
+model QuestionCandidate {
+  id                   String                  @id @default(cuid())
+  courseId             String
+  conceptId            String
+  draftQuestion        Json
+  criticVerdict        Json?
+  irtSeed              Json?
+  status               QuestionCandidateStatus @default(PENDING)
+  responseCount        Int                     @default(0)
+  /// Number of low-pKnown students who answered it correctly. Used as
+  /// a quality signal for promote-to-question.
+  lowPriorCorrectCount Int                     @default(0)
+  autoApprovedAt       DateTime?
+  manuallyApprovedBy   String?
+  /// Question.id once promoted.
+  promotedQuestionId   String?
+  /// Phase 26 — set when the Verifier flagged this question twice in a row
+  /// after the Critic issued a borderline approval (confidence 0.7..0.85).
+  humanReviewRequired  Boolean                 @default(false)
+  createdAt            DateTime                @default(now())
+  updatedAt            DateTime                @updatedAt
+
+  course   Course  @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  concept  Concept @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+  approver User?   @relation("QuestionCandidateApprover", fields: [manuallyApprovedBy], references: [id], onDelete: SetNull)
+
+  @@index([courseId, status])
+  @@index([conceptId])
+  @@map("question_candidates")
+}
+
+enum QuestionCandidateStatus {
+  PENDING
+  AUTO_APPROVED
+  APPROVED
+  REJECTED
+}
+
+/// Phase 25 — per-(message, student) thumbs up/down on assistant turns.
+/// One row per pair, enforced by the unique index. Promote-to-material
+/// reads this table to count distinct helpful students.
+model TutorMessageRating {
+  id        String   @id @default(cuid())
+  messageId String
+  studentId String
+  isHelpful Boolean
+  createdAt DateTime @default(now())
+
+  message TutorMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  student User         @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([messageId, studentId])
+  @@index([messageId])
+  @@map("tutor_message_ratings")
+}
+
+/// Phase 25 — derived per-course coverage view. One row per course.
+/// `payload` is a JSON shape `{cells: Array<{conceptId, difficulty,
+/// approvedCount, candidateCount}>, builtAt}` that the cron rewrites
+/// nightly and the `get_coverage_gaps` tool reads.
+model CoverageMap {
+  courseId  String   @id
+  payload   Json
+  rebuiltAt DateTime @default(now())
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@map("coverage_maps")
+}
+
+/// Phase 11 — line-by-line analysis of a photographed piece of student
+/// work. `output` is the structured `lineByLineDiagnosis` payload
+/// (see `analyze_student_work` tool's return type). Optional
+/// session/attempt links let the Director replay or attach the
+/// analysis to a specific question response.
+///
+/// Modes:
+///   DIAGNOSE  — find errors and concept attribution (default)
+///   TRANSCRIBE — OCR-only, return clean text + structure
+///   GRADE     — score against a rubric (used by the homework page)
+model WorkAnalysis {
+  id                String           @id @default(cuid())
+  studentId         String
+  courseId          String
+  /// Optional StudySession the analysis was attached to. Null on
+  /// homework-mode runs that aren't tied to a session.
+  sessionId         String?
+  /// Optional AttemptResponse this analysis grades / supplements. Null
+  /// for tutor-chat or homework-mode runs.
+  attemptResponseId String?
+  imageUrl          String
+  mode              WorkAnalysisMode
+  taskDescription   String?
+  conceptHintId     String?
+  output            Json
+  costUsd           Decimal          @default(0) @db.Decimal(10, 6)
+  createdAt         DateTime         @default(now())
+
+  student     User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course      Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  conceptHint Concept? @relation(fields: [conceptHintId], references: [id], onDelete: SetNull)
+
+  @@index([studentId, courseId])
+  @@index([attemptResponseId])
+  @@index([sessionId])
+  @@index([createdAt])
+  @@map("work_analyses")
+}
+
+enum WorkAnalysisMode {
+  DIAGNOSE
+  TRANSCRIBE
+  GRADE
+}
+
+/// Phase 12 — DSPy-style prompt candidate. The meta-prompter agent
+/// emits rows here; nightly eval scores each against the agent's fixture
+/// set; human ops staff promotes a winning candidate via /ops/learning-loop.
+/// At most one row per agentId is active (promotedAt IS NOT NULL AND
+/// retiredAt IS NULL) — enforced by a partial unique index defined in the
+/// migration.
+model PromptCandidate {
+  id               String    @id @default(cuid())
+  /// Council agent this candidate prompt targets — matches AgentDef.id.
+  agentId          String
+  /// Soft FK to the prior promoted candidate this branched from. Null for
+  /// the initial source-of-truth row.
+  parentVersionId  String?
+  /// The candidate's full system-prompt text. The orchestrator splices
+  /// this in via systemPromptOverride instead of agent.systemPrompt.
+  systemPrompt     String
+  /// The meta-prompter's rationale for proposing this variant.
+  rationale        String
+  generatedAt      DateTime  @default(now())
+  /// Authoring source: "meta-prompter" for normal candidates,
+  /// "source-of-truth" for the imported source-code prompt.
+  generatedByAgent String
+  promotedAt       DateTime?
+  /// userId of the operator who promoted (soft FK).
+  promotedBy       String?
+  retiredAt        DateTime?
+  /// Pass-rate observed on this candidate's eval run set (0..1).
+  evalScore        Float?
+  /// Avg estimated cost-per-call observed in eval (USD).
+  evalCostUsd      Decimal?  @db.Decimal(10, 6)
+  /// Groups all EvalRun rows scored against this candidate.
+  evalRunSetId     String?
+
+  @@index([agentId, generatedAt(sort: Desc)])
+  @@index([agentId, promotedAt(sort: Desc)])
+  @@map("prompt_candidates")
+}
+
+/// Phase 12 — versioned phase-decision policy artifact. PR-3a ships the
+/// schema only (rows accumulate as the trainer lands in PR-3b once
+/// production data is sufficient). The `policyJson` payload is opaque;
+/// callers will hold an ONNX artifact pointer + metadata.
+/// At most one row is "active" (promotedAt set, retiredAt null) — enforced
+/// by a partial unique index defined in the migration.
+model PhasePolicyVersion {
+  id         String    @id
+  version    Int       @unique
+  policyJson Json
+  evalScore  Float?
+  promotedAt DateTime?
+  promotedBy String?
+  retiredAt  DateTime?
+  createdAt  DateTime  @default(now())
+  notes      String?
+
+  @@index([promotedAt(sort: Desc)])
+  @@map("phase_policy_versions")
+}
+
+/// Phase 12 — every Tactician phase decision is logged here. The 24h
+/// outcome-joiner cron (scripts/jobs/phase-outcomes-join.ts) backfills
+/// `outcomePayload` + `masteredWithinHours` once enough time has passed
+/// to observe how the student responded.
+///
+/// This becomes the offline RL training corpus for PR-3b; v1 just
+/// accumulates rows. `policyVersion` and `policyOverrideApplied` are
+/// populated only after PR-3b's live override seam ships.
+model PhaseDecisionOutcome {
+  id                    String    @id @default(cuid())
+  decisionAt            DateTime  @default(now())
+  studentId             String
+  courseId              String
+  conceptId             String?
+  /// Soft FK to director_ticks. Useful for cross-referencing the trace
+  /// the Tactician produced for this decision.
+  directorTickId        String?
+  /// Normalized JSON state vector at decision time — the input the
+  /// future RL policy will be trained on.
+  stateFingerprint      Json
+  /// Discrete phase the Tactician picked (e.g. bestNextAction.kind).
+  chosenPhase           String
+  tacticianConfidence   Float?
+  policyVersion         Int?
+  policyOverrideApplied Boolean   @default(false)
+  /// Filled in by the 24h joiner cron with attempts, mastery delta, etc.
+  outcomePayload        Json?
+  /// Denormalized convenience field — null until joined.
+  masteredWithinHours   Float?
+  outcomeJoinedAt       DateTime?
+
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, courseId, decisionAt])
+  @@index([conceptId, decisionAt])
+  @@map("phase_decision_outcomes")
+}
+
+/// Phase 12 — versioned blend constants for src/lib/services/retrieval.ts.
+/// At most one row per agentId is "active" (promotedAt set, retiredAt
+/// null) — enforced by a partial unique index in the migration.
+/// The shape of `weights` is RetrievalWeightsBag (see retrieval-weights.ts);
+/// stored as opaque JSON so future tuning targets plug in without a schema
+/// migration.
+model RetrievalWeights {
+  id         String    @id
+  version    Int       @unique
+  weights    Json
+  evalScore  Float?
+  promotedAt DateTime?
+  promotedBy String?
+  retiredAt  DateTime?
+  createdAt  DateTime  @default(now())
+  notes      String?
+
+  @@index([promotedAt(sort: Desc)])
+  @@map("retrieval_weights")
+}
+
+/// Phase 12 — one row per fixture replayed during a candidate eval (or
+/// during the nightly incumbent baseline scoring). Aggregated per
+/// evalRunSetId for the dashboard.
+model EvalRun {
+  id            String   @id @default(cuid())
+  agentId       String
+  /// Null for incumbent-baseline runs (no candidate under test).
+  candidateId   String?
+  fixtureName   String
+  fixtureMode   String?
+  passed        Boolean
+  /// Scorer's failure messages for the fixture; empty array when passed.
+  failures      Json     @default("[]")
+  model         String
+  inputTokens   Int      @default(0)
+  outputTokens  Int      @default(0)
+  estimatedCost Decimal  @default(0) @db.Decimal(10, 6)
+  durationMs    Int
+  evalRunSetId  String
+  scoredAt      DateTime @default(now())
+
+  @@index([agentId, scoredAt(sort: Desc)])
+  @@index([evalRunSetId])
+  @@index([candidateId])
+  @@map("eval_runs")
+}
+
+/// Phase 18 — structured rubric grade for an open-ended response.
+/// Polymorphic — keyed off either `responseId` (assessment-attempt
+/// path) or `sessionQuestionId` (study-session path). Exactly one is
+/// set per row (enforced at the application layer).
+/// `correctnessScore` reflects the deterministic signal where one
+/// exists (sandbox tests passed ratio for CODE, SymPy equality for
+/// MATH); `approachScore` captures reasoning quality. The two combine
+/// into the parent's score field.
+model OpenResponseGrade {
+  id                  String   @id @default(cuid())
+  responseId          String?  @unique
+  sessionQuestionId   String?  @unique
+  approachScore       Float
+  correctnessScore    Float
+  /// `[{criterion, score, maxScore, justification}]` — per-criterion
+  /// rubric breakdown surfaced in the post-grade UI.
+  rubricScores        Json
+  graderModel         String
+  graderPromptVersion String?
+  criticConfidence    Float
+  /// 'pass' | 'flag' | null (verifier not invoked because grader was
+  /// confident enough on its own).
+  verifierVerdict     String?
+  /// Set when the verifier flagged after retries exhausted. The
+  /// /ops/grading-review queue surfaces these.
+  humanReviewRequired Boolean  @default(false)
+  /// Sandbox stdout/stderr/testResults, SymPy normalization output,
+  /// LaTeX render diagnostics — opaque JSON for the post-mortem trail.
+  artifacts           Json?
+  latencyMs           Int
+  costUsd             Float?
+  createdAt           DateTime @default(now())
+
+  response        AttemptResponse? @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  sessionQuestion SessionQuestion? @relation(fields: [sessionQuestionId], references: [id], onDelete: Cascade)
+
+  @@index([humanReviewRequired])
+  @@index([createdAt])
+  @@map("open_response_grades")
+}
+
+/// Phase 18 — one row per sandboxed code/math execution. Both pre-submit
+/// "Run tests" calls (responseId = null) and post-submit auto-grade calls
+/// (responseId set) land here. The /ops/sandbox-runs page reads this.
+model SandboxRun {
+  id            String   @id @default(cuid())
+  userId        String
+  courseId      String?
+  /// Null for pre-submit dry-runs that aren't bound to an attempt.
+  responseId    String?
+  language      String
+  /// sha256 of the source string for dedup/cache lookups.
+  sourceHash    String
+  testCasesHash String?
+  /// 'success' | 'failure' | 'timeout' | 'error'
+  status        String
+  stdoutPreview String?
+  stderrPreview String?
+  /// `[{name, passed, expected, actual, runtime}]`
+  testResults   Json?
+  runtimeMs     Int?
+  costUsd       Float?
+  createdAt     DateTime @default(now())
+
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  response AttemptResponse? @relation(fields: [responseId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status])
+  @@index([sourceHash])
+  @@map("sandbox_runs")
+}
+
+/// Phase 13 — Class Brain. One row per (courseId, capturedAt) capturing
+/// the rendered dashboard payload (misconception clusters, predicted
+/// score distribution, concepts at risk, suggested interventions). Daily
+/// cron writes one row per active course; the manual "Refresh now"
+/// button (rate-limited 1×/hour) writes another.
+model CohortSnapshot {
+  id               String   @id @default(cuid())
+  courseId         String
+  capturedAt       DateTime @default(now())
+  /// `"v1"` plus optional `:<promptVersion>` suffix when a tuned
+  /// class-strategist prompt is active (Phase 12 prompt-bake hook).
+  generatorVersion String
+  /// `CohortSnapshotPayload` — see src/lib/types/cohort.ts.
+  payload          Json
+  /// Denormalized so /ops can show "n=47" without re-parsing payload.
+  studentN         Int
+  latencyMs        Int
+  costUsd          Float?
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([courseId, capturedAt(sort: Desc)])
+  @@map("cohort_snapshots")
+}
+
+/// Phase 14 — one row per live lecture. Created when the professor
+/// clicks "Start lecture" from /professor/courses/[id]/lecture/live;
+/// closed when they click "End" or the Zoom webhook posts an end event.
+model LectureSession {
+  id                    String    @id @default(cuid())
+  courseId              String
+  professorId           String
+  /// Zoom meeting id (if the prof linked the session to a Zoom meeting).
+  /// Nullable so dev/manual sessions still work via the mock webhook.
+  zoomMeetingId         String?
+  startedAt             DateTime  @default(now())
+  endedAt               DateTime?
+  /// Last-detected concept the prof appears to be teaching. Updated by
+  /// the orchestrator after each transcript chunk arrives.
+  currentTopicConceptId String?
+  /// Rolling per-minute pulse summary: `{ "minute": {n,avg} }`.
+  pulseSummary          Json      @default("{}")
+  /// How many post-lecture micro-lessons were queued at session end.
+  postLessonsQueued     Int       @default(0)
+
+  course    Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  professor User   @relation("LectureSessionProfessor", fields: [professorId], references: [id], onDelete: Cascade)
+
+  chunks       LectureChunk[]
+  whisperCards LectureWhisperCard[]
+  pulses       LecturePulse[]
+
+  @@index([courseId, startedAt(sort: Desc)])
+  @@index([zoomMeetingId])
+  @@map("lecture_sessions")
+}
+
+/// Phase 14 — one row per transcript chunk Zoom emitted during the
+/// session. Concept matching writes `conceptMatchId + conceptScore`
+/// once embeddings resolve.
+model LectureChunk {
+  id             String   @id @default(cuid())
+  sessionId      String
+  ts             DateTime @default(now())
+  /// Speaker name from Zoom; nullable on platforms without speaker
+  /// attribution.
+  speaker        String?
+  text           String
+  /// Best-matched Concept.id (cosine-nearest material chunk → concept).
+  conceptMatchId String?
+  /// Cosine similarity 0..1 of the best match.
+  conceptScore   Float?
+
+  session LectureSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, ts])
+  @@index([conceptMatchId])
+  @@map("lecture_chunks")
+}
+
+/// Phase 14 — Lecture Copilot's emitted whisper cards. The professor
+/// accepts (clicks "Used it") or dismisses; null = neither yet.
+model LectureWhisperCard {
+  id          String    @id @default(cuid())
+  sessionId   String
+  ts          DateTime  @default(now())
+  headline    String
+  body        String
+  conceptId   String?
+  /// `pulse_drop` | `silence` | `concept_drift` | `engagement` —
+  /// matches the agent output discriminator.
+  kind        String
+  /// null = no action yet; true = professor used it; false = dismissed.
+  accepted    Boolean?
+  dismissedAt DateTime?
+
+  session LectureSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, ts])
+  @@map("lecture_whisper_cards")
+}
+
+/// Phase 14 — student pulse response. One row per (session, student,
+/// pulse-prompt-ts).
+model LecturePulse {
+  id        String   @id @default(cuid())
+  sessionId String
+  studentId String
+  ts        DateTime @default(now())
+  /// 1..5 confidence rating.
+  rating    Int
+  /// Best-effort concept the prof was teaching when the pulse fired.
+  conceptId String?
+
+  session LectureSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  student User           @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([sessionId, studentId, ts])
+  @@map("lecture_pulses")
+}
+
+/// Phase 15 — canonical concept across courses. A `Concept` like
+/// "Big-O for the master theorem" in CS 47 maps to the universal
+/// "Big-O notation" so that mastery follows the student to CS 106B.
+/// Embedded so the auto-linker can cosine-match new course Concepts
+/// against the existing universe; pgvector column is `Unsupported` in
+/// Prisma but read/written via the helpers in src/lib/services/embeddings.ts.
+/// `parentId` is reserved for forward-compat with Phase 16 credentials
+/// hierarchy (e.g. "algorithms" → "sorting") — V1 doesn't expose an
+/// editor for it.
+model UniversalConcept {
+  id          String                       @id @default(cuid())
+  slug        String                       @unique
+  name        String
+  description String?
+  embedding   Unsupported("vector(1536)")?
+  parentId    String?
+  createdAt   DateTime                     @default(now())
+
+  parent   UniversalConcept?  @relation("UniversalConceptHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children UniversalConcept[] @relation("UniversalConceptHierarchy")
+
+  links           UniversalConceptLink[]
+  knowledgeStates UniversalKnowledgeState[]
+
+  /// Phase 16 — credentials issued for mastery of this universal concept.
+  credentials MasteryCredential[]
+
+  @@index([parentId])
+  @@map("universal_concepts")
+}
+
+/// Phase 15 — 1:1 mapping from a per-course Concept to its UniversalConcept.
+/// `mappingConfidence` is the cosine similarity at link time. `source`
+/// distinguishes:
+///   - 'embedding': auto-linked above AUTO_LINK_THRESHOLD or below
+///                  REVIEW_THRESHOLD as a singleton-cluster mint.
+///   - 'manual': created by an admin script (rare).
+///   - 'professor-confirmed': borderline link a professor explicitly
+///                            approved from the review queue. The rollup
+///                            recompute treats these as fully trusted
+///                            regardless of the original cosine.
+/// `reviewedAt` null = still in the review queue (only true for
+/// borderline embedding links between REVIEW_THRESHOLD and
+/// AUTO_LINK_THRESHOLD); set otherwise.
+model UniversalConceptLink {
+  id                 String    @id @default(cuid())
+  conceptId          String    @unique
+  universalConceptId String
+  mappingConfidence  Float
+  source             String
+  reviewedAt         DateTime?
+  reviewedBy         String?
+  createdAt          DateTime  @default(now())
+
+  concept          Concept          @relation(fields: [conceptId], references: [id], onDelete: Cascade)
+  universalConcept UniversalConcept @relation(fields: [universalConceptId], references: [id], onDelete: Cascade)
+  reviewer         User?            @relation("UniversalConceptLinkReviewer", fields: [reviewedBy], references: [id], onDelete: SetNull)
+
+  @@index([universalConceptId])
+  @@index([source, reviewedAt])
+  @@map("universal_concept_links")
+}
+
+/// Phase 15 — per-(student, universalConcept) cross-course mastery
+/// rollup. Recomputed daily by the universal-skill-graph cron from all
+/// KnowledgeState rows whose Concept maps to this universal. The
+/// Strategist + Director read this via `get_universal_skill_state` and
+/// the BKT seed path uses it as a prior on first-attempt KnowledgeState
+/// creation (Phase 8 integration).
+///
+/// `pKnown` is a confidence-and-recency-weighted average of contributing
+/// `KnowledgeState.pKnown`s (see `rollupPKnown` in
+/// src/lib/services/universal-skill-graph.ts).
+/// `recencyDays` is the min days-since-update across contributors.
+/// `evidence` is the per-source breakdown the /student/skills detail
+/// panel renders.
+model UniversalKnowledgeState {
+  studentId          String
+  universalConceptId String
+  pKnown             Float
+  recencyDays        Int
+  evidence           Json     @default("[]")
+  updatedAt          DateTime @default(now()) @updatedAt
+
+  student          User             @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  universalConcept UniversalConcept @relation(fields: [universalConceptId], references: [id], onDelete: Cascade)
+
+  @@id([studentId, universalConceptId])
+  @@index([studentId, pKnown(sort: Desc)])
+  @@index([universalConceptId])
+  @@map("universal_knowledge_states")
+}
+
+/// Phase 17 — LMS tenant registration. One row per (issuer, clientId)
+/// pair (e.g. SJSU's Canvas instance). The IT staff onboarding flow
+/// creates these via /ops; ltijs reads them on every launch to verify
+/// the inbound JWT against the platform's JWKS.
+enum LtiPlatformType {
+  CANVAS
+  BLACKBOARD
+  MOODLE
+  D2L
+  GENERIC
+}
+
+model LtiPlatform {
+  id           String          @id @default(cuid())
+  universityId String
+  type         LtiPlatformType @default(GENERIC)
+  displayName  String
+  /// LTI `iss` claim — the platform's issuer URL.
+  issuer       String
+  /// Client id assigned to Atlas by the platform during tool registration.
+  clientId     String
+  /// Canvas-specific deployment id; nullable for platforms that don't use it.
+  deploymentId String?
+  /// Platform OIDC login init URL (where we redirect to begin the flow).
+  authLoginUrl String
+  /// Platform's OAuth2 token endpoint (used by NRPS / AGS clients).
+  authTokenUrl String
+  /// Platform's JWKS endpoint. ltijs caches + rotates the keys for us.
+  publicKeyUrl String
+  createdAt    DateTime        @default(now())
+
+  university University  @relation(fields: [universityId], references: [id], onDelete: Cascade)
+  courses    Course[]
+  launches   LtiLaunch[]
+
+  @@unique([issuer, clientId])
+  @@index([universityId])
+  @@map("lti_platforms")
+}
+
+/// Phase 17 — one row per inbound LTI launch. Audit trail + lookup
+/// index by (ltiPlatformId, sub) so re-launches resolve to the same
+/// User row instead of provisioning duplicates.
+model LtiLaunch {
+  id            String   @id @default(cuid())
+  ltiPlatformId String
+  userId        String
+  iss           String
+  /// Stable, opaque platform user identifier (the `sub` claim).
+  sub           String
+  /// Snapshot of the LTI roles array at launch time, e.g.
+  /// `["http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor"]`.
+  rolesJson     Json     @default("[]")
+  /// LTI context (course) id at the platform.
+  contextId     String?
+  contextTitle  String?
+  createdAt     DateTime @default(now())
+
+  ltiPlatform LtiPlatform @relation(fields: [ltiPlatformId], references: [id], onDelete: Cascade)
+  user        User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([ltiPlatformId, sub])
+  @@index([userId, contextId])
+  @@map("lti_launches")
+}
+
+/// Phase 17 — marketplace listing kind. V1 supports two:
+///   QUESTION_BANK — copy questions + concept links.
+///   CONCEPT_GRAPH — copy concepts + prerequisite edges.
+/// More kinds (MICRO_LESSON_PACK, MASTERY_CHECK) are deferred per the
+/// scoped-MVP decision.
+enum MarketplaceKind {
+  QUESTION_BANK
+  CONCEPT_GRAPH
+}
+
+/// Phase 17 — a publisher-frozen export of a course's question bank or
+/// concept graph. `payload` is denormalized at publish time so the
+/// listing stays browseable even if the source course is later
+/// restructured. Soft-unpublish via `isActive=false` preserves the
+/// adoption audit trail.
+model MarketplaceListing {
+  id          String          @id @default(cuid())
+  courseId    String
+  publishedBy String
+  kind        MarketplaceKind
+  title       String
+  description String?
+  tags        String[]        @default([])
+  /// Frozen export — see `MarketplaceQuestionBankPayload` /
+  /// `MarketplaceConceptGraphPayload` in src/lib/types/marketplace.ts.
+  payload     Json
+  isActive    Boolean         @default(true)
+  publishedAt DateTime        @default(now())
+  updatedAt   DateTime        @default(now()) @updatedAt
+
+  course    Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  publisher User   @relation("MarketplaceListingPublisher", fields: [publishedBy], references: [id], onDelete: Cascade)
+
+  adoptions MarketplaceAdoption[]
+
+  @@index([kind, isActive, publishedAt(sort: Desc)])
+  @@index([publishedBy])
+  @@index([courseId])
+  @@map("marketplace_listings")
+}
+
+/// Phase 17 — one row per adoption. Idempotent on
+/// (listingId, adoptingCourseId). `cloneMetadata` records what was
+/// created so the UI can show provenance ("47 questions copied, 12
+/// concepts remapped, 3 concepts created").
+model MarketplaceAdoption {
+  id               String   @id @default(cuid())
+  listingId        String
+  adoptingCourseId String
+  adoptedBy        String
+  adoptedAt        DateTime @default(now())
+  cloneMetadata    Json     @default("{}")
+
+  listing        MarketplaceListing @relation(fields: [listingId], references: [id], onDelete: Cascade)
+  adoptingCourse Course             @relation(fields: [adoptingCourseId], references: [id], onDelete: Cascade)
+  adopter        User               @relation("MarketplaceAdopter", fields: [adoptedBy], references: [id], onDelete: Cascade)
+
+  @@unique([listingId, adoptingCourseId])
+  @@index([adoptingCourseId])
+  @@map("marketplace_adoptions")
+}
+
+/// Phase 16 — cryptographically-signed mastery credential.
+///
+/// Issued per (studentId, universalConceptId, level) — the unique key
+/// makes re-issuance idempotent (re-requesting the same level returns
+/// the existing row). Higher levels for the same concept are separate
+/// rows so a student can earn L1, then L2 later without losing L1's
+/// audit trail.
+///
+/// `evidenceMerkleRoot` is the SHA-256 root over the canonicalized
+/// `evidence` blob; `algorithmicSignature` is an ed25519 signature
+/// over that root. The verifier re-computes the root from `evidence`
+/// and validates the signature against the public half of `signingKeyId`.
+///
+/// `professorSignature` + `professorId` are reserved for the 16b
+/// professor co-sign workflow; nullable in V1.
+///
+/// `revokedAt` + `revocationReason` flip a credential to "revoked" —
+/// V1 has no UI to flip it (manual SQL); 16b adds an admin/professor
+/// surface.
+model MasteryCredential {
+  id                   String    @id @default(cuid())
+  studentId            String
+  universalConceptId   String
+  level                Int
+  evidenceMerkleRoot   String
+  /// `CredentialEvidence` shape — see src/lib/types/credentials.ts.
+  evidence             Json
+  algorithmicSignature String
+  /// Identifies which signing key was used (e.g. "atlas-2026-04") so
+  /// the verifier can pick the right public key during rotation.
+  signingKeyId         String
+  professorSignature   String?
+  professorId          String?
+  issuedAt             DateTime  @default(now())
+  revokedAt            DateTime?
+  revocationReason     String?
+
+  student          User             @relation("MasteryCredentialStudent", fields: [studentId], references: [id], onDelete: Cascade)
+  universalConcept UniversalConcept @relation(fields: [universalConceptId], references: [id], onDelete: Cascade)
+  professor        User?            @relation("MasteryCredentialProfessor", fields: [professorId], references: [id], onDelete: SetNull)
+
+  verificationLogs CredentialVerificationLog[]
+
+  @@unique([studentId, universalConceptId, level])
+  @@index([studentId, issuedAt(sort: Desc)])
+  @@index([universalConceptId])
+  @@map("mastery_credentials")
+}
+
+/// Phase 16 — one row per public verifier visit. `ipHash` is
+/// sha256(ip + ATLAS_VERIFY_SALT) so we can dedupe / rate-limit
+/// without storing raw IPs.
+model CredentialVerificationLog {
+  id            String   @id @default(cuid())
+  credentialId  String
+  /// Optional caller-supplied identifier (e.g. employer email entered
+  /// at verification time). Always nullable — public verification
+  /// requires nothing.
+  verifierIdent String?
+  ipHash        String
+  userAgent     String?
+  verifiedAt    DateTime @default(now())
+
+  credential MasteryCredential @relation(fields: [credentialId], references: [id], onDelete: Cascade)
+
+  @@index([credentialId, verifiedAt(sort: Desc)])
+  @@map("credential_verification_logs")
+}
+
+/// Phase 19 — peer-study session.
+///
+/// `kind=SYNTHETIC` → 1 entry in `participantIds` (the requesting
+/// student); the synthetic-peer council agent is the other voice.
+/// `kind=REAL` → 1 entry initially (status=WAITING); when the matcher
+/// pairs another waiter, the second studentId is appended and status
+/// flips to ACTIVE.
+///
+/// `participantIds` is `String[]` because Postgres doesn't support
+/// FK arrays — application-layer enforces "every id is a real User.id".
+/// The trade-off keeps the join cheap (no peer_session_participants
+/// table for V1's max-2 case).
+///
+/// `transcript` is `[{ role, authorId, ts, text }]` — append-only.
+/// `teachBackScores` is `{ [userId]: { score, criteria[] } }` written
+/// by the teach-back-grader at session end (best-effort).
+enum PeerSessionKind {
+  SYNTHETIC
+  REAL
+}
+
+enum PeerSessionStatus {
+  WAITING
+  ACTIVE
+  ENDED_OK
+  ENDED_ABANDONED
+}
+
+model PeerSession {
+  id              String            @id @default(cuid())
+  kind            PeerSessionKind
+  status          PeerSessionStatus @default(WAITING)
+  courseId        String?
+  conceptId       String?
+  participantIds  String[]          @default([])
+  startedAt       DateTime          @default(now())
+  pairedAt        DateTime?
+  endedAt         DateTime?
+  transcript      Json              @default("[]")
+  teachBackScores Json              @default("{}")
+
+  course  Course?  @relation(fields: [courseId], references: [id], onDelete: SetNull)
+  concept Concept? @relation(fields: [conceptId], references: [id], onDelete: SetNull)
+
+  @@index([status, courseId, conceptId])
+  @@index([startedAt(sort: Desc)])
+  @@map("peer_sessions")
+}
+
+// ─── PHASE 20 — ATLAS-EDU-LM (DISTILLATION FOUNDATION, SHADOW V1) ────────────
+//
+// `AgentTrainingTrace` is the persistent capture of every successful council
+// agent invocation, gated by the `ATLAS_EDU_TRACE_CAPTURE` env var. The
+// dataset-builder walks these rows to emit JSONL training corpora preserving
+// tool-call format. `AtlasEduModelVersion` tracks distilled-model lifecycle;
+// `AtlasEduShadowEvalRun` records side-by-side council-vs-distilled scoring.
+
+/// Lifecycle of a distilled model: TRAINING = SFT/DPO running on GPU box;
+/// READY = weights exist, not yet eval-passed; ACTIVE = eval-passed,
+/// routable; RETIRED = superseded by a newer ACTIVE version.
+enum AtlasEduModelStatus {
+  TRAINING
+  READY
+  ACTIVE
+  RETIRED
+}
+
+/// Persistent council-trace row used as training data for the Atlas-Edu-LM
+/// distilled model. Captured fire-and-forget from `councilCall` only when
+/// `ATLAS_EDU_TRACE_CAPTURE=1`. Stores the full chat-completion request +
+/// raw OpenAI response so the dataset-builder can preserve tool-call JSON.
+model AgentTrainingTrace {
+  id              String   @id @default(cuid())
+  agentId         String
+  promptVersion   String
+  sessionId       String?
+  userId          String?
+  courseId        String?
+  modelUsed       String
+  systemPrompt    String
+  messages        Json
+  toolDefinitions Json     @default("[]")
+  toolCalls       Json     @default("[]")
+  finalOutput     Json
+  rawCompletion   Json?
+  inputTokens     Int      @default(0)
+  outputTokens    Int      @default(0)
+  stopReason      String?
+  verifierScore   Float?
+  tags            String[] @default([])
+  capturedAt      DateTime @default(now())
+
+  user   User?   @relation(fields: [userId], references: [id], onDelete: SetNull)
+  course Course? @relation(fields: [courseId], references: [id], onDelete: SetNull)
+
+  @@index([agentId, capturedAt(sort: Desc)])
+  @@index([capturedAt(sort: Desc)])
+  @@index([modelUsed, capturedAt(sort: Desc)])
+  @@index([sessionId])
+  @@map("agent_training_traces")
+}
+
+/// One row per trained Atlas-Edu-LM checkpoint. Lifecycle:
+/// register → markReady(evalSummary) → promote → (auto-retire prior ACTIVE).
+/// `modalEndpoint` overrides the global env when set, so v1.1 candidates can
+/// be evaluated alongside the live v1.
+model AtlasEduModelVersion {
+  id              String              @id @default(cuid())
+  name            String              @unique
+  baseModel       String
+  trainingDataset Json
+  modalEndpoint   String?
+  modelPath       String?
+  status          AtlasEduModelStatus @default(TRAINING)
+  evalSummary     Json?
+  costPer1kTokens Decimal             @default(0) @db.Decimal(10, 8)
+  trainedAt       DateTime?
+  promotedAt      DateTime?
+  createdAt       DateTime            @default(now())
+
+  shadowEvalRuns AtlasEduShadowEvalRun[]
+
+  @@index([status])
+  @@index([createdAt(sort: Desc)])
+  @@map("atlas_edu_model_versions")
+}
+
+/// Side-by-side score row: council (gpt-4o) output + distilled output for
+/// the same fixture, with both passing through the agent's existing scorer.
+/// Distilled-side fields are nullable when the Modal call errored; the
+/// `errorMessage` carries the failure reason.
+model AtlasEduShadowEvalRun {
+  id                 String   @id @default(cuid())
+  modelVersionId     String
+  agentId            String
+  fixtureName        String
+  councilOutput      Json
+  councilScore       Float?
+  councilFailures    Json     @default("[]")
+  councilLatencyMs   Int
+  councilCostUsd     Decimal  @db.Decimal(10, 6)
+  distilledOutput    Json?
+  distilledScore     Float?
+  distilledFailures  Json     @default("[]")
+  distilledLatencyMs Int?
+  distilledCostUsd   Decimal? @db.Decimal(10, 6)
+  agreementJaccard   Float?
+  passDelta          Float?
+  errorMessage       String?
+  ranAt              DateTime @default(now())
+
+  modelVersion AtlasEduModelVersion @relation(fields: [modelVersionId], references: [id], onDelete: Cascade)
+
+  @@index([modelVersionId, ranAt(sort: Desc)])
+  @@index([agentId, ranAt(sort: Desc)])
+  @@map("atlas_edu_shadow_eval_runs")
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// PATH 100× — NEW ENUMS + MODELS
+// See plan: /Users/karanvazirani/.claude/plans/tidy-mixing-whisper.md §11.4
+// All new tables snake_case via @@map; back-relations added on User/Course/
+// Material above. Foreign keys to LectureSession and SyllabusKeyDate are
+// stored as plain id columns (no @relation declared) to avoid touching
+// those models' back-relation lists. Drop migration for PathPlanCache and
+// GameSession is deferred to P1 (after consuming code is removed).
+// ═══════════════════════════════════════════════════════════════════════════
+
+enum LectureMomentType {
+  CONFUSED
+  CLICKED
+  BOOKMARKED
+}
+
+enum NotebookAuthorKind {
+  ATLAS
+  STUDENT
+}
+
+enum MaterialEngagementType {
+  OPENED
+  DWELLED
+  HIGHLIGHTED
+  CONFUSED
+  COMPLETED
+}
+
+enum ExamRunwayPhaseType {
+  SURVEY
+  DRILL
+  MOCK
+  CALM
+}
+
+enum EmotionalTonePreference {
+  DIRECT
+  WARM
+  COACH
+  QUIET
+}
+
+/// Pillar 7 — cached Knowledge Map DAG (per (student, course[, exam])).
+/// Built by `src/lib/services/knowledge-map-builder.ts`. 5-min TTL.
+/// Payload schema: `KnowledgeMapData` in `src/lib/types/path.ts`.
+model KnowledgeMapSnapshot {
+  id            String   @id @default(cuid())
+  studentId     String
+  courseId      String
+  /// When set, the snapshot is filtered to this exam's coverage.
+  examKeyDateId String?
+  payload       Json
+  generatedAt   DateTime @default(now())
+  expiresAt     DateTime
+
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, courseId, expiresAt])
+  @@map("knowledge_map_snapshots")
+}
+
+/// Pillar 8 — client-side focus signal events (visibilitychange + idle
+/// listeners). Fed via debounced beacon. Aggregated by Coach via
+/// `get_focus_signal` tool.
+model StudentFocusEvent {
+  id         String   @id @default(cuid())
+  studentId  String
+  courseId   String?
+  /// "tab_blur" | "tab_focus" | "idle_start" | "idle_end"
+  eventType  String
+  durationMs Int?
+  occurredAt DateTime @default(now())
+
+  student User @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, occurredAt(sort: Desc)])
+  @@index([studentId, courseId, occurredAt(sort: Desc)])
+  @@map("student_focus_events")
+}
+
+/// Pillar 8 — cohort response-time aggregates. Built by nightly cron
+/// `cohort-response-time-stats.ts`. Used by `get_speed_percentile` tool.
+model CohortResponseTimeStats {
+  courseId     String
+  conceptId    String
+  /// QuestionTypeKey from `src/lib/types/path.ts`.
+  questionType String
+  /// p10 / p50 / p90 response time in ms.
+  p10Ms        Int
+  p50Ms        Int
+  p90Ms        Int
+  /// Number of attempts that contributed.
+  sampleSize   Int
+  computedAt   DateTime @default(now())
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@id([courseId, conceptId, questionType])
+  @@map("cohort_response_time_stats")
+}
+
+/// Pillar 5 — material engagement events (opened, dwelled, highlighted,
+/// confused, completed). Used by Curator for retrieval re-ranking and by
+/// Diagnostician to correlate confused-passages with later wrong answers.
+model MaterialEngagementEvent {
+  id            String                 @id @default(cuid())
+  studentId     String
+  materialId    String
+  chunkId       String?
+  eventType     MaterialEngagementType
+  dwellMs       Int?
+  highlightText String?
+  occurredAt    DateTime               @default(now())
+
+  student  User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  material Material @relation(fields: [materialId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, materialId, occurredAt(sort: Desc)])
+  @@map("material_engagement_events")
+}
+
+/// Pillar 2 — student lecture-time bookmarks ("clicked", "confused",
+/// "bookmarked"). Lecture Copilot correlates these with the LectureChunk
+/// transcript stream. Drives the post-lecture consolidation session.
+/// `lectureId` references LectureSession by id without @relation to avoid
+/// touching that model's back-relations.
+model LectureMoment {
+  id          String            @id @default(cuid())
+  studentId   String
+  lectureId   String
+  type        LectureMomentType
+  timestampMs Int
+  context     String?
+  createdAt   DateTime          @default(now())
+
+  student User @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, lectureId, timestampMs])
+  @@map("lecture_moments")
+}
+
+/// Pillar 3 — durable Atlas-co-authored notebook entries. Source-tagged
+/// to the moment that produced them; `studentEdited` flips true when a
+/// student edits a draft, and is treated as gospel by future agents.
+/// `source` JSON shape: `NotebookSource` in `src/lib/types/path.ts`.
+model NotebookEntry {
+  id            String             @id @default(cuid())
+  studentId     String
+  courseId      String
+  weekIndex     Int
+  conceptId     String?
+  lineMarkdown  String
+  source        Json
+  authoredBy    NotebookAuthorKind
+  studentEdited Boolean            @default(false)
+  /// Soft-delete so prior agents don't re-derive the same line.
+  deletedAt     DateTime?
+  createdAt     DateTime           @default(now())
+  updatedAt     DateTime           @updatedAt
+
+  student User   @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  course  Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, courseId, weekIndex, deletedAt])
+  @@index([studentId, courseId, conceptId])
+  @@map("notebook_entries")
+}
+
+/// Pillar 6 — per-(student, exam) phased exam-prep journey state.
+/// Auto-activates 14d before any SyllabusKeyDate of type EXAM. Phase
+/// advances on time + readiness signals.
+/// `examKeyDateId` references SyllabusKeyDate by id without @relation.
+model ExamRunway {
+  id                 String              @id @default(cuid())
+  studentId          String
+  examKeyDateId      String
+  phase              ExamRunwayPhaseType @default(SURVEY)
+  startedAt          DateTime            @default(now())
+  estimatedReadiness Float               @default(0)
+  /// Set when a Mock paper has been generated for this runway.
+  mockExamPaperId    String?
+  updatedAt          DateTime            @updatedAt
+
+  student User @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@unique([studentId, examKeyDateId])
+  @@index([studentId, phase])
+  @@map("exam_runways")
+}
+
+/// Pillar 6 — generated Mock Exam paper. Faithful to the real exam
+/// format (same time limit, similar question count). Generated by
+/// Examiner with stricter prompt + Critic at higher rigor.
+model MockExamPaper {
+  id             String    @id @default(cuid())
+  studentId      String
+  examKeyDateId  String
+  /// Ordered SessionQuestion-compatible array.
+  questions      Json
+  /// Time limit in minutes — mirrors the real exam.
+  timeLimit      Int
+  servedAt       DateTime?
+  completedAt    DateTime?
+  scoreOverall   Float?
+  postMortemJson Json?
+  createdAt      DateTime  @default(now())
+
+  student User @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, examKeyDateId])
+  @@map("mock_exam_papers")
+}
+
+/// Pillar 8 — student's "how do you want Atlas to talk to you" preference.
+/// One row per student. Coach honors this on every output (hero, Analysis
+/// Card header, recap, RESCUE).
+model EmotionalToneSetting {
+  studentId  String                  @id
+  preference EmotionalTonePreference @default(WARM)
+  updatedAt  DateTime                @updatedAt
+
+  student User @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@map("emotional_tone_settings")
+}
+
+// ─── ASSIGNMENTS (Hackathon MVP) ─────────────────────────────────────────────
+//
+// Course-scoped assignments: professor uploads a slide-deck PDF (instructions),
+// students join groups (or work individually), upload their own PDF as the
+// submission, and the professor generates a draft Assessment (3 MCQs from
+// content + 2 fixed open-ended questions) for the class to take.
+//
+// Reuses Material for file storage/parse/analysis and Assessment for the
+// generated quiz. New tables only cover assignment + group + submission +
+// chat metadata.
+
+enum AssignmentStatus {
+  DRAFT
+  PUBLISHED
+}
+
+enum AssignmentMode {
+  INDIVIDUAL
+  GROUP
+}
+
+enum GroupCreationMode {
+  PROFESSOR_CREATED
+  SELF_ASSIGN
+  AUTO_GENERATED
+}
+
+enum AssignmentSubmissionStatus {
+  SUBMITTED
+  LOCKED
+}
+
+model Assignment {
+  id                                   String             @id @default(cuid())
+  courseId                             String
+  title                                String
+  /// Markdown allowed. Used as fallback when no instructions PDF is present
+  /// or while the PDF is still being analyzed.
+  instructionsText                     String             @default("")
+  /// Optional uploaded instructions PDF. Runs through the existing Material
+  /// pipeline so we get extraction + AI insight for student-facing breakdown.
+  instructionsMaterialId               String?            @unique
+  /// When false (default), students NEVER see the original PDF — only the
+  /// AI-derived breakdown. When true, the original file link is rendered.
+  instructionMaterialVisibleToStudents Boolean            @default(false)
+  /// Display only in MVP — no late-submission logic.
+  dueAt                                DateTime?
+  status                               AssignmentStatus   @default(DRAFT)
+  mode                                 AssignmentMode     @default(GROUP)
+  /// Only meaningful when mode = GROUP.
+  groupCreationMode                    GroupCreationMode?
+  maxGroupSize                         Int?               @default(6)
+  submissionsLocked                    Boolean            @default(false)
+  chatEnabled                          Boolean            @default(true)
+  createdAt                            DateTime           @default(now())
+  updatedAt                            DateTime           @updatedAt
+
+  course               Course                  @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  instructionsMaterial Material?               @relation("AssignmentInstructionsMaterial", fields: [instructionsMaterialId], references: [id], onDelete: SetNull)
+  groups               AssignmentGroup[]
+  submissions          AssignmentSubmission[]
+  chatMessages         AssignmentChatMessage[]
+
+  @@index([courseId, status])
+  @@map("assignments")
+}
+
+model AssignmentGroup {
+  id           String   @id @default(cuid())
+  assignmentId String
+  name         String
+  /// Only set when groupCreationMode = SELF_ASSIGN. Globally unique so a
+  /// student can join purely by code without scoping.
+  joinCode     String?  @unique
+  createdAt    DateTime @default(now())
+
+  assignment Assignment              @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  members    AssignmentGroupMember[]
+  submission AssignmentSubmission?
+
+  @@index([assignmentId])
+  @@map("assignment_groups")
+}
+
+model AssignmentGroupMember {
+  groupId   String
+  studentId String
+  joinedAt  DateTime @default(now())
+
+  group   AssignmentGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  student User            @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  @@id([groupId, studentId])
+  // App layer enforces "one group per student per assignment" — no DB-level
+  // unique on (assignmentId, studentId) because assignmentId lives on the
+  // group, not the membership row.
+  @@index([studentId])
+  @@map("assignment_group_members")
+}
+
+model AssignmentSubmission {
+  id           String                     @id @default(cuid())
+  assignmentId String
+  /// The student who actually uploaded. For group assignments, every group
+  /// member is implicitly attached via groupId; submitterId is just the one
+  /// who clicked submit.
+  submitterId  String
+  /// Null for INDIVIDUAL mode. Unique so a group can have at most one
+  /// submission for an assignment (the "shared submission" invariant).
+  groupId      String?                    @unique
+  status       AssignmentSubmissionStatus @default(SUBMITTED)
+  submittedAt  DateTime                   @default(now())
+  updatedAt    DateTime                   @updatedAt
+
+  assignment       Assignment                 @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  submitter        User                       @relation("AssignmentSubmissionSubmitter", fields: [submitterId], references: [id])
+  group            AssignmentGroup?           @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  files            AssignmentSubmissionFile[]
+  generatedQuizzes Assessment[]               @relation("AssessmentFromSubmission")
+
+  /// For INDIVIDUAL mode, ensures one submission per (assignment, student).
+  /// For GROUP mode the group constraint above governs uniqueness; the
+  /// submitterId may repeat across assignments which is fine.
+  @@unique([assignmentId, submitterId], name: "uniq_assignment_individual_submission")
+  @@index([assignmentId])
+  @@map("assignment_submissions")
+}
+
+model AssignmentSubmissionFile {
+  id           String   @id @default(cuid())
+  submissionId String
+  /// FK into Material — gives us free file storage, extraction, chunks, and
+  /// AI analysis without rebuilding the pipeline.
+  materialId   String   @unique
+  createdAt    DateTime @default(now())
+
+  submission AssignmentSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  material   Material             @relation("AssignmentSubmissionFileMaterial", fields: [materialId], references: [id], onDelete: Cascade)
+
+  @@index([submissionId])
+  @@map("assignment_submission_files")
+}
+
+/// Per-student chat history for an assignment. Chat is per-student even for
+/// group assignments — group members don't see each other's prompts.
+model AssignmentChatMessage {
+  id           String   @id @default(cuid())
+  assignmentId String
+  userId       String
+  /// "user" | "assistant"
+  role         String
+  content      String
+  createdAt    DateTime @default(now())
+
+  assignment Assignment @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  user       User       @relation("AssignmentChatUser", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([assignmentId, userId, createdAt])
+  @@map("assignment_chat_messages")
+}
+
+/// Authentication / authorization audit log (audit 2026-05, P1-2).
+///
+/// Append-only record of security-relevant events: sign-in, sign-out,
+/// password change, role grant/revoke, approval flip, admin force-
+/// logout, retake approval, course-material delete. Surfaces in
+/// /admin/audit and is the single source of truth for "what happened
+/// to this account" forensics.
+///
+/// Intentionally NOT a relation on User — we want logs to outlive a
+/// hard-deleted user (FK is just the cuid). Soft-deletes preserve the
+/// link via the existing `deletedAt` marker on User.
+model AuditLog {
+  id         String    @id @default(cuid())
+  /// Actor — the user that performed the action. Null when the event
+  /// is system-driven (e.g. a cron-induced approval expiry).
+  actorId    String?
+  actorRole  UserRole?
+  /// Subject — the user / course / material the action targets. Free
+  /// string so we can reference any entity without a giant set of FKs.
+  entity     String
+  entityId   String?
+  /// Action verb. Free string but conventionally UPPER_SNAKE_CASE.
+  /// Examples: SIGN_IN, SIGN_IN_FAILED, SIGN_OUT, PASSWORD_RESET,
+  /// ROLE_GRANTED, ROLE_REVOKED, APPROVAL_FLIPPED, FORCE_LOGOUT.
+  action     String
+  /// Optional structured detail. Never put raw passwords/tokens here —
+  /// the logger redactor catches plaintext key names but the raw JSON
+  /// is stored as-is.
+  metadata   Json?
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+
+  @@index([actorId, createdAt])
+  @@index([entity, entityId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
 }

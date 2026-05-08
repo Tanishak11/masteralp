@@ -1,0 +1,17 @@
+{
+  "name": "strategist-post-exam-recovery",
+  "description": "Final happened a week ago. Course is winding down; plan should be lightweight and cover wrap-up topics.",
+  "input": {
+    "studentId": "eval-student-strat-recovery",
+    "courseId": "eval-course-cs47",
+    "today": "2026-04-28",
+    "examHorizon": [
+      { "examName": "Final", "dueDate": "2026-04-21", "weightPct": 40 }
+    ]
+  },
+  "expected": {
+    "minMilestones": 0,
+    "maxMilestones": 6,
+    "weekPlanLengthRange": [0, 3]
+  }
+}

@@ -9,16 +9,23 @@ import type {
   ExplainResponse,
   SessionPhase,
   ReflectionData,
+  DirectorIntervention,
 } from "@/lib/types/session";
+import type { AnalysisSection, HintLevel, HintProgressionState } from "@/lib/types/path";
 
 // Extended cache shape — adds a staging area for the next question so
 // feedback stays visible on the CURRENT question. The page component
 // calls `promoteNextQuestion()` when the user clicks "Next Question".
+//
+// Phase 2: also carries the Director's most recent intervention so the
+// SessionPlayer can render the streamed reasoning ribbon. Persists
+// across renders until the next mutation (or session navigation).
 export interface SessionCacheState extends SessionState {
   _pendingNext?: {
     question?: SessionQuestionPublic;
     phase: SessionPhase;
   };
+  _directorIntervention?: DirectorIntervention | null;
 }
 
 export function useSession(sessionId: string) {
@@ -54,7 +61,17 @@ export function useSession(sessionId: string) {
   const answerMutation = useMutation<
     AnswerFeedback,
     Error,
-    { questionId: string; selectedIndex?: number; text?: string; confidence: number; timeMs: number }
+    {
+      questionId: string;
+      selectedIndex?: number;
+      text?: string;
+      /// Phase 18 — extended-type discriminated answer. The server-side
+      /// route validates against ExtendedAnswerSchema; the client just
+      /// forwards the JSON shape.
+      extendedAnswer?: import("@/lib/types/sandbox").ExtendedAnswer;
+      confidence: number;
+      timeMs: number;
+    }
   >({
     mutationFn: async (body) => {
       const res = await fetch(`/api/student/sessions/${sessionId}/answer`, {
@@ -79,6 +96,7 @@ export function useSession(sessionId: string) {
             question: feedback.nextQuestion,
             phase: feedback.nextPhase,
           },
+          _directorIntervention: feedback.directorIntervention ?? null,
         };
       });
 
@@ -136,6 +154,77 @@ export function useSession(sessionId: string) {
     },
   });
 
+  // Phase 10e — attempt-strategy mutations powering AnalysisCard's
+  // "Try again" / "Show me how" / "Need a hint?" flows. All target
+  // /api/mastery-path/session/[sessionId]/* routes (path-100x namespace,
+  // not the legacy /api/student/sessions/* paths).
+  const retryQuestionMutation = useMutation<
+    { ok: true; sessionId: string },
+    Error,
+    { sessionQuestionId: string }
+  >({
+    mutationFn: async (body) => {
+      const res = await fetch(
+        `/api/mastery-path/session/${sessionId}/retry`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
+      if (!res.ok) throw new Error("Failed to retry question");
+      return res.json();
+    },
+    onSuccess: () => {
+      // Re-pull session state so the cleared question shows as
+      // unanswered again.
+      queryClient.invalidateQueries({ queryKey });
+    },
+  });
+
+  const requestWorkedExampleMutation = useMutation<
+    { workedExample: AnalysisSection; cached: boolean },
+    Error,
+    { sessionQuestionId: string }
+  >({
+    mutationFn: async (body) => {
+      const res = await fetch(
+        `/api/mastery-path/session/${sessionId}/worked-example`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
+      if (!res.ok) throw new Error("Failed to fetch worked example");
+      return res.json();
+    },
+  });
+
+  const requestHintMutation = useMutation<
+    {
+      hint: { level: HintLevel; textMarkdown: string };
+      hintsUsed: number;
+      hints: HintProgressionState["hints"];
+      cached: boolean;
+    },
+    Error,
+    { sessionQuestionId: string; level: 1 | 2 | 3 }
+  >({
+    mutationFn: async (body) => {
+      const res = await fetch(
+        `/api/mastery-path/session/${sessionId}/hint`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        },
+      );
+      if (!res.ok) throw new Error("Failed to fetch hint");
+      return res.json();
+    },
+  });
+
   const reflectionMutation = useMutation<SessionState, Error, ReflectionData>({
     mutationFn: async (body) => {
       const res = await fetch(`/api/student/sessions/${sessionId}/reflect`, {
@@ -159,6 +248,10 @@ export function useSession(sessionId: string) {
     completeSession: completeMutation,
     submitReflection: reflectionMutation,
     promoteNextQuestion,
+    // Phase 10e
+    retryQuestion: retryQuestionMutation,
+    requestWorkedExample: requestWorkedExampleMutation,
+    requestHint: requestHintMutation,
   };
 }
 

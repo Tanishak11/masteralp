@@ -2,6 +2,7 @@
 
 import { motion } from "framer-motion";
 import { Button } from "@/components/ui/button";
+import { SessionPDeltaBar, type ConceptDelta } from "@/components/features/session/SessionPDeltaBar";
 import {
   Trophy,
   ArrowRight,
@@ -125,6 +126,24 @@ export function SessionComplete({ result, topicName }: SessionCompleteProps) {
         </div>
       </div>
 
+      {/* UX Wave 2 — pKnown delta. Single-row for now (the per-concept
+          breakdown is a follow-up that needs a session-engine extension to
+          publish per-concept BKT before/after on SessionResult). */}
+      {(result.masteryBefore !== undefined || result.masteryAfter !== undefined) && (
+        <div className="mb-6">
+          <SessionPDeltaBar
+            deltas={[
+              {
+                conceptId: "session-overall",
+                conceptName: topicName,
+                pKnownBefore: (result.masteryBefore ?? 0) / 100,
+                pKnownAfter: (result.masteryAfter ?? 0) / 100,
+              } satisfies ConceptDelta,
+            ]}
+          />
+        </div>
+      )}
+
       {/* Phase breakdown */}
       {result.phases.length > 0 && (
         <div className="rounded-xl border bg-card p-4 mb-6">
@@ -158,7 +177,7 @@ export function SessionComplete({ result, topicName }: SessionCompleteProps) {
       <div className="space-y-2">
         <Button
           size="lg"
-          onClick={() => router.push("/student/study-plan")}
+          onClick={() => router.push("/student/mastery-path")}
           className="w-full gap-2 rounded-xl font-semibold"
         >
           Back to Study Plan

@@ -34,7 +34,13 @@ function initPublisher(): Promise<void> {
     if (!topic) return;
 
     try {
-      const { PubSub } = await import("@google-cloud/pubsub");
+      // Dynamic import gated by PUBSUB_TOPIC env. The `@vite-ignore` keeps
+      // Vitest/Vite's import-analysis from trying to resolve the package at
+      // transform time — production runtime hits this branch only when the
+      // package is actually installed (Cloud Run image), and the catch block
+      // below covers the missing-package case in tests / local dev.
+      const pkg = "@google-cloud/pubsub";
+      const { PubSub } = await import(/* @vite-ignore */ pkg);
       const pubsub = new PubSub();
       const topicRef = pubsub.topic(topic, { batching: { maxMessages: 100, maxMilliseconds: 100 } });
 

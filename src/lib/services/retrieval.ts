@@ -1,4 +1,7 @@
 import { db } from "@/lib/db";
+import { logger } from "@/lib/logger";
+import { embedText, vectorLiteral } from "@/lib/services/embeddings";
+import { activeRetrievalWeights } from "@/lib/services/retrieval-weights";
 
 // ───────────────────────────────────────────────────────────────────────────
 //  MasterAlp retrieval v2
@@ -90,6 +93,10 @@ export async function retrieveChunks(options: RetrievalOptions): Promise<Retriev
   } = options;
 
   if (materialIds.length === 0) return [];
+
+  // Phase 12b — load active blend constants. The cache returns DEFAULT_WEIGHTS
+  // (matching pre-Phase-12b magic numbers) when the table is empty.
+  const bag = await activeRetrievalWeights();
 
   const userFilter = allowedUserIds && allowedUserIds.length > 0
     ? { userId: { in: allowedUserIds } }
@@ -266,13 +273,13 @@ export async function retrieveChunks(options: RetrievalOptions): Promise<Retriev
         const tf = matches / (lower.length / 100 + 1);
         score += tf * idf;
         if (section.includes(term)) {
-          score += 2 * idf;
+          score += bag.sectionMatchFactor * idf;
           reasons.push(`section title matches "${term}"`);
         }
       }
 
       if (queryText && lower.includes(queryText.toLowerCase())) {
-        score += queryTerms.length * 4;
+        score += queryTerms.length * bag.exactPhraseFactor;
         reasons.push("contains exact query phrase");
       }
     }
@@ -282,8 +289,12 @@ export async function retrieveChunks(options: RetrievalOptions): Promise<Retriev
     if (topicBumps && topicBumps.length > 0) {
       for (const b of topicBumps) {
         const baseBump =
-          b.importance === "HIGH" ? 4.5 : b.importance === "MEDIUM" ? 3.2 : 2.2;
-        const linkedMul = b.linked ? 1.4 : 1.0;
+          b.importance === "HIGH"
+            ? bag.topicBumpHigh
+            : b.importance === "MEDIUM"
+              ? bag.topicBumpMedium
+              : bag.topicBumpLow;
+        const linkedMul = b.linked ? bag.topicLinkedMul : 1.0;
         score += baseBump * linkedMul;
         reasons.push(
           `matches weak topic "${b.topic}"${b.linked ? " (curriculum-linked)" : ""}`
@@ -295,7 +306,7 @@ export async function retrieveChunks(options: RetrievalOptions): Promise<Retriev
     const conceptBumps = mi.chunkIdConceptBumps.get(chunk.id);
     if (conceptBumps && conceptBumps.length > 0) {
       for (const b of conceptBumps) {
-        const bump = b.linked ? 3.0 : 2.0;
+        const bump = b.linked ? bag.conceptBumpLinked : bag.conceptBumpUnlinked;
         score += bump;
         reasons.push(`defines concept "${b.concept}"`);
       }
@@ -305,7 +316,7 @@ export async function retrieveChunks(options: RetrievalOptions): Promise<Retriev
     if (topicBumps === undefined) {
       for (const hint of normalizedTopicHints) {
         if (lower.includes(hint) || section.includes(hint)) {
-          score += 1.6;
+          score += bag.textFallbackTopic;
           reasons.push(`text mentions weak topic "${hint}"`);
           break;
         }
@@ -314,7 +325,7 @@ export async function retrieveChunks(options: RetrievalOptions): Promise<Retriev
     if (conceptBumps === undefined) {
       for (const hint of normalizedConceptHints) {
         if (lower.includes(hint)) {
-          score += 1.2;
+          score += bag.textFallbackConcept;
           reasons.push(`text mentions concept "${hint}"`);
           break;
         }
@@ -326,7 +337,7 @@ export async function retrieveChunks(options: RetrievalOptions): Promise<Retriev
     if (labelLower && preferLabels.length > 0) {
       for (const want of preferLabels) {
         if (labelLower.includes(want.toLowerCase())) {
-          score += 1.5;
+          score += bag.shapePreferBump;
           reasons.push(`shape: ${want}`);
           break;
         }
@@ -336,10 +347,10 @@ export async function retrieveChunks(options: RetrievalOptions): Promise<Retriev
     // 6) Material quality multiplier (only when there's a signal) ------------
     if (score > 0) {
       const quality = mi.qualityScore ?? 0.5;
-      const qualityMul = 0.85 + quality * 0.3; // range: 0.85 – 1.15
+      const qualityMul = bag.qualityBase + quality * bag.qualityRange;
       score *= qualityMul;
       if (mi.studyPriority === "HIGH") {
-        score *= 1.12;
+        score *= bag.highPriorityMul;
         reasons.push("high-priority material");
       }
     }
@@ -362,6 +373,9 @@ export async function retrieveChunks(options: RetrievalOptions): Promise<Retriev
       chunkIndex: chunk.chunkIndex,
       pageNumber: chunk.pageNumber,
       sectionTitle: chunk.sectionTitle,
+      // Stash the raw signal score in relevanceScore for now; the
+      // post-loop pass below normalizes + blends with cosine to produce
+      // the final score.
       relevanceScore: score,
       matchReasons: reasons,
       materialQuality: mi.qualityScore,
@@ -370,6 +384,33 @@ export async function retrieveChunks(options: RetrievalOptions): Promise<Retriev
         (topicBumps?.[0]?.importance as "HIGH" | "MEDIUM" | "LOW" | undefined) ?? null,
       matchedTopic,
     });
+  }
+
+  // Phase 12b — cosine blend. Best-effort: if embedding fails or the table
+  // hasn't been backfilled for any of these chunks, the map stays empty and
+  // betaCosine * 0 = 0, leaving the signal score in charge.
+  let cosineByChunkId = new Map<string, number>();
+  if (bag.betaCosine > 0 && queryText.length > 0 && scored.length > 0) {
+    cosineByChunkId = await fetchChunkCosineMap(
+      queryText,
+      scored.map((s) => s.id),
+    );
+  }
+
+  // Normalize signal to [0, 1] across the retrieval set so it's comparable
+  // to cosine. With alpha=1, beta=0 (DEFAULT_WEIGHTS) ranking is preserved
+  // because normalization is monotonic in the raw signal.
+  let maxSignal = 0;
+  for (const s of scored) if (s.relevanceScore > maxSignal) maxSignal = s.relevanceScore;
+  const denom = Math.max(maxSignal, 1e-9);
+  for (const s of scored) {
+    const normalizedSignal = s.relevanceScore / denom;
+    const rawCos = cosineByChunkId.get(s.id) ?? 0;
+    const cosine = rawCos >= bag.minSimilarity ? rawCos : 0;
+    s.relevanceScore = bag.alphaSignal * normalizedSignal + bag.betaCosine * cosine;
+    if (cosine > 0 && bag.betaCosine > 0) {
+      s.matchReasons.push(`semantic match (cosine ${cosine.toFixed(3)})`);
+    }
   }
 
   scored.sort((a, b) => b.relevanceScore - a.relevanceScore);
@@ -386,9 +427,50 @@ export async function retrieveChunks(options: RetrievalOptions): Promise<Retriev
   const padding = scored
     .filter((s) => !matchedIds.has(s.id))
     .slice(0, topK - matched.length)
-    .map((s) => ({ ...s, relevanceScore: 0.1, matchReasons: [...s.matchReasons, "padding"] }));
+    .map((s) => ({
+      ...s,
+      relevanceScore: bag.paddingScore,
+      matchReasons: [...s.matchReasons, "padding"],
+    }));
 
   return [...matched, ...padding];
+}
+
+/**
+ * Phase 12b helper — fetch cosine similarity for `chunkIds` against the
+ * embedding of `query`. Returns an empty map on any failure (embed
+ * unavailable, pgvector query fails, no chunks have embeddings).
+ *
+ * Mirrors the SQL shape used by `retrieveChunksSemantic` but restricted to
+ * a known chunk-id set so we don't pay for a top-K scan over the whole
+ * course corpus when callers already filtered to specific materials.
+ */
+async function fetchChunkCosineMap(
+  query: string,
+  chunkIds: string[],
+): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  if (chunkIds.length === 0) return out;
+  const queryVec = await embedText(query);
+  if (!queryVec) return out;
+  const lit = vectorLiteral(queryVec);
+  try {
+    const rows = await db.$queryRawUnsafe<Array<{ id: string; similarity: number }>>(
+      `SELECT id, (1 - (embedding <=> $1::vector)) AS similarity
+       FROM "material_chunks"
+       WHERE id = ANY($2::text[]) AND embedding IS NOT NULL`,
+      lit,
+      chunkIds,
+    );
+    for (const r of rows) {
+      if (Number.isFinite(r.similarity)) out.set(r.id, r.similarity);
+    }
+  } catch (err) {
+    logger.warn("retrieveChunks: cosine fetch failed; falling back to signal-only", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+  return out;
 }
 
 // ── Context assembly ───────────────────────────────────────────────────────
@@ -522,4 +604,126 @@ export function extractCitedChunkIds(text: string | null | undefined): string[] 
     out.add(m[1]);
   }
   return Array.from(out);
+}
+
+// ───────────────────────────────────────────────────────────────────────────
+//  Phase 4 — semantic retrieval (pgvector)
+//  ─────────────────
+//  Adjacent helper to retrieveChunks(). Pure cosine-similarity over chunks
+//  whose embedding column has been backfilled. Caller opts in by importing
+//  retrieveChunksSemantic() directly. Returns `RetrievedChunk[]` so it
+//  drops into the same downstream code path as the v2 pipeline.
+//
+//  The two helpers are intentionally separate during the cutover window
+//  so a pgvector hiccup never breaks the existing flow. Once the
+//  backfill is complete and recall benchmarks beat the v2 baseline,
+//  retrieveChunks() will start blending cosine into its v2 score.
+// ───────────────────────────────────────────────────────────────────────────
+
+export interface SemanticRetrievalOptions {
+  query: string;
+  /** Limit search to these materials. Empty = entire course / corpus. */
+  materialIds?: string[];
+  /** Max chunks to return. */
+  topK?: number;
+  /** Lower bound on cosine similarity. Below this, the chunk is dropped
+   *  even if it would otherwise rank in the top-k. */
+  minSimilarity?: number;
+  /** Audience filter. "student" excludes professor-only materials. */
+  audience?: "student" | "professor";
+}
+
+/**
+ * Pure semantic retrieval. Returns null when the query can't be embedded
+ * or when no chunks have embeddings yet — caller falls back to v2.
+ */
+export async function retrieveChunksSemantic(
+  options: SemanticRetrievalOptions,
+): Promise<RetrievedChunk[] | null> {
+  const {
+    query,
+    materialIds,
+    topK = 8,
+    minSimilarity = 0.2,
+    audience = "professor",
+  } = options;
+
+  const queryVec = await embedText(query);
+  if (!queryVec) return null;
+
+  const lit = vectorLiteral(queryVec);
+  // pgvector cosine distance: 1 - cosine_similarity. Order ASC.
+  // The `embedding IS NOT NULL` filter dodges legacy rows mid-backfill.
+  const filterByMat =
+    materialIds && materialIds.length > 0
+      ? `AND mc."materialId" = ANY($2::text[])`
+      : "";
+  const studentAudience = audience === "student";
+  const studentFilter = studentAudience ? `AND m."studentUse" = TRUE` : "";
+
+  const sql = `
+    SELECT
+      mc."id"            AS id,
+      mc."materialId"    AS "materialId",
+      m."title"          AS "materialTitle",
+      mc."text"          AS text,
+      mc."chunkIndex"    AS "chunkIndex",
+      mc."pageNumber"    AS "pageNumber",
+      mc."sectionTitle"  AS "sectionTitle",
+      mc."semanticLabel" AS "semanticLabel",
+      m."qualityScore"   AS "materialQuality",
+      (1 - (mc."embedding" <=> $1::vector)) AS similarity
+    FROM "material_chunks" mc
+    JOIN "materials" m ON m."id" = mc."materialId"
+    WHERE mc."embedding" IS NOT NULL
+      ${filterByMat}
+      ${studentFilter}
+    ORDER BY mc."embedding" <=> $1::vector ASC
+    LIMIT ${Math.max(1, Math.min(50, topK))}
+  `;
+
+  let rows: Array<{
+    id: string;
+    materialId: string;
+    materialTitle: string;
+    text: string;
+    chunkIndex: number;
+    pageNumber: number | null;
+    sectionTitle: string | null;
+    semanticLabel: string | null;
+    materialQuality: number | null;
+    similarity: number;
+  }> = [];
+
+  try {
+    rows =
+      materialIds && materialIds.length > 0
+        ? await db.$queryRawUnsafe(sql, lit, materialIds)
+        : await db.$queryRawUnsafe(sql, lit);
+  } catch (err) {
+    logger.warn("retrieveChunksSemantic: query failed", {
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
+
+  if (rows.length === 0) return [];
+
+  return rows
+    .filter((r) => Number.isFinite(r.similarity) && r.similarity >= minSimilarity)
+    .map((r) => ({
+      id: r.id,
+      materialId: r.materialId,
+      materialTitle: r.materialTitle,
+      text: r.text,
+      chunkIndex: r.chunkIndex,
+      pageNumber: r.pageNumber,
+      sectionTitle: r.sectionTitle,
+      relevanceScore: r.similarity,
+      matchReasons: [
+        `semantic match (cosine ${r.similarity.toFixed(3)})`,
+      ],
+      materialQuality: r.materialQuality,
+      semanticLabel: r.semanticLabel,
+    }));
 }

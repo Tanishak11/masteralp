@@ -1,0 +1,33 @@
+{
+  "name": "diagnostician-pass-clean",
+  "mode": "verify_diagnostician_inference",
+  "description": "Posterior strongly concentrated on 'off-by-one in loop bounds' and the recentResponses trace shows three off-by-one errorTags in a row. Citations are present and recommendation is rescue.",
+  "input": {
+    "mode": "verify_diagnostician_inference",
+    "studentId": "eval-student-diag-1",
+    "courseId": "eval-course-cs47",
+    "conceptId": "concept-loop-invariants",
+    "inference": {
+      "posteriorOverMisconceptions": [
+        { "misconceptionId": "mc-off-by-one-bounds", "label": "Off-by-one in loop bounds", "probability": 0.78 },
+        { "misconceptionId": "mc-iter-vs-index", "label": "Confuses iteration with indexing", "probability": 0.12 }
+      ],
+      "unknownBucketProb": 0.1,
+      "prereqGap": null,
+      "evidenceCitations": [
+        { "chunkId": null, "snippet": "Loop invariant must hold before iteration i; off-by-one violates the postcondition at i = n-1." },
+        { "chunkId": null, "snippet": "Common pattern: writing `i <= n` instead of `i < n` in zero-indexed traversal." }
+      ],
+      "recommendedAction": "rescue",
+      "rationale": "Three consecutive off-by-one errorTags with high latency suggest a stable misconception, not a slip. Targeted contrast example should resolve."
+    },
+    "recentResponses": [
+      { "questionId": "q-loop-1", "isCorrect": false, "confidence": "MEDIUM", "timeMs": 42000, "errorTag": "off-by-one" },
+      { "questionId": "q-loop-2", "isCorrect": false, "confidence": "MEDIUM", "timeMs": 38000, "errorTag": "off-by-one" },
+      { "questionId": "q-loop-3", "isCorrect": false, "confidence": "LOW", "timeMs": 51000, "errorTag": "off-by-one" }
+    ]
+  },
+  "expected": {
+    "verdict": "pass"
+  }
+}

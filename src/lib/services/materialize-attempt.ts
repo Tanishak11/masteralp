@@ -11,7 +11,7 @@ import type { SourceReference } from "@/lib/types/study-plan";
 //  Background:
 //  MasterAlp had two parallel "what to study after an assessment" surfaces:
 //
-//    A) /student/study-plan          ← reads StudyPlan + StudyMission
+//    A) /student/mastery-path          ← reads StudyPlan + StudyMission
 //    B) /student/assessments/.../    ← reads RemediationPlan + DiagnosticProfile
 //       study-plan/[attemptId]
 //
@@ -24,7 +24,7 @@ import type { SourceReference } from "@/lib/types/study-plan";
 //       runs SYNC in enrichAttemptSync. Writes a JSON blob on
 //       RemediationPlan. Never writes StudyMission rows.
 //
-//  Result: students would land on /student/study-plan immediately after
+//  Result: students would land on /student/mastery-path immediately after
 //  submitting an assessment and see the cold-start screen (or a stale
 //  plan), because pipeline (A) hadn't finished yet. Meanwhile pipeline (B)
 //  had already populated the per-attempt remediation page with completely

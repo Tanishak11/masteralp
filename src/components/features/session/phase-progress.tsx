@@ -1,10 +1,10 @@
 "use client";
 
 import { cn } from "@/lib/utils";
-import { BookOpen, HelpCircle, Target, Wrench, Trophy } from "lucide-react";
+import { BookOpen, HelpCircle, Target, Wrench, Trophy , type LucideIcon } from "lucide-react";
 import type { SessionPhase } from "@/lib/types/session";
 
-const PHASES: { key: SessionPhase; label: string; icon: React.ElementType }[] = [
+const PHASES: { key: SessionPhase; label: string; icon: LucideIcon }[] = [
   { key: "LEARN", label: "Learn", icon: BookOpen },
   { key: "QUICK_CHECK", label: "Check", icon: HelpCircle },
   { key: "PRACTICE", label: "Practice", icon: Target },

@@ -19,6 +19,8 @@ import {
   ChevronDown,
   LogOut,
   Sparkles,
+  Brain,
+  FlaskConical,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
@@ -58,8 +60,15 @@ const navGroups = [
     items: [
       { name: "Feature Usage", href: "/ops/usage", icon: Activity },
       { name: "AI Spend", href: "/ops/ai-spend", icon: Cpu },
+      { name: "Learning Loop", href: "/ops/learning-loop", icon: Brain },
       { name: "Pilots", href: "/ops/pilots", icon: Target },
       { name: "Feedback / NPS", href: "/ops/feedback", icon: MessageSquareHeart },
+    ],
+  },
+  {
+    label: "Models",
+    items: [
+      { name: "Atlas-Edu-LM", href: "/ops/atlas-edu", icon: FlaskConical },
     ],
   },
   {

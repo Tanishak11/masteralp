@@ -1,0 +1,15 @@
+{
+  "name": "correct-streak-no-replan",
+  "description": "Five correct answers in a row should be ticks only — no replan triggers, accuracy rises to 1.0, consecutiveCorrect = 5.",
+  "events": [
+    { "type": "RESPONSE_ANSWERED", "payload": { "isCorrect": true, "conceptId": "c2" } },
+    { "type": "RESPONSE_ANSWERED", "payload": { "isCorrect": true, "conceptId": "c2" } },
+    { "type": "RESPONSE_ANSWERED", "payload": { "isCorrect": true, "conceptId": "c2" } },
+    { "type": "RESPONSE_ANSWERED", "payload": { "isCorrect": true, "conceptId": "c2" } },
+    { "type": "RESPONSE_ANSWERED", "payload": { "isCorrect": true, "conceptId": "c2" } }
+  ],
+  "expected": {
+    "finalConsecutiveCorrect": 5,
+    "finalConsecutiveWrong": 0
+  }
+}

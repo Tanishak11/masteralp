@@ -1,0 +1,17 @@
+{
+  "name": "strategist-mid-course",
+  "description": "Four weeks into an 8-week course; midterm in 14 days. Plan should target the midterm.",
+  "input": {
+    "studentId": "eval-student-strat-mid",
+    "courseId": "eval-course-cs47",
+    "today": "2026-04-28",
+    "examHorizon": [
+      { "examName": "Midterm 1", "dueDate": "2026-05-12", "weightPct": 25 }
+    ]
+  },
+  "expected": {
+    "minMilestones": 1,
+    "maxMilestones": 12,
+    "weekPlanLengthRange": [1, 4]
+  }
+}

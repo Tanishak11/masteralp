@@ -1,5 +1,14 @@
 /**
- * session-engine.ts — Mastery Path Adaptive Loop
+ * session-engine.ts — Mastery Path Adaptive Loop (legacy v1/v2)
+ *
+ * @deprecated Phase 10e.7 — Replaced by `session-engine-v3.ts` for
+ *   new sessions (sessionVersion === 3). This module continues to
+ *   serve legacy in-progress sessions; the v3 engine *bridges* to
+ *   `answerQuestion` and `startSession` from this file in P10e.6 for
+ *   grading + BKT updates, so the file stays alive until that
+ *   bridging is replaced with native block-driven question selection
+ *   in a follow-up phase. Do not add new features here — extend the
+ *   v3 engine.
  *
  * WARMUP → TEACH → GUIDED_PRACTICE → MIXED_CHALLENGE → BOSS_CHECK → REFLECTION → COMPLETE
  *
@@ -96,6 +105,10 @@ function toPublicQuestion(q: {
   sortOrder: number;
   hint?: string | null;
   sourceTopicName?: string | null;
+  /// Phase 18 — extended-type fields. The redactor below strips
+  /// answer-key info before sending to the client.
+  extendedType?: string | null;
+  sandboxConfig?: unknown;
 }): SessionQuestionPublic {
   return {
     id: q.id,
@@ -107,7 +120,58 @@ function toPublicQuestion(q: {
     sortOrder: q.sortOrder,
     hint: q.hint ?? undefined,
     sourceTopicName: q.sourceTopicName ?? undefined,
+    extendedType: (q.extendedType ?? null) as SessionQuestionPublic["extendedType"],
+    sandboxConfigPublic: redactSandboxConfig(q.sandboxConfig),
   };
+}
+
+/**
+ * Phase 18 — produce the client-safe view of `Question.sandboxConfig`.
+ * Strips test-case `expectedStdout` / `expectedReturn` and the
+ * `expectedExpression` so the student doesn't get the answer key. Keeps
+ * everything the editor + UI actually need (language, starter code,
+ * variables, criteria).
+ */
+function redactSandboxConfig(
+  raw: unknown,
+): import("@/lib/types/session").PublicSandboxConfig | null {
+  if (!raw || typeof raw !== "object") return null;
+  const config = raw as { kind?: string };
+  switch (config.kind) {
+    case "code": {
+      const c = raw as {
+        language: "python" | "javascript";
+        starterCode: string | null;
+        testCases: { name: string }[];
+        timeLimitMs: number;
+      };
+      return {
+        kind: "code",
+        language: c.language,
+        starterCode: c.starterCode ?? null,
+        testCaseNames: c.testCases.map((t) => t.name),
+        timeLimitMs: c.timeLimitMs,
+      };
+    }
+    case "math": {
+      const c = raw as { variables: string[]; timeLimitMs: number };
+      return {
+        kind: "math",
+        variables: c.variables,
+        timeLimitMs: c.timeLimitMs,
+      };
+    }
+    case "proof":
+      return { kind: "proof" };
+    case "open_response": {
+      const c = raw as {
+        criteria: { name: string; description: string; maxScore: number }[];
+      };
+      return { kind: "open_response", criteria: c.criteria };
+    }
+    default:
+      return null;
+  }
 }
 
 function anchorToPublic(a: MaterialAnchor): MaterialAnchorPublic {
@@ -212,7 +276,10 @@ async function buildSessionState(sessionId: string): Promise<SessionState> {
 
 // ─── Question normalization ───────────────────────────────────────────────
 
-function normalizeQuestions(questions: PracticeQuestion[]): PracticeQuestion[] {
+/// Phase 10e P10e.6 follow-up — exported so `session-engine-v3` can
+/// reuse the same question normalization + storage primitives without
+/// duplicating the JSON shape parsing.
+export function normalizeQuestions(questions: PracticeQuestion[]): PracticeQuestion[] {
   return questions.filter((q) => {
     if (!q.prompt || q.prompt.length < 10) return false;
     if (q.options && q.options.length >= 2) {
@@ -225,8 +292,8 @@ function normalizeQuestions(questions: PracticeQuestion[]): PracticeQuestion[] {
   });
 }
 
-/** Generate a mix of MC + short-answer questions via AI. */
-async function generateFallbackQuestions(
+/** Generate a mix of MC + short-answer questions via AI. Exported for v3 selectors. */
+export async function generateFallbackQuestions(
   topicName: string,
   count: number,
   difficulty: "EASY" | "MEDIUM" | "HARD",
@@ -332,7 +399,7 @@ Example:
   }
 }
 
-async function storeQuestions(
+export async function storeQuestions(
   sessionId: string,
   phase: string,
   questions: PracticeQuestion[],
@@ -360,7 +427,7 @@ async function storeQuestions(
 
 // ─── Generate questions with error-targeting fallback ─────────────────────
 
-async function generateQuestionsWithFallback(
+export async function generateQuestionsWithFallback(
   studentId: string,
   courseId: string,
   topicName: string,
@@ -876,6 +943,165 @@ function heuristicGrade(
   return { score: Math.round(score * 100) / 100, feedback };
 }
 
+// ─── PHASE 18 — EXTENDED-TYPE GRADING ─────────────────────────────────────
+
+/**
+ * Phase 18 — route an extended-type answer (CODE / MATH / PROOF /
+ * OPEN_RESPONSE_RUBRIC) to the matching grading service. Returns the
+ * blended score, student-facing feedback, the per-criterion rubric
+ * breakdown, and (for code) the sandbox artifacts the UI surfaces.
+ *
+ * Errors are caught — never let a sandbox flake fail the entire answer
+ * path. On error we return a low score with a clear feedback message
+ * so the student isn't blocked.
+ */
+async function gradeExtendedAnswer(args: {
+  sessionQuestion: {
+    id: string;
+    questionText: string;
+    correctAnswer: string;
+    extendedType: string | null;
+    sandboxConfig: unknown;
+  };
+  session: { courseId: string; topicName: string };
+  studentId: string;
+  answer: import("@/lib/types/sandbox").ExtendedAnswer;
+}): Promise<{
+  score: number;
+  feedback: string;
+  breakdown: import("@/lib/types/sandbox").RubricBreakdown | null;
+  sandboxArtifacts: import("@/lib/types/session").AnswerFeedback["sandboxArtifacts"];
+}> {
+  try {
+    const config = args.sessionQuestion.sandboxConfig as
+      | import("@/lib/types/sandbox").SandboxConfig
+      | null;
+    if (!config) {
+      throw new Error("sessionQuestion has extendedType but no sandboxConfig");
+    }
+    const rubric =
+      config.kind === "open_response"
+        ? config.criteria
+        : [
+            // Sensible default rubric per non-open type. Examiner-generated
+            // questions land here when the upstream rubric was empty.
+            {
+              name: "Correctness",
+              description: "The answer matches the deterministic signal where applicable.",
+              maxScore: 6,
+            },
+            {
+              name: "Approach",
+              description: "The reasoning is clear and well-structured.",
+              maxScore: 4,
+            },
+          ];
+
+    const baseArgs = {
+      parent: {
+        kind: "session_question" as const,
+        sessionQuestionId: args.sessionQuestion.id,
+      },
+      studentId: args.studentId,
+      courseId: args.session.courseId,
+      universityId: null,
+      conceptId: null,
+      conceptName: args.session.topicName,
+      questionPrompt: args.sessionQuestion.questionText,
+      rubric,
+      baselineAnswer: args.sessionQuestion.correctAnswer,
+    };
+
+    if (args.answer.kind === "code" && config.kind === "code") {
+      const { gradeCodeAnswer } = await import("./code-grading");
+      const result = await gradeCodeAnswer({
+        ...baseArgs,
+        studentSource: args.answer.source,
+        sandboxConfig: config,
+      });
+      const sandboxArtifacts = (result.grade.artifacts as { sandbox?: { stdout: string; stderr: string; testResults: import("@/lib/types/sandbox").TestResult[]; runtimeMs: number } } | null)?.sandbox;
+      return {
+        score: result.blendedScore,
+        feedback: result.breakdown.feedback,
+        breakdown: result.breakdown,
+        sandboxArtifacts: sandboxArtifacts
+          ? {
+              stdout: sandboxArtifacts.stdout,
+              stderr: sandboxArtifacts.stderr,
+              testResults: sandboxArtifacts.testResults,
+              runtimeMs: sandboxArtifacts.runtimeMs,
+            }
+          : null,
+      };
+    }
+
+    if (args.answer.kind === "math" && config.kind === "math") {
+      const { gradeMathAnswer } = await import("./math-grading");
+      const result = await gradeMathAnswer({
+        ...baseArgs,
+        studentLatex: args.answer.latex,
+        sandboxConfig: config,
+      });
+      return {
+        score: result.blendedScore,
+        feedback: result.breakdown.feedback,
+        breakdown: result.breakdown,
+        sandboxArtifacts: null,
+      };
+    }
+
+    if (args.answer.kind === "proof" && config.kind === "proof") {
+      const { gradeProofAnswer } = await import("./proof-grading");
+      const result = await gradeProofAnswer({
+        ...baseArgs,
+        studentMarkdown: args.answer.markdown,
+        sandboxConfig: config,
+      });
+      return {
+        score: result.blendedScore,
+        feedback: result.breakdown.feedback,
+        breakdown: result.breakdown,
+        sandboxArtifacts: null,
+      };
+    }
+
+    if (args.answer.kind === "open" && config.kind === "open_response") {
+      const { gradeOpenResponseRubric } = await import(
+        "./open-response-grading"
+      );
+      const result = await gradeOpenResponseRubric({
+        ...baseArgs,
+        extendedType: "OPEN_RESPONSE_RUBRIC",
+        studentAnswer: args.answer.text,
+        sandboxResult: null,
+        mathResult: null,
+      });
+      return {
+        score: result.blendedScore,
+        feedback: result.breakdown.feedback,
+        breakdown: result.breakdown,
+        sandboxArtifacts: null,
+      };
+    }
+
+    throw new Error(
+      `extendedType/answer.kind mismatch: type=${args.sessionQuestion.extendedType} answer=${args.answer.kind}`,
+    );
+  } catch (err) {
+    logger.error("gradeExtendedAnswer failed", {
+      err: err instanceof Error ? err.message : String(err),
+      sessionQuestionId: args.sessionQuestion.id,
+    });
+    return {
+      score: 0,
+      feedback:
+        "We couldn't grade this answer automatically. A human reviewer will follow up.",
+      breakdown: null,
+      sandboxArtifacts: null,
+    };
+  }
+}
+
 // ─── ANSWER QUESTION ──────────────────────────────────────────────────────
 
 export async function answerQuestion(
@@ -885,6 +1111,9 @@ export async function answerQuestion(
   answer: {
     selectedIndex?: number;
     text?: string;
+    /// Phase 18 — discriminated extended-answer payload for CODE /
+    /// MATH_DERIVATION / PROOF / OPEN_RESPONSE_RUBRIC questions.
+    extendedAnswer?: import("@/lib/types/sandbox").ExtendedAnswer;
     confidence: number;
     timeMs: number;
   },
@@ -906,8 +1135,26 @@ export async function answerQuestion(
   let score: number | null = null;
   let gradingFeedback: string | undefined;
   let processError: string | undefined;
+  /// Phase 18 — captured here so the AnswerFeedback can include them.
+  let rubricBreakdown: import("@/lib/types/sandbox").RubricBreakdown | null = null;
+  let sandboxArtifacts: import("@/lib/types/session").AnswerFeedback["sandboxArtifacts"] = null;
 
-  if (
+  if (question.extendedType !== null && answer.extendedAnswer !== undefined) {
+    // Phase 18 — extended-type grading branch. Routes to the matching
+    // service which writes an OpenResponseGrade row keyed off this
+    // SessionQuestion.id. Legacy MCQ/text path (below) is untouched.
+    const extendedResult = await gradeExtendedAnswer({
+      sessionQuestion: question,
+      session,
+      studentId,
+      answer: answer.extendedAnswer,
+    });
+    score = extendedResult.score;
+    isCorrect = score >= CORRECT_THRESHOLD;
+    gradingFeedback = extendedResult.feedback;
+    rubricBreakdown = extendedResult.breakdown;
+    sandboxArtifacts = extendedResult.sandboxArtifacts;
+  } else if (
     answer.selectedIndex !== undefined &&
     question.correctIndex !== null
   ) {
@@ -926,10 +1173,14 @@ export async function answerQuestion(
   }
 
   // Update question
+  const studentAnswerForRow =
+    answer.extendedAnswer !== undefined
+      ? JSON.stringify(answer.extendedAnswer)
+      : (answer.text ?? String(answer.selectedIndex ?? ""));
   await db.sessionQuestion.update({
     where: { id: questionId },
     data: {
-      studentAnswer: answer.text ?? String(answer.selectedIndex ?? ""),
+      studentAnswer: studentAnswerForRow,
       selectedIndex: answer.selectedIndex ?? null,
       isCorrect,
       score,
@@ -1057,6 +1308,8 @@ export async function answerQuestion(
       { currentPhase: nextPhase, consecutiveCorrect: newConsCorrect },
       allQs,
     ),
+    rubricBreakdown,
+    sandboxArtifacts,
   };
 }
 

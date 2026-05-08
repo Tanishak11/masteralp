@@ -1,0 +1,19 @@
+{
+  "name": "examiner-medium-derivatives-chain",
+  "description": "Chain rule on a composite function — population-mean difficulty.",
+  "input": {
+    "studentId": "eval-student-exam-med-2",
+    "courseId": "eval-course-cs47",
+    "conceptId": "concept-chain-rule",
+    "targetDifficulty": 0.2,
+    "misconception": null,
+    "preferredAnalogy": "cooking"
+  },
+  "expected": {
+    "questionType": "MULTIPLE_CHOICE",
+    "minOptions": 3,
+    "maxOptions": 5,
+    "answerKeyKind": "index",
+    "minRubricItems": 1
+  }
+}

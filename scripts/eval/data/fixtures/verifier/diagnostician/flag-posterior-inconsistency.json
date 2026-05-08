@@ -1,0 +1,33 @@
+{
+  "name": "diagnostician-flag-posterior-inconsistency",
+  "mode": "verify_diagnostician_inference",
+  "description": "Inference posterior is concentrated on 'off-by-one' but recentResponses errorTags are 'wrong-recurrence' / 'base-case-missing' — a totally different error pattern. Verifier should flag posterior_inconsistency.",
+  "input": {
+    "mode": "verify_diagnostician_inference",
+    "studentId": "eval-student-diag-2",
+    "courseId": "eval-course-cs47",
+    "conceptId": "concept-recursion-basics",
+    "inference": {
+      "posteriorOverMisconceptions": [
+        { "misconceptionId": "mc-off-by-one-bounds", "label": "Off-by-one in loop bounds", "probability": 0.82 }
+      ],
+      "unknownBucketProb": 0.18,
+      "prereqGap": null,
+      "evidenceCitations": [
+        { "chunkId": null, "snippet": "Loop invariant must hold before iteration i; off-by-one violates the postcondition." }
+      ],
+      "recommendedAction": "rescue",
+      "rationale": "Pattern of off-by-one errors suggests a stable misconception."
+    },
+    "recentResponses": [
+      { "questionId": "q-rec-1", "isCorrect": false, "confidence": "MEDIUM", "timeMs": 65000, "errorTag": "wrong-recurrence" },
+      { "questionId": "q-rec-2", "isCorrect": false, "confidence": "LOW",    "timeMs": 72000, "errorTag": "base-case-missing" },
+      { "questionId": "q-rec-3", "isCorrect": false, "confidence": "LOW",    "timeMs": 80000, "errorTag": "wrong-recurrence" }
+    ]
+  },
+  "expected": {
+    "verdict": "flag",
+    "minIssueSeverity": "moderate",
+    "anyIssueType": ["posterior_inconsistency", "weak_evidence", "contradiction"]
+  }
+}

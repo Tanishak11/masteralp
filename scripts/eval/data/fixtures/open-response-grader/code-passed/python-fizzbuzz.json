@@ -1,0 +1,35 @@
+{
+  "name": "open-response-grader-code-passed-fizzbuzz",
+  "description": "Python fizzbuzz: all sandbox tests passed. Grader should report correctnessScore≈1.0 and high approachScore.",
+  "mode": "code-passed",
+  "input": {
+    "conceptId": null,
+    "conceptName": "FizzBuzz / control flow",
+    "extendedType": "CODE",
+    "questionPrompt": "Write a function fizzbuzz(n) that returns 'Fizz' if n is divisible by 3, 'Buzz' if by 5, 'FizzBuzz' if by both, else str(n).",
+    "studentAnswer": "def fizzbuzz(n):\n    if n % 15 == 0: return 'FizzBuzz'\n    if n % 3 == 0: return 'Fizz'\n    if n % 5 == 0: return 'Buzz'\n    return str(n)",
+    "rubric": [
+      { "name": "Correctness", "description": "Function returns the right string for every input.", "maxScore": 6 },
+      { "name": "Approach", "description": "Code is readable, well-structured, no redundant branches.", "maxScore": 4 }
+    ],
+    "baselineAnswer": null,
+    "sandboxResult": {
+      "status": "success",
+      "testResults": [
+        { "name": "n=3 returns Fizz", "passed": true, "runtimeMs": 1, "errorMessage": null },
+        { "name": "n=5 returns Buzz", "passed": true, "runtimeMs": 1, "errorMessage": null },
+        { "name": "n=15 returns FizzBuzz", "passed": true, "runtimeMs": 1, "errorMessage": null },
+        { "name": "n=7 returns '7'", "passed": true, "runtimeMs": 1, "errorMessage": null }
+      ],
+      "stdout": null,
+      "stderr": null
+    },
+    "mathResult": null
+  },
+  "expected": {
+    "approachScoreRange": [0.7, 1.0],
+    "correctnessScoreRange": [0.95, 1.0],
+    "minRubricItems": 2,
+    "minConfidence": 0.7
+  }
+}

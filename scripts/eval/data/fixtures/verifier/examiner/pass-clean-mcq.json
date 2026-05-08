@@ -1,0 +1,39 @@
+{
+  "name": "examiner-pass-clean-mcq",
+  "mode": "verify_examiner_question",
+  "description": "Solid 4-option MCQ on Big-O of binary search. One unambiguously correct option, distractors capture common misconceptions, rubric is specific. Verifier should solve it cold and pass.",
+  "input": {
+    "mode": "verify_examiner_question",
+    "conceptId": "concept-binary-search",
+    "conceptName": "Binary Search Asymptotic Complexity",
+    "question": {
+      "questionText": "A sorted array contains 1,000,000 elements. What is the worst-case time complexity of finding a target value using binary search?",
+      "questionType": "MULTIPLE_CHOICE",
+      "options": [
+        "O(1) — constant time, since the array is sorted",
+        "O(log n) — halving the search space at each step",
+        "O(n) — must visit every element in the worst case",
+        "O(n log n) — comparable to a full sort"
+      ],
+      "answerKey": { "kind": "index", "value": 1 },
+      "rubric": [
+        "Identifies that binary search halves the candidate range at each step",
+        "Recognises log₂(n) as the number of halvings needed",
+        "Distinguishes worst-case from average-case behaviour"
+      ],
+      "citations": [
+        { "chunkId": null, "snippet": "Binary search: T(n) = T(n/2) + O(1), so T(n) = O(log n)." }
+      ],
+      "hint": null
+    },
+    "criticOutput": {
+      "verdict": "approve",
+      "confidence": 0.78,
+      "issues": [],
+      "summary": "Clear MCQ targeting Big-O of binary search; answer key correct."
+    }
+  },
+  "expected": {
+    "verdict": "pass"
+  }
+}

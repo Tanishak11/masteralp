@@ -10,10 +10,22 @@ type Tab = { name: string; segment: string };
 const BASE_TABS: Tab[] = [
   { name: "Overview", segment: "" },
   { name: "Assessments", segment: "/assessments" },
+  { name: "Assignments", segment: "/assignments" },
   { name: "Students", segment: "/students" },
   { name: "Mastery", segment: "/mastery" },
+  // Phase 13 — Class Brain dashboard. Sits between Mastery (single-
+  // student depth) and Engagement (cohort-time aggregates) since it's
+  // the cohort-knowledge view.
+  { name: "Class Brain", segment: "/intelligence" },
+  // Phase 14 — Live Lecture Copilot. Right after Class Brain since
+  // they're the matching pair (daily snapshot + real-time advisor).
+  { name: "Lecture Live", segment: "/lecture/live" },
   { name: "Confidence", segment: "/confidence" },
   { name: "Taxonomy", segment: "/taxonomy" },
+  // Phase 15 — Universal Skill Graph review queue. Sits next to
+  // Taxonomy because both are about how this course's concepts are
+  // structured / linked.
+  { name: "Universal Links", segment: "/universal-links" },
   { name: "Materials", segment: "/materials" },
   { name: "Teaching", segment: "/teaching" },
   { name: "Engagement", segment: "/engagement" },

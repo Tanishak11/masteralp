@@ -1,0 +1,53 @@
+{
+  "name": "class-strategist-heavy-misconception-no-exam",
+  "description": "Two strong misconception clusters but no upcoming exam. Strategist should still target the highest-share cluster.",
+  "mode": "heavy-misconception",
+  "input": {
+    "courseId": "eval-course-cs47",
+    "courseName": "CS 47",
+    "studentN": 60,
+    "misconceptionClusters": [
+      {
+        "id": "c-pointer-001",
+        "label": "Pointer aliasing confusion",
+        "centroidConceptId": "concept-pointers",
+        "centroidConceptName": "Pointers",
+        "sharePct": 45,
+        "trend7d": "rising"
+      },
+      {
+        "id": "c-mutation-001",
+        "label": "Mutation vs assignment",
+        "centroidConceptId": "concept-mutation",
+        "centroidConceptName": "Mutation",
+        "sharePct": 30,
+        "trend7d": "flat"
+      }
+    ],
+    "conceptsAtRisk": [
+      {
+        "conceptId": "concept-pointers",
+        "conceptName": "Pointers",
+        "avgPKnown": 0.48,
+        "pctBelowProficient": 0.5,
+        "daysUntilExam": null,
+        "severity": "medium"
+      }
+    ],
+    "upcomingAssessments": [],
+    "conceptMaterials": [
+      {
+        "conceptId": "concept-pointers",
+        "conceptName": "Pointers",
+        "chunks": [
+          "Two pointers can alias: writing through one changes what the other sees. Use restrict semantics or copy when independence matters."
+        ]
+      }
+    ]
+  },
+  "expected": {
+    "minInterventions": 1,
+    "requiresAnyConceptId": ["concept-pointers"],
+    "minConfidence": 0.5
+  }
+}

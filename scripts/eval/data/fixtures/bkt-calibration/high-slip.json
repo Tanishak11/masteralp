@@ -1,0 +1,15 @@
+{
+  "name": "high-slip",
+  "description": "Conscientious-but-careless cohort: pSlip near the identifiability ceiling. Tests posterior stability when slip dominates wrong observations.",
+  "params": {
+    "pInit": 0.3,
+    "pSlip": 0.25,
+    "pGuess": 0.2,
+    "pTransit": 0.2
+  },
+  "students": 6,
+  "T": 25,
+  "seed": 123,
+  "minPassRatio": 0.8,
+  "emMaxParamError": 0.3
+}

@@ -55,3 +55,4 @@ dev.db
 
 # uploaded materials (keep the directory but ignore contents)
 /uploads/materials/
+/uploads/assignments/

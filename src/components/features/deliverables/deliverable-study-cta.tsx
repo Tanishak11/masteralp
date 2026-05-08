@@ -35,9 +35,9 @@ export function DeliverableStudyCta({ courseId, keyDateId, conceptCount }: Props
       }
       const state = (await res.json()) as { sessionId?: string };
       if (state.sessionId) {
-        router.push(`/student/study-plan/session/${state.sessionId}`);
+        router.push(`/student/courses/${courseId}/mastery-path/session/${state.sessionId}`);
       } else {
-        router.push(`/student/study-plan`);
+        router.push(`/student/courses/${courseId}/mastery-path`);
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not start");

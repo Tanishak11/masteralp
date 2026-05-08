@@ -37,14 +37,73 @@ function formatEntry(entry: LogEntry): string {
   return `[${timestamp}] ${level.toUpperCase()} ${message}${extras}`;
 }
 
+/**
+ * Substring matches against keys; if any of these appear we redact the
+ * value (audit 2026-05, P1-6). This catches `password`, `passwordHash`,
+ * `email`, `userEmail`, `studentEmail`, `authorization`, `set-cookie`,
+ * `cronSecret`, etc. without listing every variant.
+ */
+const REDACT_KEY_FRAGMENTS = [
+  "password",
+  "secret",
+  "token",
+  "authorization",
+  "cookie",
+  "session",
+  "api_key",
+  "apikey",
+  "private_key",
+  "privatekey",
+  "creditcard",
+  "ssn",
+];
+
+const REDACT_PII_FRAGMENTS = ["email", "phone"];
+
+function redactValue(value: unknown): unknown {
+  if (typeof value === "string" && value.length > 0) return "[REDACTED]";
+  return value;
+}
+
+function maskEmail(value: unknown): unknown {
+  if (typeof value !== "string" || !value.includes("@")) return "[REDACTED]";
+  const [local, domain] = value.split("@", 2);
+  const head = local.slice(0, 1);
+  return `${head}${"*".repeat(Math.max(2, local.length - 1))}@${domain}`;
+}
+
+function redact(input: unknown, depth = 0): unknown {
+  if (depth > 4) return input; // depth guard against pathological objects
+  if (input === null || input === undefined) return input;
+  if (Array.isArray(input)) return input.map((v) => redact(v, depth + 1));
+  if (typeof input !== "object") return input;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(input as Record<string, unknown>)) {
+    const lower = k.toLowerCase();
+    if (REDACT_KEY_FRAGMENTS.some((f) => lower.includes(f))) {
+      out[k] = redactValue(v);
+      continue;
+    }
+    if (REDACT_PII_FRAGMENTS.some((f) => lower.includes(f))) {
+      out[k] = maskEmail(v);
+      continue;
+    }
+    out[k] = redact(v, depth + 1);
+  }
+  return out;
+}
+
 function log(level: LogLevel, message: string, meta?: Record<string, unknown>) {
   if (!shouldLog(level)) return;
 
+  const safeMeta = meta
+    ? (redact(meta) as Record<string, unknown>)
+    : undefined;
   const entry: LogEntry = {
     level,
     message,
     timestamp: new Date().toISOString(),
-    ...meta,
+    ...safeMeta,
   };
 
   const formatted = formatEntry(entry);
