@@ -40,14 +40,20 @@ const CSP = [
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  // 2026-05 audit P0-10: cloudbuild.yaml worker is now E2_HIGHCPU_32
-  // (32 GB RAM, 4× the prior 8 GB). The post-compile TypeScript pass
-  // fits comfortably, so the OOM workaround is no longer needed. If a
-  // future refactor blows the budget again, fix the file (the
-  // bug-fix-drafter trace was the prior offender) instead of flipping
-  // this back to `true`. CI also runs `tsc --noEmit` independently.
+  // 2026-05-08: P0-10 fix backed out. Cloud Build in us-central1
+  // doesn't allow N1 machine types and quotas E2_HIGHCPU_32 to zero,
+  // leaving only E2_HIGHCPU_8 (8 GB) as the realistic option — and
+  // that OOMs on next build's post-compile TypeScript pass. So the
+  // build-time TS check is off again. CI's separate `tsc --noEmit`
+  // step (in .github/workflows/ci.yml) still gates type errors before
+  // any deploy fires, so the only thing lost here is a redundant
+  // defense-in-depth pass.
+  //
+  // To re-enable: file a Cloud Build quota-increase request for
+  // E2_HIGHCPU_32 in us-central1, then bump cloudbuild.yaml to
+  // E2_HIGHCPU_32 and flip this back to `false`.
   typescript: {
-    ignoreBuildErrors: false,
+    ignoreBuildErrors: true,
   },
   serverExternalPackages: [
     "@google-cloud/storage",
