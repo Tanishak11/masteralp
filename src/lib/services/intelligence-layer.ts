@@ -57,6 +57,7 @@ import type {
   PredictiveCurve,
   CounterfactualProjection,
   EmotionalTonePreference,
+  ConductorReasoning,
 } from "@/lib/types/path";
 import type { PathPlannerOutput } from "@/lib/agents/definitions/path-planner";
 import type { UpcomingClass } from "@/lib/services/upcoming-class";
@@ -83,6 +84,11 @@ export type IntelligenceResult = {
   workingMemory: WorkingMemoryDigest;
   /// Generation time so consumers can cache aggressively.
   generatedAt: string;
+  /// V1 — Atlas Conductor reasoning card, present only when the
+  /// council session ran on this fresh refresh. ReasoningDrawer renders
+  /// `evidenceBullets` (no agent names) instead of the synthetic rows
+  /// when this is non-null. Null on cached reads + flag-off paths.
+  conductorReasoning?: ConductorReasoning | null;
 };
 
 export type RunIntelligenceOptions = {
@@ -150,6 +156,20 @@ export async function runIntelligenceLayer(
     workingMemory,
   });
 
+  // V1 — pull the council's reasoning card forward when present so
+  // PathViewModel can hand it to the ReasoningDrawer. Cached reads
+  // never have it (the flag-on council path skips the cache); future
+  // V2 will persist + replay it from CouncilSession.
+  const conductorReasoning: ConductorReasoning | null = planResult.conductorOutput
+    ? {
+        whyThis: planResult.conductorOutput.reasoningCard.whyThis,
+        evidenceBullets:
+          planResult.conductorOutput.reasoningCard.evidenceBullets,
+        studentSafeExplanation:
+          planResult.conductorOutput.reasoningCard.studentSafeExplanation,
+      }
+    : null;
+
   return {
     chosenAction,
     alternatives,
@@ -160,6 +180,7 @@ export async function runIntelligenceLayer(
     trace: planResult.trace ? [planResult.trace] : [],
     workingMemory,
     generatedAt: planResult.generatedAt,
+    conductorReasoning,
   };
 }
 

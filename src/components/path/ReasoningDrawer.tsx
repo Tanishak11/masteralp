@@ -14,16 +14,26 @@ import { ReasoningChain } from "./ReasoningChain";
  * ReasoningDrawer — the "Why this ›" surface.
  *
  * Plan §3 + §7.5: the drawer that earns the system its trust.
- * Layered, calmly animated reveal that shows which agents weighed in,
- * what each said, the projected mastery curve, the alternatives the
+ * Layered, calmly animated reveal that shows the reasoning behind
+ * Atlas's pick, the projected mastery curve, the alternatives the
  * student can swap to, and the counterfactual.
  *
+ * V1 council surface: when `vm.conductorReasoning` is present
+ * (ATLAS_COUNCIL_SESSION_V1 ran successfully on this refresh),
+ * the drawer renders the council-grade `evidenceBullets` and
+ * `studentSafeExplanation` — both already lint-checked for "no agent
+ * names" by `runCouncilSession`. The synthetic `ReasoningChain` (which
+ * surfaces "Tactician said …", "Diagnostician said …" rows) becomes
+ * the **fallback** for legacy cached plans + flag-off path. Agent
+ * traces stay accessible only via the `AgentTraceJSON` nerd toggle.
+ *
  * Layout (top → bottom):
- *   1. ReasoningChain — agent rows (the meat)
- *   2. PredictiveSparkline — 7-day projected curve
- *   3. CounterfactualToggle — "what if I skip today?"
- *   4. Alternatives — 0–2 discarded Tactician candidates with swap CTA
- *   5. AgentTraceJSON — "for nerds" toggle
+ *   1a. EvidenceBullets — when conductorReasoning is present (V1)
+ *   1b. ReasoningChain  — synthetic agent rows (legacy fallback)
+ *   2.  PredictiveSparkline — 7-day projected curve
+ *   3.  CounterfactualToggle — "what if I skip today?"
+ *   4.  Alternatives — 0–2 discarded Tactician candidates with swap CTA
+ *   5.  AgentTraceJSON — "for nerds" toggle (always shows full traces)
  *
  * Side: bottom sheet on mobile (handles via swipe-down), right sheet on
  * desktop. Width capped to 480px so it doesn't dominate the page.
@@ -42,6 +52,8 @@ export function ReasoningDrawer({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const conductor = vm.conductorReasoning ?? null;
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent
@@ -57,11 +69,50 @@ export function ReasoningDrawer({
             Reasoning
           </p>
           <h2 className="text-xl font-medium leading-snug text-foreground">
-            {vm.reasoningChain.summary}
+            {conductor ? conductor.whyThis : vm.reasoningChain.summary}
           </h2>
         </header>
 
-        <ReasoningChain chain={vm.reasoningChain} />
+        {conductor ? (
+          /*
+           * V1 council surface — student-safe, no agent names. Renders:
+           *   - Evidence bullets (each ≤120 chars, plain English)
+           *   - Longer "studentSafeExplanation" paragraph
+           * Both already lint-checked by runCouncilSession before
+           * persisting; nothing student-visible references the council.
+           */
+          <section className="flex flex-col gap-4">
+            {conductor.evidenceBullets.length > 0 ? (
+              <ul className="flex flex-col gap-2 text-sm leading-relaxed text-foreground">
+                {conductor.evidenceBullets.map((bullet, idx) => (
+                  <li
+                    key={`evidence-${idx}`}
+                    className="flex items-start gap-2"
+                  >
+                    <span
+                      aria-hidden
+                      className="mt-2 inline-block h-1.5 w-1.5 flex-shrink-0 rounded-full bg-primary/70"
+                    />
+                    <span>{bullet}</span>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {conductor.studentSafeExplanation ? (
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                {conductor.studentSafeExplanation}
+              </p>
+            ) : null}
+          </section>
+        ) : (
+          /*
+           * Legacy fallback — synthetic rows mined from working memory
+           * + Tactician's trace. Surfaces agent names ("Tactician /
+           * Diagnostician / Curator said …"). Active only when the
+           * council didn't run (flag off, or council errored).
+           */
+          <ReasoningChain chain={vm.reasoningChain} />
+        )}
 
         {vm.predictiveCurve ? (
           <section className="flex flex-col gap-3">

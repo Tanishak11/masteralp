@@ -79,6 +79,7 @@ export async function buildPathViewModel(
     hero: intel.chosenAction,
     alternatives: intel.alternatives,
     reasoningChain: intel.reasoningChain,
+    conductorReasoning: intel.conductorReasoning ?? null,
     predictiveCurve: intel.predictiveCurve,
     counterfactual: intel.counterfactual,
     trace: intel.trace.map((t) => ({
