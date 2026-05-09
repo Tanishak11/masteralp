@@ -1,7 +1,31 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// V2 — `validateAndShapeResources` queries db.materialChunk.findMany.
+// Mocking the db module here doesn't disturb the V1 pure-function tests
+// below (buildTacticianBrief / buildDiagnosticianBrief don't touch the
+// db); they continue to pass.
+vi.mock("@/lib/db", () => ({
+  db: {
+    materialChunk: { findMany: vi.fn() },
+  },
+}));
+
+vi.mock("@/lib/logger", () => ({
+  logger: {
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: vi.fn(),
+    debug: vi.fn(),
+  },
+}));
+
+import { db } from "@/lib/db";
 import {
+  buildCuratorBrief,
+  buildCuratorIntentHint,
   buildDiagnosticianBrief,
   buildTacticianBrief,
+  validateAndShapeResources,
 } from "@/lib/agents/council/session";
 import {
   COUNCIL_AGENT_DISPLAY_NAMES,
@@ -9,6 +33,20 @@ import {
 } from "@/lib/agents/council/session-types";
 import type { PathPlannerOutput } from "@/lib/agents/definitions/path-planner";
 import type { DiagnosticianOutput } from "@/lib/agents/definitions/council/diagnostician";
+import type { CuratorOutput } from "@/lib/agents/definitions/council/curator";
+import type { ResourceRef } from "@/lib/types/path";
+
+const chunkFindMany = db.materialChunk.findMany as unknown as ReturnType<
+  typeof vi.fn
+>;
+
+beforeEach(() => {
+  chunkFindMany.mockReset();
+});
+
+afterEach(() => {
+  vi.clearAllMocks();
+});
 
 /**
  * Council session — V1 unit tests.
@@ -195,6 +233,255 @@ describe("COUNCIL_AGENT_DISPLAY_NAMES", () => {
     expect(COUNCIL_AGENT_DISPLAY_NAMES.coach).toBe("Coach");
     expect(COUNCIL_AGENT_DISPLAY_NAMES.verifier).toBe("Verifier");
     expect(COUNCIL_AGENT_DISPLAY_NAMES.pedagogue).toBe("Pedagogue");
+  });
+});
+
+// ─── V2 — Curator brief + chunk validator ─────────────────────────
+
+describe("buildCuratorIntentHint", () => {
+  function makeTacticianOutputForHint(
+    title: string,
+    summary: string,
+  ): PathPlannerOutput {
+    return {
+      bestNextAction: {
+        kind: "session",
+        title,
+        why: {
+          summary,
+          evidence: {
+            fromAssessment: null,
+            fromMaterial: null,
+            fromMastery: null,
+            fromDeadline: null,
+            fromMemory: null,
+            confidencePct: 60,
+          },
+        },
+        topicId: null,
+        conceptId: "concept-1",
+        missionId: null,
+        estimatedMinutes: 15,
+      },
+      projectedGrade: { score: 80, label: "B-" },
+      mountainNodes: [],
+      edges: [],
+    };
+  }
+
+  it("weaves the title + why summary into the hint", () => {
+    const hint = buildCuratorIntentHint(
+      makeTacticianOutputForHint(
+        "Repair loop tracing",
+        "Recent attempts on loop tracing show a stuck pattern.",
+      ),
+    );
+    expect(hint).toContain("Repair loop tracing");
+    expect(hint).toContain("stuck pattern");
+  });
+
+  it("caps the hint at 280 chars", () => {
+    const hint = buildCuratorIntentHint(
+      makeTacticianOutputForHint("X".repeat(300), "Y".repeat(400)),
+    );
+    expect(hint.length).toBeLessThanOrEqual(280);
+  });
+});
+
+describe("buildCuratorBrief", () => {
+  const mkRef = (overrides: Partial<ResourceRef> = {}): ResourceRef => ({
+    chunkId: "chunk-1",
+    materialTitle: "Intro to Loops",
+    sectionTitle: "§4.2",
+    pageNumber: 42,
+    displayLabel: "Intro to Loops · §4.2",
+    relevanceReason: "Covers the chain rule scaffolding",
+    ...overrides,
+  });
+
+  it("lists each validated section's display label and marks confidence 0.8", () => {
+    const { brief, confidence } = buildCuratorBrief([
+      mkRef({ chunkId: "c1", displayLabel: "Intro to Loops · §4.2" }),
+      mkRef({ chunkId: "c2", displayLabel: "Lecture 7 · slide 12" }),
+    ]);
+    expect(brief).toContain("Intro to Loops · §4.2");
+    expect(brief).toContain("Lecture 7 · slide 12");
+    expect(brief).toContain("2 grounded sections");
+    expect(confidence).toBeCloseTo(0.8, 2);
+  });
+
+  it("returns a calm fallback brief at 0.4 confidence on empty input", () => {
+    const { brief, confidence } = buildCuratorBrief([]);
+    expect(brief.length).toBeGreaterThan(0);
+    expect(confidence).toBeCloseTo(0.4, 2);
+  });
+
+  it("caps brief length at 200 chars even when many materials are pinned", () => {
+    const refs = Array.from({ length: 6 }, (_, i) =>
+      mkRef({
+        chunkId: `c${i}`,
+        displayLabel: `Long Material Title ${i} · Section ${i}.${i}.${i}`,
+      }),
+    );
+    const { brief } = buildCuratorBrief(refs);
+    expect(brief.length).toBeLessThanOrEqual(200);
+  });
+
+  it("never references the agent name in the brief copy", () => {
+    const { brief } = buildCuratorBrief([mkRef()]);
+    // The brief is internal (Conductor reads it) but we still keep it
+    // free of agent-name vocabulary in case it ever surfaces in /ops.
+    expect(brief.toLowerCase()).not.toContain("curator");
+  });
+});
+
+describe("validateAndShapeResources", () => {
+  const COURSE_ID = "course-target";
+
+  function makeMaterials(
+    items: Array<{ chunkId: string; sectionTitle?: string | null }>,
+  ): CuratorOutput["materials"] {
+    return items.map((it) => ({
+      chunkId: it.chunkId,
+      materialTitle: "Curator-claimed Title",
+      sectionTitle: it.sectionTitle ?? null,
+      snippet: "snippet",
+      relevanceReason: "covers the concept",
+    }));
+  }
+
+  it("returns an empty array when materials list is empty", async () => {
+    const out = await validateAndShapeResources([], COURSE_ID);
+    expect(out).toEqual([]);
+    expect(chunkFindMany).not.toHaveBeenCalled();
+  });
+
+  it("returns an empty array when courseId is empty", async () => {
+    const out = await validateAndShapeResources(
+      makeMaterials([{ chunkId: "c1" }]),
+      "",
+    );
+    expect(out).toEqual([]);
+    expect(chunkFindMany).not.toHaveBeenCalled();
+  });
+
+  it("queries chunks scoped to course + studentUse + READY status", async () => {
+    chunkFindMany.mockResolvedValueOnce([]);
+    await validateAndShapeResources(
+      makeMaterials([{ chunkId: "c1" }, { chunkId: "c2" }]),
+      COURSE_ID,
+    );
+    expect(chunkFindMany).toHaveBeenCalledTimes(1);
+    const args = chunkFindMany.mock.calls[0]![0];
+    expect(args.where.id.in).toEqual(["c1", "c2"]);
+    expect(args.where.material.courseId).toBe(COURSE_ID);
+    expect(args.where.material.studentUse).toBe(true);
+    expect(args.where.material.processingStatus).toBe("READY");
+  });
+
+  it("drops chunkIds that don't validate, preserves Curator's order on the rest", async () => {
+    chunkFindMany.mockResolvedValueOnce([
+      {
+        id: "c2",
+        pageNumber: 10,
+        sectionTitle: "DB-Section",
+        material: { title: "Real Material" },
+      },
+    ]);
+    const out = await validateAndShapeResources(
+      makeMaterials([
+        { chunkId: "c1" }, // hallucinated → dropped
+        { chunkId: "c2" }, // valid → kept
+        { chunkId: "c3" }, // wrong-course → dropped
+      ]),
+      COURSE_ID,
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0]!.chunkId).toBe("c2");
+    expect(out[0]!.materialTitle).toBe("Real Material");
+  });
+
+  it("caps output at 3 even when the curator returned 6 valid chunks", async () => {
+    chunkFindMany.mockResolvedValueOnce(
+      Array.from({ length: 6 }, (_, i) => ({
+        id: `c${i + 1}`,
+        pageNumber: i + 1,
+        sectionTitle: `Sec ${i + 1}`,
+        material: { title: `Material ${i + 1}` },
+      })),
+    );
+    const out = await validateAndShapeResources(
+      makeMaterials(
+        Array.from({ length: 6 }, (_, i) => ({ chunkId: `c${i + 1}` })),
+      ),
+      COURSE_ID,
+    );
+    expect(out).toHaveLength(3);
+    expect(out.map((r) => r.chunkId)).toEqual(["c1", "c2", "c3"]);
+  });
+
+  it("builds displayLabel as 'Material · Section' when section exists, falls back to material alone", async () => {
+    chunkFindMany.mockResolvedValueOnce([
+      {
+        id: "c1",
+        pageNumber: 1,
+        sectionTitle: "§4.2",
+        material: { title: "Loops" },
+      },
+      {
+        id: "c2",
+        pageNumber: 2,
+        sectionTitle: null,
+        material: { title: "Solo Material" },
+      },
+    ]);
+    const out = await validateAndShapeResources(
+      makeMaterials([{ chunkId: "c1" }, { chunkId: "c2" }]),
+      COURSE_ID,
+    );
+    expect(out[0]!.displayLabel).toBe("Loops · §4.2");
+    expect(out[1]!.displayLabel).toBe("Solo Material");
+  });
+
+  it("dedupes duplicate candidate chunkIds before querying", async () => {
+    chunkFindMany.mockResolvedValueOnce([
+      {
+        id: "c1",
+        pageNumber: 1,
+        sectionTitle: "§1",
+        material: { title: "M" },
+      },
+    ]);
+    await validateAndShapeResources(
+      makeMaterials([{ chunkId: "c1" }, { chunkId: "c1" }]),
+      COURSE_ID,
+    );
+    expect(chunkFindMany).toHaveBeenCalledTimes(1);
+    const args = chunkFindMany.mock.calls[0]![0];
+    expect(args.where.id.in).toEqual(["c1"]);
+  });
+
+  it("truncates relevanceReason to ≤280 chars", async () => {
+    chunkFindMany.mockResolvedValueOnce([
+      {
+        id: "c1",
+        pageNumber: 1,
+        sectionTitle: "§1",
+        material: { title: "M" },
+      },
+    ]);
+    const longReason = "x".repeat(400);
+    const materials: CuratorOutput["materials"] = [
+      {
+        chunkId: "c1",
+        materialTitle: "M",
+        sectionTitle: "§1",
+        snippet: "snippet",
+        relevanceReason: longReason,
+      },
+    ];
+    const out = await validateAndShapeResources(materials, COURSE_ID);
+    expect(out[0]!.relevanceReason.length).toBeLessThanOrEqual(280);
   });
 });
 

@@ -17,6 +17,7 @@ import {
 } from "./phase-policy";
 import { runCouncilSession } from "../council/session";
 import type { AtlasConductorOutput } from "../definitions/atlas-conductor";
+import type { ResourceRef } from "@/lib/types/path";
 
 /**
  * Director runner — Phase 1 entry point.
@@ -69,6 +70,12 @@ export type DirectorPlanResult = {
    *  persisted, when applicable. Lets callers (e.g. the new GET
    *  /api/study-plan endpoint) skip a re-query. */
   recommendationId?: string;
+  /** V2 — validated grounded resources the Curator pinned (up to 3),
+   *  empty when Curator skipped/failed/timed out or no chunkId
+   *  survived validation. Same shape as `StudyPlanRecommendation.resources`.
+   *  Threaded through `intelligence-layer` into `ConductorReasoning`
+   *  so ReasoningDrawer can render the "Refer back to" rail. */
+  resources?: ResourceRef[];
 };
 
 /**
@@ -244,6 +251,7 @@ export async function getDirectorPlan(opts: {
   // the legacy shape unchanged.
   let conductorOutput: AtlasConductorOutput | undefined;
   let recommendationId: string | undefined;
+  let resources: ResourceRef[] | undefined;
   if (isCouncilSessionV1Enabled()) {
     try {
       const diagnosticianInput = await maybeBuildDiagnosticianInputForPath({
@@ -265,6 +273,7 @@ export async function getDirectorPlan(opts: {
       });
       conductorOutput = session.conductorOutput;
       recommendationId = session.recommendationId;
+      resources = session.resources;
     } catch (err) {
       // V1 fail-safe: any council error → carry on with the legacy
       // payload. Legacy surfaces continue to work; only the new
@@ -285,6 +294,7 @@ export async function getDirectorPlan(opts: {
     upcomingClass,
     conductorOutput,
     recommendationId,
+    resources,
   };
 }
 

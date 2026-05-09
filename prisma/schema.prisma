@@ -4985,6 +4985,15 @@ model StudyPlanRecommendation {
   /// AtlasConductorOutput.confidenceInsight.
   confidenceInsight    String?
 
+  /// V2 — up to 3 validated MaterialChunk-derived chips. Empty array
+  /// when Curator failed, returned no materials, or all chunkIds failed
+  /// validation (chunkId must belong to the same course, point at a
+  /// student-visible Material in READY processing state). Each entry:
+  /// { chunkId, materialTitle, sectionTitle, pageNumber, displayLabel,
+  ///   relevanceReason }. Read by ReasoningDrawer's "Refer back to"
+  /// section; never rendered when the array is empty.
+  resources            Json     @default("[]")
+
   status               String   @default("active")  // active | started | completed
   createdAt            DateTime @default(now())
   expiresAt            DateTime

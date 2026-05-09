@@ -62,6 +62,13 @@ export type PathViewModel = {
  * through PathViewModel. Lives here (not imported from agent
  * definitions) so the type graph stays cycle-free per the file's
  * design rules.
+ *
+ * V2 — extended with `resources`: up to 3 grounded MaterialChunk
+ * citations the Curator pinned and the persistence step validated
+ * (chunk belongs to the requested course, points at a student-visible
+ * Material in READY state). Empty array when Curator skipped, failed,
+ * or all chunkIds failed validation. ReasoningDrawer renders the
+ * "Refer back to" rail only when this is non-empty.
  */
 export type ConductorReasoning = {
   /** Headline narration. ≤280 chars. */
@@ -70,6 +77,30 @@ export type ConductorReasoning = {
   evidenceBullets: string[];
   /** Longer warm explanation. ≤400 chars. */
   studentSafeExplanation: string;
+  /** V2 — up to 3 validated grounded resources. Empty when none. */
+  resources?: ResourceRef[];
+};
+
+/**
+ * V2 — one validated grounded citation from the Curator. Persisted
+ * verbatim on `StudyPlanRecommendation.resources` (JSON column) and
+ * rendered as a `CitationChip` in the drawer's "Refer back to" rail.
+ *
+ * Validation rule (enforced at persist time in runCouncilSession):
+ * `chunkId` must resolve to a row in `material_chunks` whose parent
+ * `Material` has `courseId == ctx.courseId`, `studentUse == true`, and
+ * `processingStatus == "READY"`. IDs that fail validation are dropped.
+ */
+export type ResourceRef = {
+  chunkId: string;
+  materialTitle: string;
+  /** Section heading on the chunk (or material's section index entry). */
+  sectionTitle: string | null;
+  pageNumber: number | null;
+  /** Pre-formatted "Material · §section" label for the chip. */
+  displayLabel: string;
+  /** Curator's one-line "why this material fits". ≤280 chars. */
+  relevanceReason: string;
 };
 
 export type MemoryWhisperEntry = {

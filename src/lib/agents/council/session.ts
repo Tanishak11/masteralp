@@ -5,8 +5,11 @@ import { atlasConductorAgent } from "../definitions/atlas-conductor";
 import type { AtlasConductorOutput } from "../definitions/atlas-conductor";
 import { diagnosticianAgent } from "../definitions/council/diagnostician";
 import type { DiagnosticianOutput } from "../definitions/council/diagnostician";
+import { curatorAgent } from "../definitions/council/curator";
+import type { CuratorOutput } from "../definitions/council/curator";
 import type { PathPlannerOutput } from "../definitions/path-planner";
 import type { AgentContext, AgentTrace } from "../types";
+import type { ResourceRef } from "@/lib/types/path";
 import {
   COUNCIL_AGENT_DISPLAY_NAMES,
   STUDENT_FACING_BANNED_TOKENS,
@@ -25,21 +28,29 @@ import {
  *
  * V1 contract: Tactician's pick is GIVEN (the caller has already run
  * Tactician on the existing hot path — we never delay it). We:
- *   1. Optionally fire Diagnostician in parallel with whatever else the
- *      caller is doing (the caller passes us the Diagnostician input
- *      pre-built or sets it to null to skip).
- *   2. Build a CouncilContribution array from Tactician's output + the
- *      Diagnostician output (when present + successful).
+ *   1. Fire Diagnostician + Curator in parallel (both fail-soft).
+ *      Diagnostician fires only when the caller built input for it.
+ *      Curator fires whenever Tactician picked a concept.
+ *   2. Build a CouncilContribution array from Tactician's output +
+ *      whichever specialists succeeded.
  *   3. Call Atlas Conductor synchronously on the assembled session.
  *   4. Validate the Conductor output for "no agent names in student-
  *      facing fields" + drop attributions that don't trace to a real
  *      contribution.
- *   5. Persist CouncilSession + StudyPlanRecommendation rows.
- *   6. Return the recommendation id + the conductor output.
+ *   5. Validate Curator's chunkIds against the requested course +
+ *      student-visibility + processing status. Take up to 3.
+ *   6. Persist CouncilSession + StudyPlanRecommendation rows.
+ *   7. Return the recommendation id + the conductor output + the
+ *      validated resources (so callers can render the chip rail
+ *      without re-querying).
  *
  * Failure modes:
  *   - Diagnostician errors / times out → log, carry on Tactician-only.
  *     Conductor synthesizes a shorter explanation per its prompt.
+ *   - Curator errors / times out → log, carry on without grounded
+ *     materials. `resources` is empty; the drawer hides the rail.
+ *   - Curator returns chunkIds that don't validate → drop them; if
+ *     none survive, `resources` is empty.
  *   - Conductor errors → DON'T persist anything; the caller falls back
  *     to legacy `getDirectorPlan` behavior (the flag-off path).
  *   - DB persist errors → throw; the caller treats it as a refresh
@@ -85,11 +96,25 @@ export async function runCouncilSession(
 ): Promise<CouncilSessionResult> {
   const startedAt = Date.now();
   const surface = input.surface ?? "path-hero";
+  const courseId = input.ctx.courseId ?? "";
 
-  // ─── 1. Fire Diagnostician (when input present) ────────────
-  // Wrap with a soft 1500ms timeout so a slow Diagnostician never holds
-  // the Conductor synthesis hostage. Failure or timeout → null brief →
-  // Conductor synthesizes Tactician-only.
+  // ─── 1. Fire Diagnostician + Curator in parallel ──────────────
+  //
+  // Both are specialists feeding the Conductor; neither depends on the
+  // other. Each is wrapped in its own withTimeout + .catch(()=>null) so
+  // a failure in one branch never cancels the other and never breaks
+  // the Conductor synthesis. We use Promise.all here only because both
+  // promises are guaranteed to resolve (their .catch turns rejection
+  // into null) — Promise.allSettled would be redundant.
+  //
+  // Diagnostician: fires only when the caller built input for it (the
+  // signal-digest trigger lives in the caller). 1500ms cap.
+  //
+  // Curator (V2): fires only when Tactician picked a concept; uses a
+  // 2000ms cap (slightly looser than Diagnostician — Curator runs a
+  // tool-loop). Failure or timeout → no Curator contribution and
+  // empty resources; UI hides the rail.
+
   const diagnosticianPromise: Promise<{
     output: DiagnosticianOutput;
     trace: AgentTrace;
@@ -103,7 +128,7 @@ export async function runCouncilSession(
             ctx: input.ctx,
             input: {
               studentId: input.ctx.studentId,
-              courseId: input.ctx.courseId ?? "",
+              courseId,
               conceptId: input.diagnosticianInput!.conceptId,
               recentResponses: input.diagnosticianInput!.recentResponses,
             },
@@ -120,7 +145,7 @@ export async function runCouncilSession(
           "runCouncilSession: diagnostician failed/timed out; carrying on Tactician-only",
           {
             studentId: input.ctx.studentId,
-            courseId: input.ctx.courseId,
+            courseId,
             error: err instanceof Error ? err.message : String(err),
           },
         );
@@ -128,7 +153,50 @@ export async function runCouncilSession(
       })
     : Promise.resolve(null);
 
-  const diagnosticianResult = await diagnosticianPromise;
+  const curatorConceptId = input.tacticianOutput.bestNextAction.conceptId;
+  const curatorPromise: Promise<{
+    output: CuratorOutput;
+    trace: AgentTrace;
+    durationMs: number;
+  } | null> = curatorConceptId && courseId
+    ? withTimeout(
+        (async () => {
+          const tStart = Date.now();
+          const r = await councilCall({
+            agent: curatorAgent,
+            ctx: input.ctx,
+            input: {
+              studentId: input.ctx.studentId,
+              courseId,
+              conceptId: curatorConceptId,
+              intentHint: buildCuratorIntentHint(input.tacticianOutput),
+              strategy: null,
+            },
+          });
+          return {
+            output: r.output,
+            trace: r.trace,
+            durationMs: Date.now() - tStart,
+          };
+        })(),
+        2000,
+      ).catch((err) => {
+        logger.warn(
+          "runCouncilSession: curator failed/timed out; carrying on without grounded resources",
+          {
+            studentId: input.ctx.studentId,
+            courseId,
+            error: err instanceof Error ? err.message : String(err),
+          },
+        );
+        return null;
+      })
+    : Promise.resolve(null);
+
+  const [diagnosticianResult, curatorResult] = await Promise.all([
+    diagnosticianPromise,
+    curatorPromise,
+  ]);
 
   // ─── 2. Assemble the CouncilContribution array ─────────────
   const contributions: AnyCouncilContribution[] = [];
@@ -158,10 +226,42 @@ export async function runCouncilSession(
     });
   }
 
+  // V2 — Curator contribution + validated grounded resources. We
+  // validate chunk IDs against the requested course BEFORE adding the
+  // contribution: if every chunkId fails validation, we drop the
+  // contribution entirely (the Conductor has nothing to ground in,
+  // so adding a "Curator pinned 0 sections" brief would just bloat
+  // the prompt without changing the synthesis).
+  let validatedResources: ResourceRef[] = [];
+  if (curatorResult) {
+    validatedResources = await validateAndShapeResources(
+      curatorResult.output.materials,
+      courseId,
+    );
+    if (validatedResources.length > 0) {
+      const curBrief = buildCuratorBrief(validatedResources);
+      contributions.push({
+        agentId: "curator",
+        agentDisplayName: COUNCIL_AGENT_DISPLAY_NAMES.curator,
+        brief: curBrief.brief,
+        confidence: curBrief.confidence,
+        output: curatorResult.output,
+        durationMs: curatorResult.durationMs,
+        trace: curatorResult.trace,
+      });
+    } else {
+      logger.info("runCouncilSession: curator returned no validated chunks", {
+        studentId: input.ctx.studentId,
+        courseId,
+        candidateChunkCount: curatorResult.output.materials.length,
+      });
+    }
+  }
+
   // ─── 3. Call Atlas Conductor ──────────────────────────────
   const conductorInput = {
     studentId: input.ctx.studentId,
-    courseId: input.ctx.courseId ?? "",
+    courseId,
     capstoneEvent: input.capstoneEvent,
     tacticianPick: {
       title: input.tacticianOutput.bestNextAction.title.slice(0, 120),
@@ -203,7 +303,7 @@ export async function runCouncilSession(
   if (droppedAttributions.length > 0) {
     logger.warn("atlas-conductor.attribution.dropped", {
       studentId: input.ctx.studentId,
-      courseId: input.ctx.courseId,
+      courseId,
       droppedAgentIds: droppedAttributions,
     });
   }
@@ -220,7 +320,7 @@ export async function runCouncilSession(
   if (leak) {
     logger.warn("atlas-conductor.banned-token-leak", {
       studentId: input.ctx.studentId,
-      courseId: input.ctx.courseId,
+      courseId,
       token: leak.token,
       sample: leak.sample,
     });
@@ -239,7 +339,7 @@ export async function runCouncilSession(
   const persistedSession = await db.councilSession.create({
     data: {
       studentId: input.ctx.studentId,
-      courseId: input.ctx.courseId ?? "",
+      courseId,
       surface,
       contributions: contributions as unknown as object,
       conductorOutput: sanitizedOutput as unknown as object,
@@ -257,7 +357,7 @@ export async function runCouncilSession(
   const recommendation = await db.studyPlanRecommendation.create({
     data: {
       studentId: input.ctx.studentId,
-      courseId: input.ctx.courseId ?? "",
+      courseId,
       councilSessionId: persistedSession.id,
       title: sanitizedOutput.nextBestAction.title,
       summary: sanitizedOutput.nextBestAction.body,
@@ -267,6 +367,7 @@ export async function runCouncilSession(
       reasoningCard: sanitizedOutput.reasoningCard as unknown as object,
       misconceptionInsight: sanitizedOutput.misconceptionInsight,
       confidenceInsight: sanitizedOutput.confidenceInsight,
+      resources: validatedResources as unknown as object,
       status: "active",
       expiresAt,
     },
@@ -274,12 +375,13 @@ export async function runCouncilSession(
 
   logger.info("runCouncilSession: assembled", {
     studentId: input.ctx.studentId,
-    courseId: input.ctx.courseId,
+    courseId,
     sessionId: persistedSession.id,
     recommendationId: recommendation.id,
     agentsCalled: contributions.map((c) => c.agentId),
     durationMs: totalDurationMs,
     droppedAttributionCount: droppedAttributions.length,
+    resourceCount: validatedResources.length,
   });
 
   return {
@@ -289,6 +391,7 @@ export async function runCouncilSession(
     contributions,
     costUsd: totalCostUsd,
     durationMs: totalDurationMs,
+    resources: validatedResources,
   };
 }
 
@@ -352,6 +455,118 @@ export function buildDiagnosticianBrief(out: DiagnosticianOutput): {
     brief: "No specific misconception pattern surfaced from recent responses.",
     confidence: 0.3,
   };
+}
+
+/**
+ * Build the Curator's `intentHint` — a free-form retrieval bias string
+ * the agent uses to favor materials that fit Tactician's chosen action.
+ * Capped at 280 chars (Curator's input schema cap).
+ */
+export function buildCuratorIntentHint(out: PathPlannerOutput): string {
+  const a = out.bestNextAction;
+  const hint = `Help with: ${a.title}. Why: ${a.why.summary}`;
+  return truncate(hint, 280);
+}
+
+/**
+ * Build a one-line brief for the Curator's contribution. The brief
+ * describes WHICH grounded materials Curator pinned (post-validation,
+ * so cross-course / hallucinated chunkIds are already gone). The
+ * Conductor's prompt uses this to surface a single section-citing
+ * evidence bullet — the bullet text itself is generated by the model,
+ * NOT pulled from the brief verbatim.
+ *
+ * Confidence: 0.8 when at least one chunk validated (the Curator did
+ * its job); 0.4 fallback otherwise (kept for symmetry with other
+ * brief builders, though this branch is unreachable in production
+ * because runCouncilSession only calls buildCuratorBrief when
+ * `validated.length > 0`).
+ */
+export function buildCuratorBrief(validated: ResourceRef[]): {
+  brief: string;
+  confidence: number;
+} {
+  if (validated.length === 0) {
+    return {
+      brief: "No grounded materials available for this concept yet.",
+      confidence: 0.4,
+    };
+  }
+  const labels = validated.map((r) => `'${truncate(r.displayLabel, 60)}'`).join(", ");
+  const brief = `Pinned ${validated.length} grounded section${
+    validated.length === 1 ? "" : "s"
+  }: ${labels}`;
+  return { brief: truncate(brief, 200), confidence: 0.8 };
+}
+
+/**
+ * V2 — chunk-ID validator. Curator's `materials` array contains
+ * chunkIds chosen by the model after a retrieve_material tool call.
+ * Even though that tool already filters by audience="student" and the
+ * caller scoped retrieval to the course's materials, defense in depth:
+ * re-verify every chunkId at persist time. The model's tool loop CAN
+ * fabricate chunkIds, and a stale chunk (e.g., a Material the
+ * professor flipped to studentUse=false yesterday) shouldn't sneak
+ * into the persisted recommendation.
+ *
+ * Validation rule:
+ *   - chunk row exists in MaterialChunk
+ *   - chunk.material.courseId === requested courseId
+ *   - chunk.material.studentUse === true
+ *   - chunk.material.processingStatus === READY
+ * Drop everything that doesn't satisfy ALL four.
+ *
+ * Then take the FIRST 3 surviving entries (preserve Curator's ranking
+ * — it sorted by relevance) and shape them into ResourceRef objects
+ * the drawer can render directly.
+ */
+export async function validateAndShapeResources(
+  curatorMaterials: CuratorOutput["materials"],
+  courseId: string,
+): Promise<ResourceRef[]> {
+  if (curatorMaterials.length === 0 || !courseId) return [];
+
+  const candidateIds = Array.from(
+    new Set(curatorMaterials.map((m) => m.chunkId).filter(Boolean)),
+  );
+  if (candidateIds.length === 0) return [];
+
+  const valid = await db.materialChunk.findMany({
+    where: {
+      id: { in: candidateIds },
+      material: {
+        courseId,
+        studentUse: true,
+        processingStatus: "READY",
+      },
+    },
+    select: {
+      id: true,
+      pageNumber: true,
+      sectionTitle: true,
+      material: { select: { title: true } },
+    },
+  });
+
+  const byId = new Map(valid.map((c) => [c.id, c]));
+  const out: ResourceRef[] = [];
+  for (const m of curatorMaterials) {
+    if (out.length >= 3) break;
+    const chunk = byId.get(m.chunkId);
+    if (!chunk) continue;
+    const sectionTitle = chunk.sectionTitle ?? m.sectionTitle ?? null;
+    out.push({
+      chunkId: m.chunkId,
+      materialTitle: chunk.material.title,
+      sectionTitle,
+      pageNumber: chunk.pageNumber ?? null,
+      displayLabel: sectionTitle
+        ? `${chunk.material.title} · ${sectionTitle}`
+        : chunk.material.title,
+      relevanceReason: m.relevanceReason.slice(0, 280),
+    });
+  }
+  return out;
 }
 
 // ─── Lint / safety helpers ───────────────────────────────────────

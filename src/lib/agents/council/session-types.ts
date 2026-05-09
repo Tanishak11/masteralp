@@ -1,8 +1,10 @@
 import type { z } from "zod/v4";
 import type { AgentTrace } from "../types";
 import type { DiagnosticianOutput } from "../definitions/council/diagnostician";
+import type { CuratorOutput } from "../definitions/council/curator";
 import type { PathPlannerOutput } from "../definitions/path-planner";
 import type { AtlasConductorOutput } from "../definitions/atlas-conductor";
+import type { ResourceRef } from "@/lib/types/path";
 
 /**
  * Council Session — V1 typed transcript.
@@ -70,7 +72,7 @@ export type CouncilAgentId =
 export type AnyCouncilContribution =
   | CouncilContribution<"diagnostician", DiagnosticianOutput>
   | CouncilContribution<"tactician", PathPlannerOutput>
-  | CouncilContribution<"curator", unknown>
+  | CouncilContribution<"curator", CuratorOutput>
   | CouncilContribution<"strategist", unknown>
   | CouncilContribution<"coach", unknown>
   | CouncilContribution<"verifier", unknown>
@@ -107,6 +109,13 @@ export type CouncilSessionResult = {
   contributions: AnyCouncilContribution[];
   costUsd: number;
   durationMs: number;
+  /// V2 — validated grounded resources persisted on the recommendation
+  /// row (`StudyPlanRecommendation.resources`). Empty when Curator
+  /// skipped, failed, returned no materials, or all chunkIds failed
+  /// validation. Mirrored back in the runner's DirectorPlanResult so
+  /// the intelligence-layer can build `ConductorReasoning.resources`
+  /// without re-querying.
+  resources: ResourceRef[];
 };
 
 /**

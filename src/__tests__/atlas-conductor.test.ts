@@ -292,4 +292,54 @@ describe("findBannedTokenLeak (post-output lint)", () => {
     });
     expect(findBannedTokenLeak(out)).toBeNull();
   });
+
+  // V2 — Curator is the new contributor most likely to leak. The
+  // Conductor prompt's V2 directive explicitly avoids the word
+  // "Curator" so the model isn't primed to echo it, but the lint
+  // check is the safety net.
+  it("flags 'Curator' in an evidence bullet (V2 grounding leak)", () => {
+    const out = makeOutput({
+      reasoningCard: {
+        whyThis: "Atlas picked this.",
+        evidenceBullets: [
+          "Curator pinned Section 4.2 of your textbook.",
+        ],
+        studentSafeExplanation: "Atlas picked this because of recent attempts.",
+      },
+    });
+    const leak = findBannedTokenLeak(out);
+    expect(leak).not.toBeNull();
+    expect(leak!.token).toBe("curator");
+  });
+
+  it("accepts a clean V2 grounding bullet that names the section, not the agent", () => {
+    const out = makeOutput({
+      reasoningCard: {
+        whyThis: "Atlas picked this.",
+        evidenceBullets: [
+          "You missed 3 recent loop questions.",
+          "Section 4.2 of your textbook covers what tripped you up.",
+        ],
+        studentSafeExplanation:
+          "Atlas picked this because your recent attempts on loops stumbled in the same way; Section 4.2 in your textbook is the cleanest place to repair it.",
+      },
+    });
+    expect(findBannedTokenLeak(out)).toBeNull();
+  });
+});
+
+describe("Atlas Conductor V2 system prompt safety", () => {
+  it("never writes the agent name 'Curator' inside the prompt body (avoids prime-and-echo)", () => {
+    // The system prompt SHOWS "Curator" in the BAD-bullet list (so the
+    // model knows to avoid it). What it must NOT do is use "Curator"
+    // in a directive the model would echo back. We assert the V2
+    // grounding directive is phrased without naming the agent.
+    const prompt = atlasConductorAgent.systemPrompt;
+    expect(prompt).toMatch(/GROUNDED CITATIONS:/);
+    // The directive paragraph (between "GROUNDED CITATIONS:" and the
+    // next blank line / end of section) must not name the Curator.
+    const idx = prompt.indexOf("GROUNDED CITATIONS:");
+    const tail = prompt.slice(idx, idx + 600);
+    expect(tail.toLowerCase()).not.toMatch(/\bcurator\b/);
+  });
 });
