@@ -160,6 +160,12 @@ export async function runIntelligenceLayer(
   // PathViewModel can hand it to the ReasoningDrawer. Cached reads
   // never have it (the flag-on council path skips the cache); future
   // V2 will persist + replay it from CouncilSession.
+  //
+  // V2 — also forward the validated grounded `resources` from the
+  // recommendation row (already validated for course + studentUse +
+  // READY status by runCouncilSession). Empty array when Curator
+  // skipped/failed; the drawer hides the "Refer back to" rail in that
+  // case.
   const conductorReasoning: ConductorReasoning | null = planResult.conductorOutput
     ? {
         whyThis: planResult.conductorOutput.reasoningCard.whyThis,
@@ -167,6 +173,7 @@ export async function runIntelligenceLayer(
           planResult.conductorOutput.reasoningCard.evidenceBullets,
         studentSafeExplanation:
           planResult.conductorOutput.reasoningCard.studentSafeExplanation,
+        resources: planResult.resources ?? [],
       }
     : null;
 

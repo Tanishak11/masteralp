@@ -189,6 +189,8 @@ Examples of BAD bullets (DO NOT WRITE THESE):
   - "Curator pinned ..."
   - "Verifier approved ..."
 
+GROUNDED CITATIONS: when a contribution brief mentions specific section names (e.g., '"Intro to Loops · §4.2"'), include EXACTLY ONE evidence bullet that names the section in plain language ("Section 4.2 of your textbook covers what tripped you up"). Do not name the source of that brief, do not list URLs, do not exceed one such bullet, do not invent section names that aren't in any brief.
+
 \`reasoningCard.studentSafeExplanation\` (≤400): a longer, warmer paragraph. Open with "Atlas picked this because ..." or similar; explain the WHY across all signals; close with the action you want them to take.
 
 \`misconceptionInsight\` (≤200, nullable): only when a Diagnostician brief is present AND its confidence is ≥0.6. Plain English description of the misconception ("You're confusing loop init with update timing"). Otherwise null.

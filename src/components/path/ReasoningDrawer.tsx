@@ -6,6 +6,7 @@ import type { PathViewModel } from "@/lib/types/path";
 
 import { AgentTraceJSON } from "./AgentTraceJSON";
 import { AlternativeActionRow } from "./AlternativeActionRow";
+import { MaterialReferenceButton } from "./analysis-card/MaterialReferenceButton";
 import { CounterfactualToggle } from "./CounterfactualToggle";
 import { PredictiveSparkline } from "./PredictiveSparkline";
 import { ReasoningChain } from "./ReasoningChain";
@@ -80,6 +81,12 @@ export function ReasoningDrawer({
            *   - Longer "studentSafeExplanation" paragraph
            * Both already lint-checked by runCouncilSession before
            * persisting; nothing student-visible references the council.
+           *
+           * V2 — when `resources` is non-empty, also renders the
+           * "Refer back to" rail (up to 3 chips). Each chunkId in
+           * `resources` is already validated by runCouncilSession to
+           * belong to this course's student-visible Materials in
+           * READY processing state. Hidden when empty.
            */
           <section className="flex flex-col gap-4">
             {conductor.evidenceBullets.length > 0 ? (
@@ -102,6 +109,27 @@ export function ReasoningDrawer({
               <p className="text-sm leading-relaxed text-muted-foreground">
                 {conductor.studentSafeExplanation}
               </p>
+            ) : null}
+            {conductor.resources && conductor.resources.length > 0 ? (
+              <div className="flex flex-col gap-2">
+                <h3 className="text-[11px] font-medium uppercase tracking-[0.14em] text-muted-foreground">
+                  Refer back to
+                </h3>
+                <div className="flex flex-col gap-2">
+                  {conductor.resources.map((r) => (
+                    <MaterialReferenceButton
+                      key={r.chunkId}
+                      chip={{
+                        chunkId: r.chunkId,
+                        materialTitle: r.materialTitle,
+                        pageNumber: r.pageNumber ?? undefined,
+                        slideIndex: undefined,
+                        displayLabel: r.displayLabel,
+                      }}
+                    />
+                  ))}
+                </div>
+              </div>
             ) : null}
           </section>
         ) : (
