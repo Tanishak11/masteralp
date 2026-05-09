@@ -40,6 +40,36 @@ export type PathViewModel = {
   horizon: HorizonItem[];
   /** Plan §3 Part 4 — single highest-confidence AgentMemory entry. */
   topMemoryEntry: MemoryWhisperEntry | null;
+  /**
+   * V1 — Atlas Conductor reasoning card, surfaced when the council
+   * session ran (ATLAS_COUNCIL_SESSION_V1 on, fresh refresh succeeded).
+   *
+   * When non-null, ReasoningDrawer renders the council-grade
+   * `evidenceBullets` and `studentSafeExplanation` instead of the
+   * synthetic `reasoningChain.rows`. The synthetic rows remain the
+   * fallback when this is null/undefined (legacy hot path or council
+   * errored).
+   *
+   * Strict rule: every string here is **student-facing**. It never
+   * contains agent names — the runCouncilSession lint rejects outputs
+   * that leak them. ReasoningDrawer renders these fields verbatim.
+   */
+  conductorReasoning?: ConductorReasoning | null;
+};
+
+/**
+ * V1 — slimmed view of AtlasConductorOutput.reasoningCard threaded
+ * through PathViewModel. Lives here (not imported from agent
+ * definitions) so the type graph stays cycle-free per the file's
+ * design rules.
+ */
+export type ConductorReasoning = {
+  /** Headline narration. ≤280 chars. */
+  whyThis: string;
+  /** Plain-English evidence bullets (NO agent names). Each ≤120 chars. */
+  evidenceBullets: string[];
+  /** Longer warm explanation. ≤400 chars. */
+  studentSafeExplanation: string;
 };
 
 export type MemoryWhisperEntry = {

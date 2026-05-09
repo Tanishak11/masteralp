@@ -4912,3 +4912,86 @@ model AuditLog {
   @@index([action, createdAt])
   @@map("audit_logs")
 }
+
+/// Council Session — one row per real Atlas Conductor synthesis run.
+///
+/// V1 records the typed "expert briefs" each contributing council agent
+/// produced for a Study Plan recommendation, plus the Conductor's final
+/// synthesis. This is the audit/replay trail; never exposed to students.
+///
+/// V1 only fires from the Path-hero surface, only at the Smart-Refresh
+/// tier, and only when ATLAS_COUNCIL_SESSION_V1 is on. The flag-off path
+/// keeps using DirectorState.currentPlan unchanged.
+///
+/// Schema is intentionally sparse — fields like `tier`, `triggerType`,
+/// `inputSnapshot`, `flagged` were cut from V1 per the challenge doc and
+/// will be added back when a query needs them (V2+).
+model CouncilSession {
+  id              String   @id @default(cuid())
+  studentId       String
+  courseId        String
+  /// V1: always "path-hero". Future: "in-session" | "today".
+  surface         String
+  /// Typed CouncilContribution[] — see src/lib/agents/council/session-types.ts.
+  /// Each entry: { agentId, agentDisplayName, brief, confidence, output, durationMs, trace }.
+  contributions   Json
+  /// AtlasConductorOutput — the final student-facing synthesis.
+  conductorOutput Json
+  costUsd         Decimal  @default(0) @db.Decimal(10, 6)
+  durationMs      Int
+  /// Snake-case ids of agents whose briefs landed in `contributions`,
+  /// in dispatch order. Useful for /ops queries without parsing JSON.
+  agentsCalled    String[] @default([])
+  createdAt       DateTime @default(now())
+
+  recommendation  StudyPlanRecommendation?
+
+  @@index([studentId, courseId, createdAt])
+  @@map("council_sessions")
+}
+
+/// Student-facing Study Plan recommendation — the row the
+/// /api/study-plan/:courseId endpoint hydrates from.
+///
+/// 1:1 with CouncilSession. The FK lives here so the relation is
+/// one-directional in storage (no circular FK dance during inserts).
+///
+/// V1 ships: title + summary + estimatedMinutes + successCriteria for
+/// "today's best move", plus the embedded studyPlan / reasoningCard
+/// JSON. `resources`, `confidence`, `startCtaLabel`, `completedAt` and
+/// `lastRecommendationId` on DirectorState were cut from V1 per the
+/// challenge doc (re-add when a query needs them).
+model StudyPlanRecommendation {
+  id                   String   @id @default(cuid())
+  studentId            String
+  courseId             String
+  councilSessionId     String   @unique
+
+  /// AtlasConductorOutput.nextBestAction.title — "Today's best move" headline.
+  title                String
+  /// AtlasConductorOutput.nextBestAction.body — short student-facing prose.
+  summary              String
+  estimatedMinutes     Int
+  /// AtlasConductorOutput.nextBestAction.successCriteria.
+  successCriteria      String
+
+  /// AtlasConductorOutput.studyPlan (embedded). V1 only fills today's
+  /// entry; multi-day plan is V2 work.
+  studyPlan            Json
+  /// AtlasConductorOutput.reasoningCard (embedded).
+  reasoningCard        Json
+  /// AtlasConductorOutput.misconceptionInsight (one-line student-safe).
+  misconceptionInsight String?
+  /// AtlasConductorOutput.confidenceInsight.
+  confidenceInsight    String?
+
+  status               String   @default("active")  // active | started | completed
+  createdAt            DateTime @default(now())
+  expiresAt            DateTime
+  startedAt            DateTime?
+
+  councilSession       CouncilSession @relation(fields: [councilSessionId], references: [id], onDelete: Cascade)
+
+  @@index([studentId, courseId, status, expiresAt])
+  @@map("study_plan_recommendations")
+}

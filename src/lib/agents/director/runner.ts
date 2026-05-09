@@ -15,6 +15,8 @@ import {
   logPhaseDecisionOutcome,
   maybeApplyPhasePolicyOverride,
 } from "./phase-policy";
+import { runCouncilSession } from "../council/session";
+import type { AtlasConductorOutput } from "../definitions/atlas-conductor";
 
 /**
  * Director runner — Phase 1 entry point.
@@ -56,7 +58,28 @@ export type DirectorPlanResult = {
    *  every call (including cache hits) because lesson schedules change
    *  daily — they're not part of the cached plan. */
   upcomingClass: UpcomingClass | null;
+  /** V1 — populated only when ATLAS_COUNCIL_SESSION_V1 is on AND the
+   *  council synthesis succeeded on this fresh refresh. Legacy callers
+   *  ignore this field; the new study-plan service reads it. Cached
+   *  paths return undefined (the flag-on path skips the cache and
+   *  always generates a fresh recommendation row in V1 — kept simple
+   *  on purpose). */
+  conductorOutput?: AtlasConductorOutput;
+  /** V1 — id of the StudyPlanRecommendation row the council synthesis
+   *  persisted, when applicable. Lets callers (e.g. the new GET
+   *  /api/study-plan endpoint) skip a re-query. */
+  recommendationId?: string;
 };
+
+/**
+ * V1 feature flag for the Atlas Conductor council session. When unset
+ * or any value other than "1", `getDirectorPlan` keeps its legacy
+ * single-Tactician behavior verbatim. Mirrors the pattern used by
+ * ATLAS_EDU_TRACE_CAPTURE in src/lib/agents/orchestrator.ts.
+ */
+function isCouncilSessionV1Enabled(): boolean {
+  return process.env.ATLAS_COUNCIL_SESSION_V1 === "1";
+}
 
 /**
  * Soft TTL for the Director state. Longer than the legacy 30 min because
@@ -213,12 +236,55 @@ export async function getDirectorPlan(opts: {
     agentsCalled: [result.agentId],
   });
 
+  // ─── V1 — Atlas Conductor council session (flag-gated) ─────────
+  //
+  // Tactician's payload is already finalized + persisted above; this
+  // branch RUNS AFTER and never delays the legacy hot path. If the
+  // council synthesis fails or the flag is off, the function returns
+  // the legacy shape unchanged.
+  let conductorOutput: AtlasConductorOutput | undefined;
+  let recommendationId: string | undefined;
+  if (isCouncilSessionV1Enabled()) {
+    try {
+      const diagnosticianInput = await maybeBuildDiagnosticianInputForPath({
+        studentId,
+        courseId,
+        cachedSnapshot,
+      });
+      const session = await runCouncilSession({
+        ctx: {
+          studentId,
+          courseId,
+          universityId: opts.universityId ?? null,
+        },
+        tacticianOutput: payload,
+        tacticianTrace: result.trace,
+        diagnosticianInput,
+        capstoneEvent: deriveCapstoneFromUpcomingClass(upcomingClass),
+        surface: "path-hero",
+      });
+      conductorOutput = session.conductorOutput;
+      recommendationId = session.recommendationId;
+    } catch (err) {
+      // V1 fail-safe: any council error → carry on with the legacy
+      // payload. Legacy surfaces continue to work; only the new
+      // /api/study-plan path is affected.
+      logger.warn("getDirectorPlan: council session failed, returning legacy payload", {
+        studentId,
+        courseId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+    }
+  }
+
   return {
     payload,
     generatedAt: generatedAt.toISOString(),
     source: "director-fresh",
     trace: result.trace,
     upcomingClass,
+    conductorOutput,
+    recommendationId,
   };
 }
 
@@ -276,6 +342,156 @@ function durationFromTrace(trace: AgentTrace): number {
   const end = Date.parse(trace.completedAt);
   if (!Number.isFinite(start) || !Number.isFinite(end)) return 0;
   return Math.max(0, end - start);
+}
+
+/**
+ * V1 — derive a capstone event line ("Quiz on Thursday") from the next
+ * scheduled class meeting, when one exists. The Conductor surfaces this
+ * in the studyPlan section. Null when there's no upcoming class or the
+ * upcoming class isn't a graded event.
+ */
+function deriveCapstoneFromUpcomingClass(
+  upcomingClass: UpcomingClass | null,
+): string | null {
+  if (!upcomingClass) return null;
+  // Heuristic: surface only meetings that look like graded events. The
+  // existing UpcomingClass.kind values include "lecture" / "lab" /
+  // "exam" / "quiz" — we surface only the latter two as capstones.
+  const k = upcomingClass.kind.toLowerCase();
+  if (!k.includes("exam") && !k.includes("quiz") && !k.includes("test")) {
+    return null;
+  }
+  return `${upcomingClass.title} ${upcomingClass.whenLabel}`.slice(0, 120);
+}
+
+/**
+ * V1 — assemble the Diagnostician input for a Path-hero refresh, when
+ * the signal digest suggests it's worth running. Returns null when the
+ * signals look fine (Conductor synthesizes Tactician-only).
+ *
+ * Trigger: `consecutiveWrong >= 2` OR `recentAccuracy < 0.6`. Both come
+ * straight from DirectorState.workingMemory.signalDigest, the same
+ * source the Tactician already reads.
+ *
+ * The conceptId fed in is the most-recently-attempted concept on this
+ * (student, course) pair — found via a cheap AttemptResponse lookup.
+ * If we can't find one, we skip Diagnostician entirely (no concept =
+ * nothing for it to reason about).
+ */
+async function maybeBuildDiagnosticianInputForPath(args: {
+  studentId: string;
+  courseId: string;
+  cachedSnapshot: Awaited<ReturnType<typeof getDirectorState>>;
+}): Promise<
+  | {
+      conceptId: string;
+      recentResponses: Array<{
+        questionId: string;
+        isCorrect: boolean;
+        confidence:
+          | "VERY_LOW"
+          | "LOW"
+          | "MEDIUM"
+          | "HIGH"
+          | "VERY_HIGH"
+          | null;
+        timeMs: number | null;
+        errorTag: string | null;
+      }>;
+    }
+  | null
+> {
+  const digest = args.cachedSnapshot?.workingMemory?.signalDigest;
+  const consecWrong = digest?.consecutiveWrong ?? 0;
+  const recentAcc = digest?.recentAccuracy ?? null;
+  const triggered =
+    consecWrong >= 2 || (typeof recentAcc === "number" && recentAcc < 0.6);
+  if (!triggered) return null;
+
+  // Find the most-recent concept the student attempted in this course.
+  // We pull up to 40 recent responses scoped to this course (via the
+  // attempt → assessment → courseId join), pick the first non-null
+  // concept as our anchor, and pass through the up-to-20 most recent
+  // same-concept responses.
+  type ConfLevel =
+    | "VERY_LOW"
+    | "LOW"
+    | "MEDIUM"
+    | "HIGH"
+    | "VERY_HIGH";
+  let recent: Array<{
+    questionId: string;
+    isCorrect: boolean;
+    confidence: ConfLevel | null;
+    timeMs: number | null;
+    errorTag: string | null;
+    conceptId: string | null;
+  }> = [];
+  try {
+    const rows = await db.attemptResponse.findMany({
+      where: {
+        attempt: {
+          studentId: args.studentId,
+          assessment: { courseId: args.courseId },
+        },
+        // Only consider responses on questions tagged with at least one
+        // concept; concept-less questions (legacy / free-form) can't
+        // anchor a Diagnostician call.
+        question: { concepts: { some: {} } },
+      },
+      // AttemptResponse has no createdAt; order by the parent attempt's
+      // startedAt (desc) so "most recent" wins.
+      orderBy: { attempt: { startedAt: "desc" } },
+      take: 40,
+      select: {
+        questionId: true,
+        isCorrect: true,
+        confidence: true,
+        timeSpent: true,
+        errorTag: true,
+        question: {
+          select: {
+            concepts: { select: { conceptId: true }, take: 1 },
+          },
+        },
+      },
+    });
+    recent = rows.map((r) => ({
+      questionId: r.questionId,
+      isCorrect: r.isCorrect ?? false,
+      confidence: (r.confidence as ConfLevel | null) ?? null,
+      timeMs: r.timeSpent,
+      errorTag: r.errorTag,
+      conceptId: r.question?.concepts[0]?.conceptId ?? null,
+    }));
+  } catch (err) {
+    logger.warn("maybeBuildDiagnosticianInputForPath: query failed; skipping", {
+      studentId: args.studentId,
+      courseId: args.courseId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
+
+  const conceptId = recent.find((r) => r.conceptId)?.conceptId ?? null;
+  if (!conceptId) return null;
+
+  // Filter to responses on the same concept (Diagnostician's input
+  // schema accepts up to 20; passing only same-concept rows keeps the
+  // signal clean).
+  const sameConcept = recent.filter((r) => r.conceptId === conceptId);
+  if (sameConcept.length === 0) return null;
+
+  return {
+    conceptId,
+    recentResponses: sameConcept.slice(0, 20).map((r) => ({
+      questionId: r.questionId,
+      isCorrect: r.isCorrect,
+      confidence: r.confidence,
+      timeMs: r.timeMs,
+      errorTag: r.errorTag,
+    })),
+  };
 }
 
 /**

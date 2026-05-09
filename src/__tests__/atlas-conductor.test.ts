@@ -1,0 +1,295 @@
+import { describe, expect, it } from "vitest";
+import {
+  atlasConductorAgent,
+  atlasConductorInputSchema,
+  atlasConductorOutputSchema,
+  type AtlasConductorOutput,
+} from "@/lib/agents/definitions/atlas-conductor";
+import {
+  findBannedTokenLeak,
+} from "@/lib/agents/council/session";
+
+/**
+ * Atlas Conductor — V1 fixture-based tests.
+ *
+ * The Conductor itself is a model call we don't run in unit tests. What
+ * we DO test:
+ *   1. The agent definition stays correctly shaped.
+ *   2. The output schema accepts the V1 contract and rejects malformed
+ *      shapes.
+ *   3. The student-facing field paths (used by the lint check) actually
+ *      catch the banned tokens we promised to catch.
+ *   4. The banned-token regex is word-boundaried (so "tactical" doesn't
+ *      hit "tactician").
+ */
+
+describe("atlasConductorAgent definition", () => {
+  it("uses the canonical agent id 'atlas-conductor'", () => {
+    expect(atlasConductorAgent.id).toBe("atlas-conductor");
+  });
+
+  it("is a pure synthesizer: no tools, single turn, small token budget", () => {
+    expect(atlasConductorAgent.toolNames).toEqual([]);
+    expect(atlasConductorAgent.maxTurns).toBe(1);
+    expect(atlasConductorAgent.maxTokens).toBeLessThanOrEqual(1000);
+  });
+
+  it("does not write memory in V1", () => {
+    expect(atlasConductorAgent.memoryWriteTypes).toEqual([]);
+  });
+
+  it("reads only GOAL + PREFERENCE memory (for tone tuning)", () => {
+    expect(atlasConductorAgent.memoryReadTypes).toEqual(["GOAL", "PREFERENCE"]);
+  });
+
+  it("system prompt forbids agent-name leakage in student-facing fields", () => {
+    expect(atlasConductorAgent.systemPrompt).toMatch(/never use the words/i);
+    expect(atlasConductorAgent.systemPrompt).toMatch(/Diagnostician/);
+    expect(atlasConductorAgent.systemPrompt).toMatch(/Tactician/);
+  });
+
+  it("system prompt forbids fabricating contributions", () => {
+    expect(atlasConductorAgent.systemPrompt).toMatch(/never invent contributions/i);
+  });
+
+  it("instructs the agent to write a shorter explanation when only Tactician contributed", () => {
+    expect(atlasConductorAgent.systemPrompt).toMatch(/only Tactician contributed/i);
+  });
+});
+
+describe("atlasConductorInputSchema", () => {
+  it("accepts a minimal V1 input (Tactician only)", () => {
+    const input = {
+      studentId: "student-1",
+      courseId: "course-1",
+      capstoneEvent: null,
+      tacticianPick: {
+        title: "Repair loop tracing",
+        summary: "Recent loop questions show a pattern of confusion.",
+        estimatedMinutes: 12,
+        conceptName: "loops",
+        confidencePct: 75,
+      },
+      contributions: [
+        {
+          agentId: "tactician" as const,
+          agentDisplayName: "Tactician",
+          brief: "Picked loop-tracing repair (~12min, conf 75%)",
+          confidence: 0.75,
+        },
+      ],
+    };
+    const parsed = atlasConductorInputSchema.safeParse(input);
+    expect(parsed.success).toBe(true);
+  });
+
+  it("rejects empty contributions array", () => {
+    const input = {
+      studentId: "student-1",
+      courseId: "course-1",
+      capstoneEvent: null,
+      tacticianPick: {
+        title: "x",
+        summary: "y",
+        estimatedMinutes: 10,
+        conceptName: null,
+        confidencePct: 50,
+      },
+      contributions: [],
+    };
+    const parsed = atlasConductorInputSchema.safeParse(input);
+    expect(parsed.success).toBe(false);
+  });
+
+  it("rejects an agentId not in the V1 enum", () => {
+    const input = {
+      studentId: "student-1",
+      courseId: "course-1",
+      capstoneEvent: null,
+      tacticianPick: {
+        title: "x",
+        summary: "y",
+        estimatedMinutes: 10,
+        conceptName: null,
+        confidencePct: 50,
+      },
+      contributions: [
+        {
+          agentId: "fabricated-spy-agent",
+          agentDisplayName: "Fake",
+          brief: "I am not a real agent",
+          confidence: 0.9,
+        },
+      ],
+    };
+    const parsed = atlasConductorInputSchema.safeParse(input);
+    expect(parsed.success).toBe(false);
+  });
+});
+
+describe("atlasConductorOutputSchema", () => {
+  it("accepts a V1 output with no insights and no attributions", () => {
+    const out = {
+      nextBestAction: {
+        title: "Lock in the chain rule",
+        body: "Recent attempts show a stuck pattern. 12-minute repair gets you unblocked.",
+        estimatedMinutes: 12,
+        successCriteria: "Get 4/5 with confidence within one level.",
+      },
+      studyPlan: {
+        days: [
+          {
+            dayLabel: "Today",
+            dateIso: "2026-05-09",
+            focus: "Repair loop tracing",
+            estimatedMinutes: 12,
+          },
+        ],
+        capstoneEvent: null,
+      },
+      reasoningCard: {
+        whyThis: "Atlas picked this because your last few attempts on this stuck.",
+        evidenceBullets: ["You missed 3 recent questions on this concept."],
+        studentSafeExplanation:
+          "Atlas picked this because your recent attempts on this concept all stumbled in the same way.",
+      },
+      misconceptionInsight: null,
+      confidenceInsight: null,
+      attributions: [],
+    };
+    const parsed = atlasConductorOutputSchema.safeParse(out);
+    expect(parsed.success).toBe(true);
+  });
+
+  it("requires at least one studyPlan day", () => {
+    const out = {
+      nextBestAction: {
+        title: "x",
+        body: "y",
+        estimatedMinutes: 10,
+        successCriteria: "z",
+      },
+      studyPlan: { days: [], capstoneEvent: null },
+      reasoningCard: {
+        whyThis: "x",
+        evidenceBullets: [],
+        studentSafeExplanation: "x",
+      },
+      misconceptionInsight: null,
+      confidenceInsight: null,
+    };
+    const parsed = atlasConductorOutputSchema.safeParse(out);
+    expect(parsed.success).toBe(false);
+  });
+});
+
+describe("findBannedTokenLeak (post-output lint)", () => {
+  function makeOutput(overrides: Partial<AtlasConductorOutput>): AtlasConductorOutput {
+    return {
+      nextBestAction: {
+        title: "Lock in the chain rule",
+        body: "Recent attempts show a stuck pattern.",
+        estimatedMinutes: 12,
+        successCriteria: "Get 4/5.",
+      },
+      studyPlan: {
+        days: [
+          {
+            dayLabel: "Today",
+            dateIso: "2026-05-09",
+            focus: "Repair loop tracing",
+            estimatedMinutes: 12,
+          },
+        ],
+        capstoneEvent: null,
+      },
+      reasoningCard: {
+        whyThis: "Atlas picked this because your recent attempts stuck.",
+        evidenceBullets: ["You missed 3 recent questions on this concept."],
+        studentSafeExplanation:
+          "Atlas picked this because your recent attempts stumbled in the same way.",
+      },
+      misconceptionInsight: null,
+      confidenceInsight: null,
+      attributions: [],
+      ...overrides,
+    };
+  }
+
+  it("returns null on a clean output", () => {
+    expect(findBannedTokenLeak(makeOutput({}))).toBeNull();
+  });
+
+  it("flags 'Diagnostician' in studentSafeExplanation", () => {
+    const out = makeOutput({
+      reasoningCard: {
+        whyThis: "Atlas picked this.",
+        evidenceBullets: ["You missed 3 recent questions."],
+        studentSafeExplanation:
+          "The Diagnostician detected a misconception in your recent answers.",
+      },
+    });
+    const leak = findBannedTokenLeak(out);
+    expect(leak).not.toBeNull();
+    expect(leak!.token).toBe("diagnostician");
+  });
+
+  it("flags 'Tactician' in an evidence bullet", () => {
+    const out = makeOutput({
+      reasoningCard: {
+        whyThis: "Atlas picked this.",
+        evidenceBullets: ["The Tactician chose this concept."],
+        studentSafeExplanation: "Atlas picked this because of recent attempts.",
+      },
+    });
+    const leak = findBannedTokenLeak(out);
+    expect(leak).not.toBeNull();
+    expect(leak!.token).toBe("tactician");
+  });
+
+  it("flags 'Coach' in misconceptionInsight", () => {
+    const out = makeOutput({
+      misconceptionInsight: "Coach noticed you're confusing loop init with update timing.",
+    });
+    const leak = findBannedTokenLeak(out);
+    expect(leak).not.toBeNull();
+    expect(leak!.token).toBe("coach");
+  });
+
+  it("flags 'Council' in nextBestAction.body (synonym ban)", () => {
+    const out = makeOutput({
+      nextBestAction: {
+        title: "Lock in the chain rule",
+        body: "Atlas's council recommends a 12-minute repair drill.",
+        estimatedMinutes: 12,
+        successCriteria: "Get 4/5.",
+      },
+    });
+    const leak = findBannedTokenLeak(out);
+    expect(leak).not.toBeNull();
+    expect(leak!.token).toBe("council");
+  });
+
+  it("does NOT flag unrelated words containing a substring (word-boundary)", () => {
+    // 'tactical' contains 'tactic' but not 'tactician' as a whole word.
+    const out = makeOutput({
+      nextBestAction: {
+        title: "Tactical thinking time",
+        body: "Take a calm tactical pass through the worked example.",
+        estimatedMinutes: 12,
+        successCriteria: "Get 4/5.",
+      },
+    });
+    expect(findBannedTokenLeak(out)).toBeNull();
+  });
+
+  it("ignores agent names in the internal `attributions` array (allowed there)", () => {
+    const out = makeOutput({
+      attributions: [
+        { agentId: "tactician", line: "Picked the chain rule rescue", confidence: 0.81 },
+        { agentId: "diagnostician", line: "72% on negation pattern", confidence: 0.72 },
+      ],
+    });
+    expect(findBannedTokenLeak(out)).toBeNull();
+  });
+});
