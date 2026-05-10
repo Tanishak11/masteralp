@@ -34,6 +34,7 @@
  * Pure orchestration. No DB mutations.
  */
 
+import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { getDirectorPlan } from "@/lib/agents/director/runner";
 import { readKnowledgeState } from "@/lib/services/knowledge-state";
@@ -58,6 +59,7 @@ import type {
   CounterfactualProjection,
   EmotionalTonePreference,
   ConductorReasoning,
+  ResourceRef,
 } from "@/lib/types/path";
 import type { PathPlannerOutput } from "@/lib/agents/definitions/path-planner";
 import type { UpcomingClass } from "@/lib/services/upcoming-class";
@@ -157,15 +159,22 @@ export async function runIntelligenceLayer(
   });
 
   // V1 — pull the council's reasoning card forward when present so
-  // PathViewModel can hand it to the ReasoningDrawer. Cached reads
-  // never have it (the flag-on council path skips the cache); future
-  // V2 will persist + replay it from CouncilSession.
+  // PathViewModel can hand it to the ReasoningDrawer.
   //
   // V2 — also forward the validated grounded `resources` from the
   // recommendation row (already validated for course + studentUse +
   // READY status by runCouncilSession). Empty array when Curator
   // skipped/failed; the drawer hides the "Refer back to" rail in that
   // case.
+  //
+  // V2.1 — when the underlying plan is a CACHED read (no fresh council
+  // synthesis ran on this request), `planResult.conductorOutput` is
+  // undefined by design. Hydrate `conductorReasoning` from the latest
+  // persisted StudyPlanRecommendation row instead of returning null.
+  // This eliminates the V1-shipping leak where the synthetic
+  // ReasoningChain (with agent names) was the only fallback on cached
+  // page loads. The persisted reasoningCard was lint-checked at write
+  // time, so it's guaranteed free of banned tokens.
   const conductorReasoning: ConductorReasoning | null = planResult.conductorOutput
     ? {
         whyThis: planResult.conductorOutput.reasoningCard.whyThis,
@@ -175,7 +184,7 @@ export async function runIntelligenceLayer(
           planResult.conductorOutput.reasoningCard.studentSafeExplanation,
         resources: planResult.resources ?? [],
       }
-    : null;
+    : await loadCachedConductorReasoning({ studentId, courseId });
 
   return {
     chosenAction,
@@ -477,4 +486,65 @@ function pickCopyMode(args: {
   // Stress proxies (Pillar 8) — overwhelm signal lands in P22; until then
   // we never produce 'overwhelmed' from this layer.
   return "default";
+}
+
+// ─── V2.1 — cached conductor-reasoning hydration ─────────────────
+
+/**
+ * Load the latest active StudyPlanRecommendation for (student, course)
+ * and shape its persisted reasoningCard + resources into a
+ * ConductorReasoning. Used on cached path renders where
+ * `getDirectorPlan` returned no `conductorOutput` — without this, the
+ * drawer would fall back to the synthetic ReasoningChain (which
+ * surfaces agent names) and violate the no-agent-names rule.
+ *
+ * The persisted reasoningCard was already lint-checked by
+ * `findBannedTokenLeak` at write time, so by definition it cannot
+ * contain banned tokens. No re-validation is needed here.
+ *
+ * Failure modes (all return null, drawer's chain fallback handles
+ * the rest):
+ *   - No active recommendation exists yet (cold start).
+ *   - DB error (logged, swallowed).
+ *   - Recommendation row is malformed (no `whyThis`).
+ */
+export async function loadCachedConductorReasoning(opts: {
+  studentId: string;
+  courseId: string;
+}): Promise<ConductorReasoning | null> {
+  try {
+    const rec = await db.studyPlanRecommendation.findFirst({
+      where: {
+        studentId: opts.studentId,
+        courseId: opts.courseId,
+        status: { in: ["active", "started"] },
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { reasoningCard: true, resources: true },
+    });
+    if (!rec) return null;
+    const card = rec.reasoningCard as {
+      whyThis?: string;
+      evidenceBullets?: string[];
+      studentSafeExplanation?: string;
+    } | null;
+    if (!card?.whyThis) return null;
+    return {
+      whyThis: card.whyThis,
+      evidenceBullets: card.evidenceBullets ?? [],
+      studentSafeExplanation: card.studentSafeExplanation ?? "",
+      resources: (rec.resources as ResourceRef[] | null) ?? [],
+    };
+  } catch (err) {
+    logger.warn(
+      "intelligence-layer: cached conductor reasoning load failed",
+      {
+        studentId: opts.studentId,
+        courseId: opts.courseId,
+        error: err instanceof Error ? err.message : String(err),
+      },
+    );
+    return null;
+  }
 }
