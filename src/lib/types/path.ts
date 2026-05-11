@@ -55,6 +55,34 @@ export type PathViewModel = {
    * that leak them. ReasoningDrawer renders these fields verbatim.
    */
   conductorReasoning?: ConductorReasoning | null;
+  /**
+   * V3 — rolling 1–5 day study plan threaded through from the persisted
+   * StudyPlanRecommendation row. When the council session ran with a
+   * Strategist contribution, this carries the multi-day plan (Today,
+   * Tomorrow, Day 3, Day 4, Day 5). When Strategist failed/timed out or
+   * the recommendation predates V3, the array is length 1 (today only).
+   *
+   * Same student-facing guarantee as `conductorReasoning`: every string
+   * here is lint-checked at write time, no agent names.
+   */
+  plan?: PlanView | null;
+};
+
+/**
+ * V3 — student-facing 5-day plan view. Sourced from
+ * `StudyPlanRecommendation.studyPlan` (persisted as JSON). The
+ * Conductor's lint guarantees no agent-name leakage in `focus` or
+ * `dayLabel`. `FiveDayStrip` hides itself entirely when `days.length`
+ * is ≤ 1.
+ */
+export type PlanView = {
+  capstoneEvent: string | null;
+  days: Array<{
+    dayLabel: string;
+    dateIso: string;
+    focus: string;
+    estimatedMinutes: number;
+  }>;
 };
 
 /**

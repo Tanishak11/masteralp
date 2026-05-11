@@ -125,6 +125,149 @@ describe("atlasConductorInputSchema", () => {
     const parsed = atlasConductorInputSchema.safeParse(input);
     expect(parsed.success).toBe(false);
   });
+
+  // V3 — strategistPlanDigest is the structured 3–5 day skeleton the
+  // Conductor mirrors into studyPlan.days. Optional, defaults to null.
+  it("accepts a V3 input with a 5-day strategistPlanDigest", () => {
+    const input = {
+      studentId: "student-1",
+      courseId: "course-1",
+      capstoneEvent: "Midterm 2 — Friday",
+      tacticianPick: {
+        title: "Repair loop tracing",
+        summary: "Recent loop attempts show a stuck pattern.",
+        estimatedMinutes: 25,
+        conceptName: "Loops",
+        confidencePct: 78,
+      },
+      strategistPlanDigest: {
+        capstoneEvent: "Midterm 2 — Friday",
+        days: [
+          {
+            dayLabel: "Today",
+            dateIso: "2026-05-10",
+            focus: "Repair loop tracing",
+            estimatedMinutes: 25,
+            rationale: "Recent loops show a stuck pattern.",
+          },
+          {
+            dayLabel: "Tomorrow",
+            dateIso: "2026-05-11",
+            focus: "Recursion",
+            estimatedMinutes: 40,
+            rationale: "Builds on today's loop repair.",
+          },
+          {
+            dayLabel: "Day 3",
+            dateIso: "2026-05-12",
+            focus: "List comprehensions",
+            estimatedMinutes: 35,
+            rationale: "Heavily weighted on the midterm.",
+          },
+          {
+            dayLabel: "Day 4",
+            dateIso: "2026-05-13",
+            focus: "Mock review",
+            estimatedMinutes: 30,
+            rationale: "Timed practice the day before exam.",
+          },
+          {
+            dayLabel: "Day 5",
+            dateIso: "2026-05-14",
+            focus: "Calm warm-up",
+            estimatedMinutes: 15,
+            rationale: "Day of: light retrieval only.",
+          },
+        ],
+      },
+      contributions: [
+        {
+          agentId: "tactician" as const,
+          agentDisplayName: "Tactician",
+          brief: "Picked loop-tracing repair",
+          confidence: 0.78,
+        },
+        {
+          agentId: "strategist" as const,
+          agentDisplayName: "Strategist",
+          brief: "Behind for Midterm 2: 20pt gap on loops.",
+          confidence: 0.8,
+        },
+      ],
+    };
+    const parsed = atlasConductorInputSchema.safeParse(input);
+    expect(parsed.success).toBe(true);
+  });
+
+  it("accepts a V3 input with strategistPlanDigest = null (V2 fallback shape)", () => {
+    const input = {
+      studentId: "student-1",
+      courseId: "course-1",
+      capstoneEvent: null,
+      tacticianPick: {
+        title: "Repair loop tracing",
+        summary: "Recent loop attempts show a stuck pattern.",
+        estimatedMinutes: 25,
+        conceptName: "Loops",
+        confidencePct: 78,
+      },
+      strategistPlanDigest: null,
+      contributions: [
+        {
+          agentId: "tactician" as const,
+          agentDisplayName: "Tactician",
+          brief: "Picked loop-tracing repair",
+          confidence: 0.78,
+        },
+      ],
+    };
+    const parsed = atlasConductorInputSchema.safeParse(input);
+    expect(parsed.success).toBe(true);
+  });
+
+  it("rejects a strategistPlanDigest with fewer than 3 days", () => {
+    const input = {
+      studentId: "student-1",
+      courseId: "course-1",
+      capstoneEvent: null,
+      tacticianPick: {
+        title: "x",
+        summary: "y",
+        estimatedMinutes: 10,
+        conceptName: null,
+        confidencePct: 50,
+      },
+      strategistPlanDigest: {
+        capstoneEvent: null,
+        days: [
+          {
+            dayLabel: "Today",
+            dateIso: "2026-05-10",
+            focus: "x",
+            estimatedMinutes: 20,
+            rationale: "y",
+          },
+          {
+            dayLabel: "Tomorrow",
+            dateIso: "2026-05-11",
+            focus: "x",
+            estimatedMinutes: 20,
+            rationale: "y",
+          },
+        ],
+      },
+      contributions: [
+        {
+          agentId: "tactician" as const,
+          agentDisplayName: "Tactician",
+          brief: "x",
+          confidence: 0.5,
+        },
+      ],
+    };
+    const parsed = atlasConductorInputSchema.safeParse(input);
+    expect(parsed.success).toBe(false);
+  });
 });
 
 describe("atlasConductorOutputSchema", () => {

@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { AskSummoner } from "@/components/path/AskSummoner";
+import { FiveDayStrip } from "@/components/path/FiveDayStrip";
 import { HorizonStrip } from "@/components/path/HorizonStrip";
 import { PathHero } from "@/components/path/PathHero";
 import { SessionStages } from "@/components/path/SessionStages";
@@ -19,12 +20,14 @@ type Props = {
 /**
  * Path page — today's session ritual.
  *
- * Three sections, top to bottom:
+ * Four sections, top to bottom:
  *   1. PathHero       — the action ("what to do, why, Start").
- *   2. SessionStages  — the three stages of the upcoming session
+ *   2. FiveDayStrip   — V3 rolling 1–5 day plan, hidden when there's
+ *                       only today on the recommendation.
+ *   3. SessionStages  — the three stages of the upcoming session
  *                       (warm / focus / apply) + the visible endpoint
  *                       ("when you finish, you're ready for X").
- *   3. HorizonStrip   — what's coming this week (lectures + deadlines).
+ *   4. HorizonStrip   — what's coming this week (lectures + deadlines).
  *
  * AtlasBar / MemoryWhisper were removed from this page: chat lives on
  * the Tutor tab; memory previews live on Coach. The only chat affordance
@@ -72,13 +75,16 @@ export default async function PathPage({ params, searchParams }: Props) {
       {/* Section 1 — the action. */}
       <PathHero vm={vm} courseId={enrollment.courseId} />
 
-      {/* Section 2 — the three stages of this session + the endpoint. */}
+      {/* Section 2 — V3 rolling 1–5 day plan. Hidden when there's only today. */}
+      <FiveDayStrip plan={vm.plan ?? null} />
+
+      {/* Section 3 — the three stages of this session + the endpoint. */}
       <SessionStages
         stages={vm.hero.stages ?? []}
         endpointText={vm.hero.endpointText}
       />
 
-      {/* Section 3 — week ahead (lectures + deadlines, merged). */}
+      {/* Section 4 — week ahead (lectures + deadlines, merged). */}
       <HorizonStrip items={vm.horizon} />
 
       {/* Floating Ask summoner — global affordance (⌘K). */}

@@ -48,6 +48,37 @@ const contributionEntrySchema = z.object({
   confidence: z.number().min(0).max(1),
 });
 
+/**
+ * V3 — Strategist plan digest. A structured, deterministic 3–5 day
+ * skeleton built by `runCouncilSession` from the Strategist's raw
+ * output + Tactician's pick + the exam horizon. This is the source
+ * of truth the Conductor must mirror into `studyPlan.days`. The
+ * Conductor may rewrite each day's `focus` into student-friendly
+ * language but MUST NOT add, drop, or reorder days, and MUST NOT
+ * introduce concepts not present in the digest.
+ *
+ * Null when the Strategist failed, timed out, or wasn't called. In
+ * that case the Conductor falls back to V2 behavior (one day from
+ * Tactician's pick).
+ */
+const strategistPlanDigestSchema = z.object({
+  capstoneEvent: z.string().max(120).nullable(),
+  days: z
+    .array(
+      z.object({
+        dayLabel: z.string().max(24),
+        dateIso: z.string(),
+        focus: z.string().max(120),
+        estimatedMinutes: z.number().int().positive(),
+        rationale: z.string().max(200),
+      }),
+    )
+    .min(3)
+    .max(5),
+});
+
+export type StrategistPlanDigest = z.infer<typeof strategistPlanDigestSchema>;
+
 export const atlasConductorInputSchema = z.object({
   studentId: z.string(),
   courseId: z.string(),
@@ -63,9 +94,13 @@ export const atlasConductorInputSchema = z.object({
     conceptName: z.string().max(120).nullable(),
     confidencePct: z.number().min(0).max(100),
   }),
+  /// V3 — when present, mirror this skeleton into `studyPlan.days`. When
+  /// null, the Conductor produces a single-day plan from `tacticianPick`
+  /// (V2 fallback).
+  strategistPlanDigest: strategistPlanDigestSchema.nullable().default(null),
   /// Each contributing agent's brief. V1: 1-2 entries (Tactician, optionally
-  /// Diagnostician). The Conductor synthesizes only what's here — no
-  /// hallucinated specialists.
+  /// Diagnostician). V2: + Curator. V3: + Strategist. The Conductor
+  /// synthesizes only what's here — no hallucinated specialists.
   contributions: z.array(contributionEntrySchema).min(1).max(7),
 });
 
@@ -173,9 +208,11 @@ OUTPUT FIELDS:
 
 \`nextBestAction.successCriteria\` (≤200): a concrete bar. "4/5 with confidence within one level." "Trace the loop end-to-end on the first try." Don't be vague.
 
-\`studyPlan.days\`: V1 — produce ONE entry for today. Use \`tacticianPick.title\` for \`focus\`. \`dayLabel\` = "Today". \`dateIso\` = today's ISO date (the caller will normalize if needed; you can produce any ISO format). \`estimatedMinutes\` = same as nextBestAction.
+\`studyPlan.days\`:
+  - **If \`strategistPlanDigest\` is non-null** (V3): mirror its day count and structure into \`studyPlan.days\`. For each digest day, copy \`dayLabel\`, \`dateIso\`, and \`estimatedMinutes\` VERBATIM. Rewrite \`focus\` into a short student-friendly clause (≤80 chars) that draws on the digest day's \`focus\` + \`rationale\` — for Day 1, that means narrating Tactician's pick; for Days 2..N, narrating the concept the digest names. DO NOT add, drop, or reorder days. DO NOT introduce concepts that aren't in the digest. The escalation across days (review → practice → timed check) should come from the digest's \`rationale\` lines.
+  - **If \`strategistPlanDigest\` is null** (V2 fallback): produce ONE entry for today. \`dayLabel\` = "Today". \`dateIso\` = today's ISO date. \`focus\` from \`tacticianPick.title\`. \`estimatedMinutes\` = same as nextBestAction.
 
-\`studyPlan.capstoneEvent\`: copy from input \`capstoneEvent\`. Pass null through.
+\`studyPlan.capstoneEvent\`: when \`strategistPlanDigest\` is non-null, copy from \`strategistPlanDigest.capstoneEvent\`. Otherwise copy from the top-level input \`capstoneEvent\`. Pass null through if both are null.
 
 \`reasoningCard.whyThis\` (≤280): the headline narration. One or two sentences answering "why this, why now". Plain English.
 

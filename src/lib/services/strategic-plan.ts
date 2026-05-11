@@ -311,17 +311,24 @@ function hashExamHorizon(
   return crypto.createHash("sha1").update(canonical).digest("hex");
 }
 
+export type ExamHorizonEntry = {
+  examName: string;
+  dueDate: string;
+  weightPct: number;
+};
+
 /**
  * Load upcoming exam-grade events for the course. Used as Strategist
  * input. Caps at 20 entries (matches the schema). Empty array when no
  * syllabus exists.
+ *
+ * V3 — exported so the council session can reuse the same horizon
+ * builder when invoking Strategist as a hot-path contributor.
  */
-async function loadExamHorizon(
+export async function loadExamHorizon(
   courseId: string,
   asOf: Date,
-): Promise<
-  Array<{ examName: string; dueDate: string; weightPct: number }>
-> {
+): Promise<ExamHorizonEntry[]> {
   try {
     const rows = await db.syllabusKeyDate.findMany({
       where: {
