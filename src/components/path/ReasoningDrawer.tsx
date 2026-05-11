@@ -119,6 +119,7 @@ export function ReasoningDrawer({
                   {conductor.resources.map((r) => (
                     <MaterialReferenceButton
                       key={r.chunkId}
+                      surface="reasoning_drawer"
                       chip={{
                         chunkId: r.chunkId,
                         materialTitle: r.materialTitle,

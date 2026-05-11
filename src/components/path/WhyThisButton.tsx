@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 
+import { trackReasoningDrawerOpened } from "@/lib/services/track-client-event";
 import type { PathViewModel } from "@/lib/types/path";
 
 import { ReasoningDrawer } from "./ReasoningDrawer";
@@ -13,6 +14,10 @@ import { ReasoningDrawer } from "./ReasoningDrawer";
  * controlled ReasoningDrawer Sheet with the full intelligence-layer
  * payload (chain rows, sparkline, counterfactual, alternatives, full
  * trace toggle).
+ *
+ * V2.1 Q7 — fires `trackReasoningDrawerOpened` on each open transition so
+ * we can measure how often students actually look at the reasoning. The
+ * call is fire-and-forget and never blocks the open animation.
  */
 export function WhyThisButton({
   vm,
@@ -27,7 +32,10 @@ export function WhyThisButton({
     <>
       <button
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => {
+          trackReasoningDrawerOpened({ courseId });
+          setOpen(true);
+        }}
         aria-haspopup="dialog"
         aria-expanded={open}
         className="
