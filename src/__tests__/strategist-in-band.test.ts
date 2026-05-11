@@ -211,7 +211,10 @@ describe("strategistInBandOutputSchema", () => {
     expect(parsed.success).toBe(false);
   });
 
-  it("caps riskFlags at 3 entries", () => {
+  // V3.2 — riskFlags tolerance: too many entries (>3) is treated as
+  // malformation and degrades to []. Pre-V3.2 this hard-failed; now
+  // riskFlags is best-effort while nextConcepts stays load-bearing.
+  it("V3.2 — degrades to riskFlags=[] when more than 3 entries given", () => {
     const parsed = strategistInBandOutputSchema.safeParse({
       nextConcepts: [
         { conceptId: "a", estimatedMinutes: 30, rationale: "a" },
@@ -224,6 +227,159 @@ describe("strategistInBandOutputSchema", () => {
         { kind: "overcommitted", conceptId: "d", message: "4" },
       ],
     });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.riskFlags).toEqual([]);
+      expect(parsed.data.nextConcepts).toHaveLength(2);
+    }
+  });
+});
+
+// ─── V3.2 — riskFlags tolerance hotfix ─────────────────────────────
+//
+// Production after V3.1 showed `nextConcepts` parsing cleanly but the
+// model consistently mis-formatting `riskFlags`:
+//   - attempt 0: `riskFlags: ["concept-loops is behind", ...]` — array
+//     of strings instead of array of objects.
+//   - attempt 1: `riskFlags: [{kind: "needs_review", ...}]` — `kind`
+//     outside the enum.
+// Since `riskFlags` is purely a padding signal for the digest, a
+// malformed riskFlags MUST NOT fail the whole Strategist call. V3.2
+// adds `.catch([])` so any parse failure on this field silently
+// degrades to `[]` — the digest then pads from Tactician's pick.
+
+describe("V3.2 — strategist-in-band riskFlags tolerance", () => {
+  function makeValidNextConcepts() {
+    return [
+      {
+        conceptId: "concept-recursion",
+        estimatedMinutes: 30,
+        rationale: "Builds on today's pick.",
+      },
+      {
+        conceptId: "concept-list-comp",
+        estimatedMinutes: 35,
+        rationale: "Tested on midterm.",
+      },
+    ];
+  }
+
+  it("1. riskFlags as array of strings → parses with riskFlags = []", () => {
+    const parsed = strategistInBandOutputSchema.safeParse({
+      nextConcepts: makeValidNextConcepts(),
+      riskFlags: [
+        "concept-loops is behind",
+        "concept-recursion drifting",
+      ],
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.riskFlags).toEqual([]);
+      expect(parsed.data.nextConcepts).toHaveLength(2);
+    }
+  });
+
+  it("2. riskFlags object with invalid kind enum → parses with riskFlags = []", () => {
+    const parsed = strategistInBandOutputSchema.safeParse({
+      nextConcepts: makeValidNextConcepts(),
+      riskFlags: [
+        {
+          kind: "needs_review", // not in ["behind","drifting","new","overcommitted"]
+          conceptId: "concept-loops",
+          message: "Could use another pass.",
+        },
+      ],
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.riskFlags).toEqual([]);
+    }
+  });
+
+  it("3. valid nextConcepts + malformed riskFlags → Strategist contribution succeeds (load-bearing nextConcepts wins)", () => {
+    const parsed = strategistInBandOutputSchema.safeParse({
+      nextConcepts: makeValidNextConcepts(),
+      riskFlags: "totally wrong shape — not even an array",
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.riskFlags).toEqual([]);
+      // nextConcepts must remain intact — the digest still has Days 2..N.
+      expect(parsed.data.nextConcepts.map((c) => c.conceptId)).toEqual([
+        "concept-recursion",
+        "concept-list-comp",
+      ]);
+    }
+  });
+
+  it("4. invalid nextConcepts (empty objects) → still fails so V2 fallback remains", () => {
+    // The V3.0 production failure shape — empty objects in the lookahead
+    // array. nextConcepts is STRICT; only riskFlags is tolerant.
+    const parsed = strategistInBandOutputSchema.safeParse({
+      nextConcepts: [{}, {}],
+      riskFlags: [], // even with riskFlags clean, nextConcepts must fail
+    });
     expect(parsed.success).toBe(false);
+  });
+
+  it("4b. invalid nextConcepts (below min) → still fails", () => {
+    const parsed = strategistInBandOutputSchema.safeParse({
+      nextConcepts: [
+        {
+          conceptId: "only-one",
+          estimatedMinutes: 30,
+          rationale: "fewer than 2 — schema requires min 2.",
+        },
+      ],
+      riskFlags: [],
+    });
+    expect(parsed.success).toBe(false);
+  });
+
+  it("4c. partially-malformed nextConcepts (one valid, one missing field) → still fails", () => {
+    const parsed = strategistInBandOutputSchema.safeParse({
+      nextConcepts: [
+        {
+          conceptId: "concept-a",
+          estimatedMinutes: 30,
+          rationale: "ok",
+        },
+        {
+          conceptId: "concept-b",
+          // estimatedMinutes missing
+          rationale: "ok",
+        },
+      ],
+      riskFlags: [],
+    });
+    expect(parsed.success).toBe(false);
+  });
+
+  it("riskFlags omitted entirely → defaults to []", () => {
+    const parsed = strategistInBandOutputSchema.safeParse({
+      nextConcepts: makeValidNextConcepts(),
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.riskFlags).toEqual([]);
+    }
+  });
+
+  it("riskFlags with mix of valid + invalid entries → degrades whole field to [] (Zod arrays are all-or-nothing)", () => {
+    // Acceptable behavior: even one bad entry means the whole array
+    // catches → []. The alternative (filter bad items, keep good ones)
+    // would require a custom transform; the simpler all-or-nothing
+    // degradation matches the user's spec.
+    const parsed = strategistInBandOutputSchema.safeParse({
+      nextConcepts: makeValidNextConcepts(),
+      riskFlags: [
+        { kind: "behind", conceptId: "concept-a", message: "valid entry" },
+        { kind: "fabricated-enum-value", conceptId: "concept-b", message: "bad" },
+      ],
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.riskFlags).toEqual([]);
+    }
   });
 });

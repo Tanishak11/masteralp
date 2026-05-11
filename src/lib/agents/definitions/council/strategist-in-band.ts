@@ -69,6 +69,16 @@ export const strategistInBandOutputSchema = z.object({
   /// Up to 3 risk flags. Empty array is fine. The digest builder uses
   /// these to pad day cells when fewer than the requested day count
   /// have nextConcepts coverage.
+  ///
+  /// V3.2 — `.catch([])` makes this field tolerant. Production smoke
+  /// after V3.1 showed the model emitting `riskFlags` as an array of
+  /// strings, or with `kind` values outside the enum (e.g. "needs_review",
+  /// "concept_drift"). Since riskFlags is purely a padding signal for
+  /// the digest, we don't want a malformed riskFlags array to fail the
+  /// entire Strategist call — `nextConcepts` is the load-bearing field.
+  /// Any parse failure here (wrong shape, wrong enum, too many entries)
+  /// degrades silently to `[]` and the digest pads from "Light review"
+  /// of Tactician's pick instead.
   riskFlags: z
     .array(
       z.object({
@@ -78,7 +88,8 @@ export const strategistInBandOutputSchema = z.object({
       }),
     )
     .max(3)
-    .default([]),
+    .default([])
+    .catch([]),
 });
 
 export type StrategistInBandOutput = z.infer<typeof strategistInBandOutputSchema>;

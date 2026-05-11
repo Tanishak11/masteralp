@@ -770,6 +770,30 @@ describe("buildStrategistPlanDigest", () => {
     expect(digest.days[1]!.rationale).toContain("Mastery gap");
   });
 
+  // V3.2 — once riskFlags degrades to [], the digest must still
+  // produce 3–5 days. Day 1 is Tactician's pick; Days 2..N come from
+  // nextConcepts; padding falls back to a "Light review" of Tactician's
+  // concept rather than the (missing) riskFlag concept.
+  it("V3.2 — produces 3–5 days when riskFlags=[] (load-bearing nextConcepts still fills Days 2..N)", () => {
+    const digest = buildStrategistPlanDigest({
+      strategistOutput: makeStrategistOutput({ riskFlags: [] }),
+      examHorizon: [
+        { examName: "Final", dueDate: "2026-05-14", weightPct: 30 },
+      ],
+      tacticianPick: makeTacticianOutput(),
+      capstoneEvent: "Final — Thursday",
+      todayIso: "2026-05-11",
+    });
+    expect(digest.days.length).toBeGreaterThanOrEqual(3);
+    expect(digest.days.length).toBeLessThanOrEqual(5);
+    // Day 1 mirrors Tactician's pick verbatim.
+    expect(digest.days[0]!.focus).toBe("Repair loop tracing");
+    // Days 2..N draw from nextConcepts (not from riskFlags).
+    expect(digest.days[1]!.focus).toBe("Recursion");
+    expect(digest.days[2]!.focus).toBe("List comprehensions");
+    expect(digest.capstoneEvent).toBe("Final — Thursday");
+  });
+
   it("clamps day estimatedMinutes to [15, 60]", () => {
     const digest = buildStrategistPlanDigest({
       strategistOutput: makeStrategistOutput({
