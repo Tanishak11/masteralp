@@ -10,8 +10,8 @@ import { diagnosticianAgent } from "../definitions/council/diagnostician";
 import type { DiagnosticianOutput } from "../definitions/council/diagnostician";
 import { curatorAgent } from "../definitions/council/curator";
 import type { CuratorOutput } from "../definitions/council/curator";
-import { strategistAgent } from "../definitions/council/strategist";
-import type { StrategistOutput } from "../definitions/council/strategist";
+import { strategistInBandAgent } from "../definitions/council/strategist-in-band";
+import type { StrategistInBandOutput } from "../definitions/council/strategist-in-band";
 import type { PathPlannerOutput } from "../definitions/path-planner";
 import type { AgentContext, AgentTrace } from "../types";
 import type { ResourceRef } from "@/lib/types/path";
@@ -202,13 +202,20 @@ export async function runCouncilSession(
       })
     : Promise.resolve(null);
 
-  // V3 — Strategist. Fires in parallel with Diagnostician + Curator
-  // (it doesn't depend on either; it consumes Tactician's pick which is
-  // already known at session entry). 2500ms cap — Strategist runs a tool
-  // loop (get_concept_graph + get_mastery_snapshot) so it's slower than
-  // Diagnostician/Curator. Failure or timeout → no Strategist contribution,
-  // strategistPlanDigest stays null, Conductor falls back to V2's
-  // single-day output.
+  // V3.1 — Strategist (in-band variant). Fires in parallel with
+  // Diagnostician + Curator (it doesn't depend on either; it consumes
+  // Tactician's pick which is already known at session entry).
+  //
+  // V3.0 used the full strategistAgent (warm tier, 5 turns, 3000 tokens,
+  // weekPlan output schema). Production showed the model truncating the
+  // deeply-nested weekPlan: chunks came back as empty objects on every
+  // attempt. V3.1 swaps in the lean strategistInBandAgent (hot tier,
+  // 2 turns, 800 tokens, flat nextConcepts output) — easier for the
+  // model to fill reliably, faster to return.
+  //
+  // 2500ms cap retained; the lean variant should resolve in ~1.5s.
+  // Failure or timeout → no Strategist contribution, strategistPlanDigest
+  // stays null, Conductor falls back to V2's single-day output.
   const todayIso = new Date().toISOString().slice(0, 10);
   const tacticianActionForStrategist = {
     conceptId: input.tacticianOutput.bestNextAction.conceptId ?? null,
@@ -217,7 +224,7 @@ export async function runCouncilSession(
   };
 
   const strategistPromise: Promise<{
-    output: StrategistOutput;
+    output: StrategistInBandOutput;
     trace: AgentTrace;
     durationMs: number;
     examHorizon: ExamHorizonEntry[];
@@ -228,7 +235,7 @@ export async function runCouncilSession(
           // Load horizon once, reuse for both Strategist input + digest build.
           const examHorizon = await loadExamHorizon(courseId, new Date());
           const r = await councilCall({
-            agent: strategistAgent,
+            agent: strategistInBandAgent,
             ctx: input.ctx,
             input: {
               studentId: input.ctx.studentId,
@@ -598,19 +605,21 @@ export function buildCuratorBrief(validated: ResourceRef[]): {
 }
 
 /**
- * V3 — Strategist brief. One-line digest the Conductor narrates from,
- * mirroring the buildDiagnosticianBrief/buildCuratorBrief pattern.
+ * V3.1 — Strategist (in-band) brief. One-line digest the Conductor
+ * narrates from, mirroring buildDiagnosticianBrief/buildCuratorBrief.
  *
  * Selection priority:
  *   1. Highest-severity riskFlag tied to the nearest exam → "Behind on …".
- *   2. Earliest unmet milestone (requiredPKnown ≥ 0.75).
- *   3. First week's first chunk → "Week ahead: …".
+ *   2. First nextConcept → "Coming up: {conceptId}, {minutes}min — {rationale}".
+ *
+ * V3.0's milestone path was removed — the lean schema doesn't carry
+ * milestones (the digest never used them anyway).
  *
  * Capped at 200 chars (Conductor input cap). Confidence: 0.8 when a
- * riskFlag drives it, 0.6 when a milestone, 0.5 when fallback chunk.
+ * riskFlag drives it, 0.5 when a nextConcept does.
  */
 export function buildStrategistBrief(
-  out: StrategistOutput,
+  out: StrategistInBandOutput,
   examHorizon: ExamHorizonEntry[],
 ): { brief: string; confidence: number } {
   const SEVERITY: Record<string, number> = {
@@ -634,28 +643,12 @@ export function buildStrategistBrief(
       confidence: 0.8,
     };
   }
-  const nextMilestone = [...(out.milestones ?? [])]
-    .filter((m) => m.requiredPKnown >= 0.75)
-    .sort((a, b) => a.atDate.localeCompare(b.atDate))[0];
-  if (nextMilestone) {
+  const firstConcept = out.nextConcepts?.[0];
+  if (firstConcept) {
     return {
       brief: truncate(
-        `Need ${Math.round(nextMilestone.requiredPKnown * 100)}% on ${truncate(
-          nextMilestone.label,
-          80,
-        )} by ${nextMilestone.atDate}`,
-        200,
-      ),
-      confidence: 0.6,
-    };
-  }
-  const firstWeek = out.weekPlan?.[0];
-  const firstChunk = firstWeek?.chunks?.[0];
-  if (firstChunk) {
-    return {
-      brief: truncate(
-        `Week ahead: ${truncate(firstChunk.conceptId, 60)}, ${firstChunk.estMinutes}min — ${truncate(
-          firstChunk.why,
+        `Coming up: ${truncate(firstConcept.conceptId, 60)}, ${firstConcept.estimatedMinutes}min — ${truncate(
+          firstConcept.rationale,
           80,
         )}`,
         200,
@@ -670,9 +663,9 @@ export function buildStrategistBrief(
 }
 
 /**
- * V3 — deterministic 3–5 day plan digest. PURE FUNCTION — no model, no
- * I/O. Builds the student-facing day skeleton from Strategist's
- * structured output + Tactician's pick + the exam horizon. The
+ * V3.1 — deterministic 3–5 day plan digest. PURE FUNCTION — no model,
+ * no I/O. Builds the student-facing day skeleton from the lean
+ * StrategistInBandOutput + Tactician's pick + the exam horizon. The
  * Conductor mirrors this digest into `studyPlan.days`; it cannot
  * invent days or concepts beyond what's here.
  *
@@ -682,15 +675,17 @@ export function buildStrategistBrief(
  *   - Day 1 (Today) ALWAYS mirrors Tactician's pick verbatim — the
  *     hot-path action the student is doing now. `focus` = pick title,
  *     `estimatedMinutes` = pick minutes, `rationale` = pick summary.
- *   - Days 2..N draw from `weekPlan[0].chunks` in order, skipping any
- *     chunk whose conceptId matches Tactician's pick (already on Day 1).
- *     If chunks run out, pad with a "Light review" entry rooted in
- *     the next highest-severity riskFlag (or, last resort, a re-emphasis
- *     of Tactician's concept) so the schema's `min(3)` is always satisfied.
+ *   - Days 2..N draw from `nextConcepts` in order, skipping any entry
+ *     whose conceptId matches Tactician's pick (Strategist's prompt
+ *     already excludes it, but defense in depth).
+ *   - If `nextConcepts` runs out, pad with a "Light review" entry
+ *     rooted in the next highest-severity riskFlag (or, last resort, a
+ *     re-emphasis of Tactician's concept) so the schema's `min(3)` is
+ *     always satisfied.
  *   - `dateIso` = today + i days, normalized to `YYYY-MM-DD`.
  */
 export function buildStrategistPlanDigest(args: {
-  strategistOutput: StrategistOutput;
+  strategistOutput: StrategistInBandOutput;
   examHorizon: ExamHorizonEntry[];
   tacticianPick: PathPlannerOutput;
   capstoneEvent: string | null;
@@ -714,9 +709,9 @@ export function buildStrategistPlanDigest(args: {
     conceptNameById.set(node.id, node.name);
   }
 
-  // Filter weekPlan chunks: skip the one that maps to Tactician's pick
-  // (already represented on Day 1). Preserve Strategist's ordering.
-  const remainingChunks = (strategistOutput.weekPlan?.[0]?.chunks ?? []).filter(
+  // Filter Strategist's nextConcepts: skip any entry that matches
+  // Tactician's pick (already represented on Day 1). Preserve order.
+  const remainingConcepts = (strategistOutput.nextConcepts ?? []).filter(
     (c) => c.conceptId !== tacticianConceptId,
   );
 
@@ -744,23 +739,23 @@ export function buildStrategistPlanDigest(args: {
       });
       continue;
     }
-    const chunk = remainingChunks[i - 1];
-    if (chunk) {
+    const concept = remainingConcepts[i - 1];
+    if (concept) {
       const conceptName =
-        conceptNameById.get(chunk.conceptId) ?? chunk.conceptId;
+        conceptNameById.get(concept.conceptId) ?? concept.conceptId;
       days.push({
         dayLabel,
         dateIso,
         focus: truncate(conceptName, 120),
-        estimatedMinutes: clampMinutes(chunk.estMinutes),
-        rationale: truncate(chunk.why, 200),
+        estimatedMinutes: clampMinutes(concept.estimatedMinutes),
+        rationale: truncate(concept.rationale, 200),
       });
       continue;
     }
-    // Pad — chunks ran out. Use the highest-severity remaining riskFlag
-    // (skipping ones already covered by a chunk above), else re-emphasize
-    // Tactician's concept.
-    const padFlag = sortedFlags[i - 1 - remainingChunks.length];
+    // Pad — nextConcepts ran out. Use the highest-severity remaining
+    // riskFlag (skipping ones already covered by a concept above), else
+    // re-emphasize Tactician's concept.
+    const padFlag = sortedFlags[i - 1 - remainingConcepts.length];
     if (padFlag) {
       const conceptName = padFlag.conceptId
         ? conceptNameById.get(padFlag.conceptId) ?? padFlag.conceptId

@@ -22,6 +22,19 @@ export type { TacticianInput } from "./tactician";
 export { strategistAgent, strategistInputSchema, strategistOutputSchema } from "./strategist";
 export type { StrategistInput, StrategistOutput } from "./strategist";
 
+// V3.1 — lean in-band variant of Strategist for the council hot path.
+// The full strategistAgent above is unchanged and still drives the
+// nightly cron + strategic-plan.ts caller.
+export {
+  strategistInBandAgent,
+  strategistInBandInputSchema,
+  strategistInBandOutputSchema,
+} from "./strategist-in-band";
+export type {
+  StrategistInBandInput,
+  StrategistInBandOutput,
+} from "./strategist-in-band";
+
 export { diagnosticianAgent, diagnosticianInputSchema, diagnosticianOutputSchema } from "./diagnostician";
 export type { DiagnosticianInput, DiagnosticianOutput } from "./diagnostician";
 
