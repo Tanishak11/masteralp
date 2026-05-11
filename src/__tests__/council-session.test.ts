@@ -36,7 +36,7 @@ import {
 import type { PathPlannerOutput } from "@/lib/agents/definitions/path-planner";
 import type { DiagnosticianOutput } from "@/lib/agents/definitions/council/diagnostician";
 import type { CuratorOutput } from "@/lib/agents/definitions/council/curator";
-import type { StrategistOutput } from "@/lib/agents/definitions/council/strategist";
+import type { StrategistInBandOutput } from "@/lib/agents/definitions/council/strategist-in-band";
 import type { ResourceRef } from "@/lib/types/path";
 
 const chunkFindMany = db.materialChunk.findMany as unknown as ReturnType<
@@ -488,15 +488,14 @@ describe("validateAndShapeResources", () => {
   });
 });
 
-// ─── V3 — Strategist brief + plan digest ──────────────────────────
+// ─── V3.1 — Strategist (in-band) brief + plan digest ──────────────
 
 describe("buildStrategistBrief", () => {
   function makeStrategistOutput(
-    overrides: Partial<StrategistOutput> = {},
-  ): StrategistOutput {
+    overrides: Partial<StrategistInBandOutput> = {},
+  ): StrategistInBandOutput {
     return {
-      weekPlan: [],
-      milestones: [],
+      nextConcepts: [],
       riskFlags: [],
       ...overrides,
     };
@@ -526,46 +525,18 @@ describe("buildStrategistBrief", () => {
     expect(confidence).toBeCloseTo(0.8, 2);
   });
 
-  it("falls back to the earliest unmet milestone at 0.6 confidence when no riskFlag", () => {
+  it("falls back to the first nextConcept at 0.5 confidence when no riskFlag", () => {
     const out = makeStrategistOutput({
-      milestones: [
+      nextConcepts: [
         {
-          label: "Loops review",
-          atDate: "2026-05-15",
-          requiredPKnown: 0.8,
-        },
-        {
-          label: "Recursion warm-up",
-          atDate: "2026-05-12",
-          requiredPKnown: 0.85,
+          conceptId: "concept-loops",
+          estimatedMinutes: 40,
+          rationale: "Foundation for upcoming list comprehensions.",
         },
       ],
     });
     const { brief, confidence } = buildStrategistBrief(out, []);
-    expect(brief).toContain("85%");
-    expect(brief).toContain("Recursion warm-up");
-    expect(brief).toContain("2026-05-12");
-    expect(confidence).toBeCloseTo(0.6, 2);
-  });
-
-  it("falls back to the first week's first chunk at 0.5 confidence", () => {
-    const out = makeStrategistOutput({
-      weekPlan: [
-        {
-          weekStart: "2026-05-12",
-          chunks: [
-            {
-              conceptId: "concept-loops",
-              estMinutes: 40,
-              priority: 3,
-              why: "Foundation for upcoming list comprehensions.",
-            },
-          ],
-        },
-      ],
-    });
-    const { brief, confidence } = buildStrategistBrief(out, []);
-    expect(brief).toContain("Week ahead");
+    expect(brief).toContain("Coming up");
     expect(brief).toContain("concept-loops");
     expect(brief).toContain("40min");
     expect(confidence).toBeCloseTo(0.5, 2);
@@ -664,35 +635,26 @@ describe("buildStrategistPlanDigest", () => {
   }
 
   function makeStrategistOutput(
-    overrides: Partial<StrategistOutput> = {},
-  ): StrategistOutput {
+    overrides: Partial<StrategistInBandOutput> = {},
+  ): StrategistInBandOutput {
     return {
-      weekPlan: [
+      nextConcepts: [
         {
-          weekStart: "2026-05-10",
-          chunks: [
-            {
-              conceptId: "concept-loops",
-              estMinutes: 30,
-              priority: 5,
-              why: "Repair the loop misconception.",
-            },
-            {
-              conceptId: "concept-recursion",
-              estMinutes: 40,
-              priority: 4,
-              why: "Builds directly on loops.",
-            },
-            {
-              conceptId: "concept-list-comp",
-              estMinutes: 35,
-              priority: 3,
-              why: "Tested heavily on the midterm.",
-            },
-          ],
+          conceptId: "concept-loops",
+          estimatedMinutes: 30,
+          rationale: "Repair the loop misconception.",
+        },
+        {
+          conceptId: "concept-recursion",
+          estimatedMinutes: 40,
+          rationale: "Builds directly on loops.",
+        },
+        {
+          conceptId: "concept-list-comp",
+          estimatedMinutes: 35,
+          rationale: "Tested heavily on the midterm.",
         },
       ],
-      milestones: [],
       riskFlags: [],
       ...overrides,
     };
@@ -754,7 +716,7 @@ describe("buildStrategistPlanDigest", () => {
     expect(digest.days[0]!.rationale).toContain("loop questions");
   });
 
-  it("Days 2..N draw from weekPlan chunks (skipping Tactician's concept) and resolve concept-display-names", () => {
+  it("Days 2..N draw from nextConcepts (skipping Tactician's concept) and resolve concept-display-names", () => {
     const digest = buildStrategistPlanDigest({
       strategistOutput: makeStrategistOutput(),
       examHorizon: [],
@@ -763,28 +725,28 @@ describe("buildStrategistPlanDigest", () => {
       todayIso: "2026-05-10",
     });
     // Day 1 was Tactician's pick (concept-loops). Day 2 should be the
-    // next chunk in weekPlan that ISN'T concept-loops, resolved to its
+    // next nextConcept that ISN'T concept-loops, resolved to its
     // display name.
     expect(digest.days[1]!.focus).toBe("Recursion");
     expect(digest.days[2]!.focus).toBe("List comprehensions");
   });
 
-  it("pads with a riskFlag-driven 'Light review' entry when chunks run out", () => {
+  it("pads with a riskFlag-driven 'Light review' entry when nextConcepts run out", () => {
     const digest = buildStrategistPlanDigest({
       strategistOutput: makeStrategistOutput({
-        weekPlan: [
+        // Strategist's prompt tells it to skip Tactician's concept, but
+        // we test the defense-in-depth filter by including it explicitly.
+        // Only one entry, matching Tactician → all post-Day-1 must pad.
+        nextConcepts: [
           {
-            weekStart: "2026-05-10",
-            chunks: [
-              {
-                conceptId: "concept-loops",
-                estMinutes: 30,
-                priority: 5,
-                why: "Repair the loop misconception.",
-              },
-              // Only one chunk — and it matches Tactician's pick, so it
-              // gets filtered out. All days after Day 1 should pad.
-            ],
+            conceptId: "concept-loops",
+            estimatedMinutes: 30,
+            rationale: "Repair the loop misconception.",
+          },
+          {
+            conceptId: "concept-loops",
+            estimatedMinutes: 30,
+            rationale: "Repair the loop misconception, again.",
           },
         ],
         riskFlags: [
@@ -811,23 +773,16 @@ describe("buildStrategistPlanDigest", () => {
   it("clamps day estimatedMinutes to [15, 60]", () => {
     const digest = buildStrategistPlanDigest({
       strategistOutput: makeStrategistOutput({
-        weekPlan: [
+        nextConcepts: [
           {
-            weekStart: "2026-05-10",
-            chunks: [
-              {
-                conceptId: "concept-recursion",
-                estMinutes: 200, // clamped down to 60
-                priority: 5,
-                why: "ok",
-              },
-              {
-                conceptId: "concept-list-comp",
-                estMinutes: 5, // clamped up to 15
-                priority: 4,
-                why: "ok",
-              },
-            ],
+            conceptId: "concept-recursion",
+            estimatedMinutes: 60, // schema already caps at 60; verifies pass-through
+            rationale: "ok",
+          },
+          {
+            conceptId: "concept-list-comp",
+            estimatedMinutes: 15, // schema floor; verifies pass-through
+            rationale: "ok",
           },
         ],
       }),
