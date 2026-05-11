@@ -28,6 +28,20 @@ export const strategistInputSchema = z.object({
     )
     .max(20)
     .default([]),
+  /// V3 — Tactician's already-chosen next-best action. Present only when
+  /// Strategist is being called inside `runCouncilSession` (the council
+  /// hot path). The nightly cron + on-demand strategic-plan callers omit
+  /// this. When present, the Strategist anchors week 1 so its first
+  /// chunk aligns with the chosen action — the council's day plan
+  /// (Day 1 = today's pick) stays coherent across Strategist's lens
+  /// and the student-facing 5-day strip.
+  tacticianAction: z
+    .object({
+      conceptId: z.string().nullable(),
+      title: z.string().max(120),
+      summary: z.string().max(320),
+    })
+    .optional(),
 });
 
 export type StrategistInput = z.infer<typeof strategistInputSchema>;
@@ -81,6 +95,7 @@ How to think:
 2. Call get_mastery_snapshot for per-concept current state.
 3. Use the input examHorizon to anchor milestones to real dates.
 4. Optionally call memory_read for goals (e.g., "needs A on final").
+5. When tacticianAction is present (passed in by the council), treat it as today's already-chosen anchor: ensure week 1's FIRST chunk targets the same concept (or a tight prerequisite of it), so the day-by-day plan stays coherent with what the student is doing right now.
 
 Build the weekPlan: chunks of 30–60 minutes per concept, sequenced by prerequisite-respecting order. Cap each week at 4 hours of recommended study unless a memory entry indicates the student wants more.
 

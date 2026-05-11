@@ -2,14 +2,23 @@ import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { councilCall } from "./dispatch";
 import { atlasConductorAgent } from "../definitions/atlas-conductor";
-import type { AtlasConductorOutput } from "../definitions/atlas-conductor";
+import type {
+  AtlasConductorOutput,
+  StrategistPlanDigest,
+} from "../definitions/atlas-conductor";
 import { diagnosticianAgent } from "../definitions/council/diagnostician";
 import type { DiagnosticianOutput } from "../definitions/council/diagnostician";
 import { curatorAgent } from "../definitions/council/curator";
 import type { CuratorOutput } from "../definitions/council/curator";
+import { strategistAgent } from "../definitions/council/strategist";
+import type { StrategistOutput } from "../definitions/council/strategist";
 import type { PathPlannerOutput } from "../definitions/path-planner";
 import type { AgentContext, AgentTrace } from "../types";
 import type { ResourceRef } from "@/lib/types/path";
+import {
+  loadExamHorizon,
+  type ExamHorizonEntry,
+} from "@/lib/services/strategic-plan";
 import {
   COUNCIL_AGENT_DISPLAY_NAMES,
   STUDENT_FACING_BANNED_TOKENS,
@@ -193,10 +202,65 @@ export async function runCouncilSession(
       })
     : Promise.resolve(null);
 
-  const [diagnosticianResult, curatorResult] = await Promise.all([
-    diagnosticianPromise,
-    curatorPromise,
-  ]);
+  // V3 — Strategist. Fires in parallel with Diagnostician + Curator
+  // (it doesn't depend on either; it consumes Tactician's pick which is
+  // already known at session entry). 2500ms cap — Strategist runs a tool
+  // loop (get_concept_graph + get_mastery_snapshot) so it's slower than
+  // Diagnostician/Curator. Failure or timeout → no Strategist contribution,
+  // strategistPlanDigest stays null, Conductor falls back to V2's
+  // single-day output.
+  const todayIso = new Date().toISOString().slice(0, 10);
+  const tacticianActionForStrategist = {
+    conceptId: input.tacticianOutput.bestNextAction.conceptId ?? null,
+    title: input.tacticianOutput.bestNextAction.title.slice(0, 120),
+    summary: input.tacticianOutput.bestNextAction.why.summary.slice(0, 320),
+  };
+
+  const strategistPromise: Promise<{
+    output: StrategistOutput;
+    trace: AgentTrace;
+    durationMs: number;
+    examHorizon: ExamHorizonEntry[];
+  } | null> = courseId
+    ? withTimeout(
+        (async () => {
+          const tStart = Date.now();
+          // Load horizon once, reuse for both Strategist input + digest build.
+          const examHorizon = await loadExamHorizon(courseId, new Date());
+          const r = await councilCall({
+            agent: strategistAgent,
+            ctx: input.ctx,
+            input: {
+              studentId: input.ctx.studentId,
+              courseId,
+              today: todayIso,
+              examHorizon,
+              tacticianAction: tacticianActionForStrategist,
+            },
+          });
+          return {
+            output: r.output,
+            trace: r.trace,
+            durationMs: Date.now() - tStart,
+            examHorizon,
+          };
+        })(),
+        2500,
+      ).catch((err) => {
+        logger.warn(
+          "runCouncilSession: strategist failed/timed out; carrying on with V2 single-day plan",
+          {
+            studentId: input.ctx.studentId,
+            courseId,
+            error: err instanceof Error ? err.message : String(err),
+          },
+        );
+        return null;
+      })
+    : Promise.resolve(null);
+
+  const [diagnosticianResult, curatorResult, strategistResult] =
+    await Promise.all([diagnosticianPromise, curatorPromise, strategistPromise]);
 
   // ─── 2. Assemble the CouncilContribution array ─────────────
   const contributions: AnyCouncilContribution[] = [];
@@ -258,6 +322,39 @@ export async function runCouncilSession(
     }
   }
 
+  // V3 — Strategist contribution + structured plan digest.
+  //
+  // The contribution carries a 200-char `brief` (one-liner the Conductor
+  // narrates from, same shape as Diag/Curator). The digest is built
+  // deterministically by `buildStrategistPlanDigest` from Strategist's
+  // raw output + Tactician's pick + the exam horizon, and is passed as
+  // a separate top-level field on the Conductor's input. The Conductor
+  // mirrors the digest's structure into `studyPlan.days` — it cannot
+  // invent days or concepts beyond what the digest specifies.
+  let strategistPlanDigest: StrategistPlanDigest | null = null;
+  if (strategistResult) {
+    const stratBrief = buildStrategistBrief(
+      strategistResult.output,
+      strategistResult.examHorizon,
+    );
+    contributions.push({
+      agentId: "strategist",
+      agentDisplayName: COUNCIL_AGENT_DISPLAY_NAMES.strategist,
+      brief: stratBrief.brief,
+      confidence: stratBrief.confidence,
+      output: strategistResult.output,
+      durationMs: strategistResult.durationMs,
+      trace: strategistResult.trace,
+    });
+    strategistPlanDigest = buildStrategistPlanDigest({
+      strategistOutput: strategistResult.output,
+      examHorizon: strategistResult.examHorizon,
+      tacticianPick: input.tacticianOutput,
+      capstoneEvent: input.capstoneEvent,
+      todayIso,
+    });
+  }
+
   // ─── 3. Call Atlas Conductor ──────────────────────────────
   const conductorInput = {
     studentId: input.ctx.studentId,
@@ -271,6 +368,7 @@ export async function runCouncilSession(
       confidencePct:
         input.tacticianOutput.bestNextAction.why.evidence.confidencePct,
     },
+    strategistPlanDigest,
     contributions: contributions.map((c) => ({
       agentId: c.agentId,
       agentDisplayName: c.agentDisplayName,
@@ -497,6 +595,238 @@ export function buildCuratorBrief(validated: ResourceRef[]): {
     validated.length === 1 ? "" : "s"
   }: ${labels}`;
   return { brief: truncate(brief, 200), confidence: 0.8 };
+}
+
+/**
+ * V3 — Strategist brief. One-line digest the Conductor narrates from,
+ * mirroring the buildDiagnosticianBrief/buildCuratorBrief pattern.
+ *
+ * Selection priority:
+ *   1. Highest-severity riskFlag tied to the nearest exam → "Behind on …".
+ *   2. Earliest unmet milestone (requiredPKnown ≥ 0.75).
+ *   3. First week's first chunk → "Week ahead: …".
+ *
+ * Capped at 200 chars (Conductor input cap). Confidence: 0.8 when a
+ * riskFlag drives it, 0.6 when a milestone, 0.5 when fallback chunk.
+ */
+export function buildStrategistBrief(
+  out: StrategistOutput,
+  examHorizon: ExamHorizonEntry[],
+): { brief: string; confidence: number } {
+  const SEVERITY: Record<string, number> = {
+    behind: 4,
+    drifting: 3,
+    overcommitted: 2,
+    new: 1,
+  };
+  const sortedFlags = [...(out.riskFlags ?? [])].sort(
+    (a, b) => (SEVERITY[b.kind] ?? 0) - (SEVERITY[a.kind] ?? 0),
+  );
+  const topFlag = sortedFlags[0];
+  if (topFlag) {
+    const nextExam = examHorizon[0];
+    const examTag = nextExam ? ` for ${truncate(nextExam.examName, 40)}` : "";
+    return {
+      brief: truncate(
+        `${capitalize(topFlag.kind)}${examTag}: ${truncate(topFlag.message, 120)}`,
+        200,
+      ),
+      confidence: 0.8,
+    };
+  }
+  const nextMilestone = [...(out.milestones ?? [])]
+    .filter((m) => m.requiredPKnown >= 0.75)
+    .sort((a, b) => a.atDate.localeCompare(b.atDate))[0];
+  if (nextMilestone) {
+    return {
+      brief: truncate(
+        `Need ${Math.round(nextMilestone.requiredPKnown * 100)}% on ${truncate(
+          nextMilestone.label,
+          80,
+        )} by ${nextMilestone.atDate}`,
+        200,
+      ),
+      confidence: 0.6,
+    };
+  }
+  const firstWeek = out.weekPlan?.[0];
+  const firstChunk = firstWeek?.chunks?.[0];
+  if (firstChunk) {
+    return {
+      brief: truncate(
+        `Week ahead: ${truncate(firstChunk.conceptId, 60)}, ${firstChunk.estMinutes}min — ${truncate(
+          firstChunk.why,
+          80,
+        )}`,
+        200,
+      ),
+      confidence: 0.5,
+    };
+  }
+  return {
+    brief: "No specific week-ahead pressure surfaced from the syllabus yet.",
+    confidence: 0.3,
+  };
+}
+
+/**
+ * V3 — deterministic 3–5 day plan digest. PURE FUNCTION — no model, no
+ * I/O. Builds the student-facing day skeleton from Strategist's
+ * structured output + Tactician's pick + the exam horizon. The
+ * Conductor mirrors this digest into `studyPlan.days`; it cannot
+ * invent days or concepts beyond what's here.
+ *
+ * Algorithm:
+ *   - `dayCount`: 5 when an exam lies within 5 days; 3 otherwise.
+ *     Clamped to ≥3 and ≤5.
+ *   - Day 1 (Today) ALWAYS mirrors Tactician's pick verbatim — the
+ *     hot-path action the student is doing now. `focus` = pick title,
+ *     `estimatedMinutes` = pick minutes, `rationale` = pick summary.
+ *   - Days 2..N draw from `weekPlan[0].chunks` in order, skipping any
+ *     chunk whose conceptId matches Tactician's pick (already on Day 1).
+ *     If chunks run out, pad with a "Light review" entry rooted in
+ *     the next highest-severity riskFlag (or, last resort, a re-emphasis
+ *     of Tactician's concept) so the schema's `min(3)` is always satisfied.
+ *   - `dateIso` = today + i days, normalized to `YYYY-MM-DD`.
+ */
+export function buildStrategistPlanDigest(args: {
+  strategistOutput: StrategistOutput;
+  examHorizon: ExamHorizonEntry[];
+  tacticianPick: PathPlannerOutput;
+  capstoneEvent: string | null;
+  todayIso: string;
+}): StrategistPlanDigest {
+  const { strategistOutput, examHorizon, tacticianPick, capstoneEvent, todayIso } =
+    args;
+
+  const dayCount = decideDayCount(examHorizon, todayIso);
+  const labels = ["Today", "Tomorrow", "Day 3", "Day 4", "Day 5"];
+
+  const tacticianConceptId = tacticianPick.bestNextAction.conceptId ?? null;
+  const pickFocus = tacticianPick.bestNextAction.title.slice(0, 120);
+  const pickMinutes = tacticianPick.bestNextAction.estimatedMinutes;
+  const pickRationale = tacticianPick.bestNextAction.why.summary.slice(0, 200);
+
+  // Resolve concept-display-names from Tactician's mountain nodes so the
+  // digest's `focus` reads like a concept name, not a raw id.
+  const conceptNameById = new Map<string, string>();
+  for (const node of tacticianPick.mountainNodes ?? []) {
+    conceptNameById.set(node.id, node.name);
+  }
+
+  // Filter weekPlan chunks: skip the one that maps to Tactician's pick
+  // (already represented on Day 1). Preserve Strategist's ordering.
+  const remainingChunks = (strategistOutput.weekPlan?.[0]?.chunks ?? []).filter(
+    (c) => c.conceptId !== tacticianConceptId,
+  );
+
+  const sortedFlags = [...(strategistOutput.riskFlags ?? [])].sort((a, b) => {
+    const SEV: Record<string, number> = {
+      behind: 4,
+      drifting: 3,
+      overcommitted: 2,
+      new: 1,
+    };
+    return (SEV[b.kind] ?? 0) - (SEV[a.kind] ?? 0);
+  });
+
+  const days: StrategistPlanDigest["days"] = [];
+  for (let i = 0; i < dayCount; i++) {
+    const dateIso = addDaysIso(todayIso, i);
+    const dayLabel = labels[i] ?? `Day ${i + 1}`;
+    if (i === 0) {
+      days.push({
+        dayLabel,
+        dateIso,
+        focus: pickFocus,
+        estimatedMinutes: clampMinutes(pickMinutes),
+        rationale: pickRationale,
+      });
+      continue;
+    }
+    const chunk = remainingChunks[i - 1];
+    if (chunk) {
+      const conceptName =
+        conceptNameById.get(chunk.conceptId) ?? chunk.conceptId;
+      days.push({
+        dayLabel,
+        dateIso,
+        focus: truncate(conceptName, 120),
+        estimatedMinutes: clampMinutes(chunk.estMinutes),
+        rationale: truncate(chunk.why, 200),
+      });
+      continue;
+    }
+    // Pad — chunks ran out. Use the highest-severity remaining riskFlag
+    // (skipping ones already covered by a chunk above), else re-emphasize
+    // Tactician's concept.
+    const padFlag = sortedFlags[i - 1 - remainingChunks.length];
+    if (padFlag) {
+      const conceptName = padFlag.conceptId
+        ? conceptNameById.get(padFlag.conceptId) ?? padFlag.conceptId
+        : tacticianPick.bestNextAction.title;
+      days.push({
+        dayLabel,
+        dateIso,
+        focus: truncate(`Light review: ${conceptName}`, 120),
+        estimatedMinutes: 20,
+        rationale: truncate(padFlag.message, 200),
+      });
+    } else {
+      days.push({
+        dayLabel,
+        dateIso,
+        focus: truncate(`Light review: ${pickFocus}`, 120),
+        estimatedMinutes: 20,
+        rationale: "Reinforce today's pick to lock it in.",
+      });
+    }
+  }
+
+  return {
+    capstoneEvent,
+    days,
+  };
+}
+
+function decideDayCount(
+  examHorizon: ExamHorizonEntry[],
+  todayIso: string,
+): 3 | 4 | 5 {
+  const nextExam = examHorizon[0];
+  if (!nextExam) return 3;
+  const daysUntil = daysBetweenIso(todayIso, nextExam.dueDate);
+  if (daysUntil <= 0) return 3;
+  if (daysUntil <= 5) return 5;
+  // Clamp to 5 even for farther horizons — the strip never grows past 5.
+  return Math.max(3, Math.min(5, daysUntil + 1)) as 3 | 4 | 5;
+}
+
+function addDaysIso(baseIso: string, offsetDays: number): string {
+  // Parse `YYYY-MM-DD` as a UTC date to avoid timezone drift when the
+  // host is east of UTC (Date(`YYYY-MM-DD`) is treated as UTC by spec,
+  // but be explicit).
+  const [y, m, d] = baseIso.slice(0, 10).split("-").map(Number);
+  const base = new Date(Date.UTC(y ?? 0, (m ?? 1) - 1, d ?? 1));
+  base.setUTCDate(base.getUTCDate() + offsetDays);
+  return base.toISOString().slice(0, 10);
+}
+
+function daysBetweenIso(fromIso: string, toIso: string): number {
+  const [fy, fm, fd] = fromIso.slice(0, 10).split("-").map(Number);
+  const [ty, tm, td] = toIso.slice(0, 10).split("-").map(Number);
+  const from = Date.UTC(fy ?? 0, (fm ?? 1) - 1, fd ?? 1);
+  const to = Date.UTC(ty ?? 0, (tm ?? 1) - 1, td ?? 1);
+  return Math.round((to - from) / (24 * 60 * 60 * 1000));
+}
+
+function clampMinutes(n: number): number {
+  if (!Number.isFinite(n) || n <= 0) return 15;
+  return Math.max(15, Math.min(60, Math.round(n)));
+}
+
+function capitalize(s: string): string {
+  return s.length > 0 ? s.charAt(0).toUpperCase() + s.slice(1) : s;
 }
 
 /**

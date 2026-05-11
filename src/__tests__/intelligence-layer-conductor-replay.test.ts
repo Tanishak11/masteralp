@@ -19,7 +19,11 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 import { db } from "@/lib/db";
-import { loadCachedConductorReasoning } from "@/lib/services/intelligence-layer";
+import {
+  loadCachedConductorReasoning,
+  loadCachedPlanView,
+  sanitizePlanView,
+} from "@/lib/services/intelligence-layer";
 import { STUDENT_FACING_BANNED_TOKENS } from "@/lib/agents/council/session-types";
 
 const findFirst = db.studyPlanRecommendation.findFirst as unknown as ReturnType<
@@ -157,6 +161,218 @@ describe("loadCachedConductorReasoning — V2.1 cached-read replay", () => {
       expect(
         new RegExp(`\\b${tok}\\b`, "i").test(visible),
         `banned token "${tok}" leaked into hydrated output`,
+      ).toBe(false);
+    }
+  });
+});
+
+// ─── V3 — cached plan view (5-day rolling plan) ────────────────────
+
+describe("sanitizePlanView — V3 plan shape coercion", () => {
+  it("returns null on null / undefined / non-object", () => {
+    expect(sanitizePlanView(null)).toBeNull();
+    expect(sanitizePlanView(undefined)).toBeNull();
+    expect(sanitizePlanView("oops")).toBeNull();
+  });
+
+  it("returns null when days is missing or empty", () => {
+    expect(sanitizePlanView({ capstoneEvent: null })).toBeNull();
+    expect(sanitizePlanView({ days: [], capstoneEvent: null })).toBeNull();
+  });
+
+  it("hydrates a 5-day plan with capstoneEvent string", () => {
+    const out = sanitizePlanView({
+      capstoneEvent: "Midterm 2 — Friday",
+      days: [
+        {
+          dayLabel: "Today",
+          dateIso: "2026-05-10",
+          focus: "Repair loop tracing",
+          estimatedMinutes: 25,
+        },
+        {
+          dayLabel: "Tomorrow",
+          dateIso: "2026-05-11",
+          focus: "Recursion warm-up",
+          estimatedMinutes: 30,
+        },
+        {
+          dayLabel: "Day 3",
+          dateIso: "2026-05-12",
+          focus: "List comprehensions",
+          estimatedMinutes: 35,
+        },
+        {
+          dayLabel: "Day 4",
+          dateIso: "2026-05-13",
+          focus: "Mock review",
+          estimatedMinutes: 30,
+        },
+        {
+          dayLabel: "Day 5",
+          dateIso: "2026-05-14",
+          focus: "Calm warm-up",
+          estimatedMinutes: 15,
+        },
+      ],
+    });
+    expect(out).not.toBeNull();
+    expect(out!.days).toHaveLength(5);
+    expect(out!.capstoneEvent).toBe("Midterm 2 — Friday");
+    expect(out!.days[0]!.focus).toBe("Repair loop tracing");
+  });
+
+  it("drops malformed day entries but keeps the valid ones", () => {
+    const out = sanitizePlanView({
+      capstoneEvent: null,
+      days: [
+        {
+          dayLabel: "Today",
+          dateIso: "2026-05-10",
+          focus: "Valid day",
+          estimatedMinutes: 25,
+        },
+        { dayLabel: "Broken" /* missing fields */ },
+        null,
+        {
+          dayLabel: "Tomorrow",
+          dateIso: "2026-05-11",
+          focus: "Valid day 2",
+          estimatedMinutes: 30,
+        },
+      ],
+    });
+    expect(out).not.toBeNull();
+    expect(out!.days).toHaveLength(2);
+    expect(out!.days[0]!.focus).toBe("Valid day");
+    expect(out!.days[1]!.focus).toBe("Valid day 2");
+  });
+
+  it("treats non-string capstoneEvent as null", () => {
+    const out = sanitizePlanView({
+      capstoneEvent: 123,
+      days: [
+        {
+          dayLabel: "Today",
+          dateIso: "2026-05-10",
+          focus: "x",
+          estimatedMinutes: 25,
+        },
+      ],
+    });
+    expect(out!.capstoneEvent).toBeNull();
+  });
+});
+
+describe("loadCachedPlanView — V3 cached-read replay", () => {
+  it("returns null when no active recommendation row exists", async () => {
+    findFirst.mockResolvedValueOnce(null);
+    const out = await loadCachedPlanView({ studentId: "s1", courseId: "c1" });
+    expect(out).toBeNull();
+  });
+
+  it("hydrates a 5-day plan from a populated row", async () => {
+    findFirst.mockResolvedValueOnce({
+      studyPlan: {
+        capstoneEvent: "Midterm 2 — Friday",
+        days: [
+          {
+            dayLabel: "Today",
+            dateIso: "2026-05-10",
+            focus: "Repair loop tracing",
+            estimatedMinutes: 25,
+          },
+          {
+            dayLabel: "Tomorrow",
+            dateIso: "2026-05-11",
+            focus: "Recursion warm-up",
+            estimatedMinutes: 30,
+          },
+          {
+            dayLabel: "Day 3",
+            dateIso: "2026-05-12",
+            focus: "List comprehensions",
+            estimatedMinutes: 35,
+          },
+          {
+            dayLabel: "Day 4",
+            dateIso: "2026-05-13",
+            focus: "Mock review",
+            estimatedMinutes: 30,
+          },
+          {
+            dayLabel: "Day 5",
+            dateIso: "2026-05-14",
+            focus: "Calm warm-up",
+            estimatedMinutes: 15,
+          },
+        ],
+      },
+    });
+    const out = await loadCachedPlanView({ studentId: "s1", courseId: "c1" });
+    expect(out).not.toBeNull();
+    expect(out!.days).toHaveLength(5);
+    expect(out!.days.map((d) => d.dayLabel)).toEqual([
+      "Today",
+      "Tomorrow",
+      "Day 3",
+      "Day 4",
+      "Day 5",
+    ]);
+  });
+
+  it("returns null on DB error rather than throwing", async () => {
+    findFirst.mockRejectedValueOnce(new Error("db unavailable"));
+    const out = await loadCachedPlanView({ studentId: "s1", courseId: "c1" });
+    expect(out).toBeNull();
+  });
+
+  it("queries with the same active+expires filter as conductor-reasoning", async () => {
+    findFirst.mockResolvedValueOnce(null);
+    await loadCachedPlanView({ studentId: "s1", courseId: "c1" });
+    expect(findFirst).toHaveBeenCalledTimes(1);
+    const args = findFirst.mock.calls[0]![0];
+    expect(args.where.studentId).toBe("s1");
+    expect(args.where.courseId).toBe("c1");
+    expect(args.where.status.in).toEqual(["active", "started"]);
+    expect(args.where.expiresAt.gt).toBeInstanceOf(Date);
+    expect(args.orderBy.createdAt).toBe("desc");
+  });
+
+  it("never produces a PlanView whose dayLabel/focus contains banned tokens (defense in depth)", async () => {
+    findFirst.mockResolvedValueOnce({
+      studyPlan: {
+        capstoneEvent: "Midterm 2 — Friday",
+        days: [
+          {
+            dayLabel: "Today",
+            dateIso: "2026-05-10",
+            focus: "Repair loop tracing",
+            estimatedMinutes: 25,
+          },
+          {
+            dayLabel: "Tomorrow",
+            dateIso: "2026-05-11",
+            focus: "Recursion warm-up",
+            estimatedMinutes: 30,
+          },
+          {
+            dayLabel: "Day 3",
+            dateIso: "2026-05-12",
+            focus: "List comprehensions",
+            estimatedMinutes: 35,
+          },
+        ],
+      },
+    });
+    const out = await loadCachedPlanView({ studentId: "s1", courseId: "c1" });
+    const visible = out!.days
+      .map((d) => `${d.dayLabel} ${d.focus}`)
+      .join(" | ");
+    for (const tok of STUDENT_FACING_BANNED_TOKENS) {
+      expect(
+        new RegExp(`\\b${tok}\\b`, "i").test(visible),
+        `banned token "${tok}" leaked into hydrated plan view`,
       ).toBe(false);
     }
   });

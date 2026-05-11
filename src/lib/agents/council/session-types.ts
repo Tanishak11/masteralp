@@ -2,6 +2,7 @@ import type { z } from "zod/v4";
 import type { AgentTrace } from "../types";
 import type { DiagnosticianOutput } from "../definitions/council/diagnostician";
 import type { CuratorOutput } from "../definitions/council/curator";
+import type { StrategistOutput } from "../definitions/council/strategist";
 import type { PathPlannerOutput } from "../definitions/path-planner";
 import type { AtlasConductorOutput } from "../definitions/atlas-conductor";
 import type { ResourceRef } from "@/lib/types/path";
@@ -67,13 +68,14 @@ export type CouncilAgentId =
 
 /**
  * V1-typed contribution union. Tactician always present; Diagnostician
- * optional. Other entries are reserved for V2+ but type-safe today.
+ * optional. V2 adds Curator. V3 adds Strategist. Coach/Verifier/Pedagogue
+ * remain reserved slots for future phases.
  */
 export type AnyCouncilContribution =
   | CouncilContribution<"diagnostician", DiagnosticianOutput>
   | CouncilContribution<"tactician", PathPlannerOutput>
   | CouncilContribution<"curator", CuratorOutput>
-  | CouncilContribution<"strategist", unknown>
+  | CouncilContribution<"strategist", StrategistOutput>
   | CouncilContribution<"coach", unknown>
   | CouncilContribution<"verifier", unknown>
   | CouncilContribution<"pedagogue", unknown>;

@@ -24,6 +24,8 @@ import {
   buildCuratorBrief,
   buildCuratorIntentHint,
   buildDiagnosticianBrief,
+  buildStrategistBrief,
+  buildStrategistPlanDigest,
   buildTacticianBrief,
   validateAndShapeResources,
 } from "@/lib/agents/council/session";
@@ -34,6 +36,7 @@ import {
 import type { PathPlannerOutput } from "@/lib/agents/definitions/path-planner";
 import type { DiagnosticianOutput } from "@/lib/agents/definitions/council/diagnostician";
 import type { CuratorOutput } from "@/lib/agents/definitions/council/curator";
+import type { StrategistOutput } from "@/lib/agents/definitions/council/strategist";
 import type { ResourceRef } from "@/lib/types/path";
 
 const chunkFindMany = db.materialChunk.findMany as unknown as ReturnType<
@@ -482,6 +485,378 @@ describe("validateAndShapeResources", () => {
     ];
     const out = await validateAndShapeResources(materials, COURSE_ID);
     expect(out[0]!.relevanceReason.length).toBeLessThanOrEqual(280);
+  });
+});
+
+// ─── V3 — Strategist brief + plan digest ──────────────────────────
+
+describe("buildStrategistBrief", () => {
+  function makeStrategistOutput(
+    overrides: Partial<StrategistOutput> = {},
+  ): StrategistOutput {
+    return {
+      weekPlan: [],
+      milestones: [],
+      riskFlags: [],
+      ...overrides,
+    };
+  }
+
+  it("surfaces the highest-severity riskFlag tied to the nearest exam at 0.8 confidence", () => {
+    const out = makeStrategistOutput({
+      riskFlags: [
+        {
+          kind: "drifting",
+          conceptId: "concept-loops",
+          message: "Mastery slipping over last 4 attempts.",
+        },
+        {
+          kind: "behind",
+          conceptId: "concept-loops",
+          message: "20pt gap on loops with exam in 4 days.",
+        },
+      ],
+    });
+    const { brief, confidence } = buildStrategistBrief(out, [
+      { examName: "Midterm 2", dueDate: "2026-05-14", weightPct: 30 },
+    ]);
+    expect(brief).toContain("Behind");
+    expect(brief).toContain("Midterm 2");
+    expect(brief).toContain("20pt gap");
+    expect(confidence).toBeCloseTo(0.8, 2);
+  });
+
+  it("falls back to the earliest unmet milestone at 0.6 confidence when no riskFlag", () => {
+    const out = makeStrategistOutput({
+      milestones: [
+        {
+          label: "Loops review",
+          atDate: "2026-05-15",
+          requiredPKnown: 0.8,
+        },
+        {
+          label: "Recursion warm-up",
+          atDate: "2026-05-12",
+          requiredPKnown: 0.85,
+        },
+      ],
+    });
+    const { brief, confidence } = buildStrategistBrief(out, []);
+    expect(brief).toContain("85%");
+    expect(brief).toContain("Recursion warm-up");
+    expect(brief).toContain("2026-05-12");
+    expect(confidence).toBeCloseTo(0.6, 2);
+  });
+
+  it("falls back to the first week's first chunk at 0.5 confidence", () => {
+    const out = makeStrategistOutput({
+      weekPlan: [
+        {
+          weekStart: "2026-05-12",
+          chunks: [
+            {
+              conceptId: "concept-loops",
+              estMinutes: 40,
+              priority: 3,
+              why: "Foundation for upcoming list comprehensions.",
+            },
+          ],
+        },
+      ],
+    });
+    const { brief, confidence } = buildStrategistBrief(out, []);
+    expect(brief).toContain("Week ahead");
+    expect(brief).toContain("concept-loops");
+    expect(brief).toContain("40min");
+    expect(confidence).toBeCloseTo(0.5, 2);
+  });
+
+  it("returns a calm fallback brief at low confidence when output is empty", () => {
+    const { brief, confidence } = buildStrategistBrief(
+      makeStrategistOutput({}),
+      [],
+    );
+    expect(brief.length).toBeGreaterThan(0);
+    expect(brief.toLowerCase()).not.toContain("strategist");
+    expect(confidence).toBe(0.3);
+  });
+
+  it("caps brief length at 200 chars", () => {
+    const out = makeStrategistOutput({
+      riskFlags: [
+        {
+          kind: "behind",
+          conceptId: "concept-loops",
+          message: "x".repeat(400),
+        },
+      ],
+    });
+    const { brief } = buildStrategistBrief(out, [
+      { examName: "y".repeat(400), dueDate: "2026-05-14", weightPct: 30 },
+    ]);
+    expect(brief.length).toBeLessThanOrEqual(200);
+  });
+});
+
+describe("buildStrategistPlanDigest", () => {
+  function makeTacticianOutput(
+    overrides: Partial<PathPlannerOutput["bestNextAction"]> = {},
+  ): PathPlannerOutput {
+    return {
+      bestNextAction: {
+        kind: "session",
+        title: "Repair loop tracing",
+        why: {
+          summary: "Recent loop questions show a stuck pattern.",
+          evidence: {
+            fromAssessment: null,
+            fromMaterial: null,
+            fromMastery: "BKT posterior at 38%",
+            fromDeadline: null,
+            fromMemory: null,
+            confidencePct: 78,
+          },
+        },
+        topicId: null,
+        conceptId: "concept-loops",
+        missionId: null,
+        estimatedMinutes: 25,
+        ...overrides,
+      },
+      projectedGrade: { score: 82, label: "B-" },
+      mountainNodes: [
+        {
+          id: "concept-loops",
+          name: "Loops",
+          mastery: 38,
+          isToday: true,
+          isMastered: false,
+          confidencePct: 78,
+          gradeImpactPct: 6,
+          reasonRecommended: "Stuck for 3 sessions",
+          nextBestAction: "study",
+        },
+        {
+          id: "concept-recursion",
+          name: "Recursion",
+          mastery: 55,
+          isToday: false,
+          isMastered: false,
+          confidencePct: 62,
+          gradeImpactPct: 5,
+          reasonRecommended: "Builds on loops",
+          nextBestAction: "study",
+        },
+        {
+          id: "concept-list-comp",
+          name: "List comprehensions",
+          mastery: 30,
+          isToday: false,
+          isMastered: false,
+          confidencePct: 50,
+          gradeImpactPct: 4,
+          reasonRecommended: "Tested on midterm",
+          nextBestAction: "study",
+        },
+      ],
+      edges: [],
+    };
+  }
+
+  function makeStrategistOutput(
+    overrides: Partial<StrategistOutput> = {},
+  ): StrategistOutput {
+    return {
+      weekPlan: [
+        {
+          weekStart: "2026-05-10",
+          chunks: [
+            {
+              conceptId: "concept-loops",
+              estMinutes: 30,
+              priority: 5,
+              why: "Repair the loop misconception.",
+            },
+            {
+              conceptId: "concept-recursion",
+              estMinutes: 40,
+              priority: 4,
+              why: "Builds directly on loops.",
+            },
+            {
+              conceptId: "concept-list-comp",
+              estMinutes: 35,
+              priority: 3,
+              why: "Tested heavily on the midterm.",
+            },
+          ],
+        },
+      ],
+      milestones: [],
+      riskFlags: [],
+      ...overrides,
+    };
+  }
+
+  it("produces 5 days when an exam lies within 5 days", () => {
+    const digest = buildStrategistPlanDigest({
+      strategistOutput: makeStrategistOutput(),
+      examHorizon: [
+        { examName: "Midterm 2", dueDate: "2026-05-13", weightPct: 30 },
+      ],
+      tacticianPick: makeTacticianOutput(),
+      capstoneEvent: "Midterm 2 — Friday",
+      todayIso: "2026-05-10",
+    });
+    expect(digest.days).toHaveLength(5);
+    expect(digest.days.map((d) => d.dayLabel)).toEqual([
+      "Today",
+      "Tomorrow",
+      "Day 3",
+      "Day 4",
+      "Day 5",
+    ]);
+    expect(digest.days.map((d) => d.dateIso)).toEqual([
+      "2026-05-10",
+      "2026-05-11",
+      "2026-05-12",
+      "2026-05-13",
+      "2026-05-14",
+    ]);
+    expect(digest.capstoneEvent).toBe("Midterm 2 — Friday");
+  });
+
+  it("produces 3 days when no exam horizon exists", () => {
+    const digest = buildStrategistPlanDigest({
+      strategistOutput: makeStrategistOutput(),
+      examHorizon: [],
+      tacticianPick: makeTacticianOutput(),
+      capstoneEvent: null,
+      todayIso: "2026-05-10",
+    });
+    expect(digest.days).toHaveLength(3);
+    expect(digest.capstoneEvent).toBeNull();
+  });
+
+  it("Day 1 mirrors Tactician's pick verbatim — title, minutes, summary rationale", () => {
+    const digest = buildStrategistPlanDigest({
+      strategistOutput: makeStrategistOutput(),
+      examHorizon: [],
+      tacticianPick: makeTacticianOutput({
+        title: "Repair loop tracing",
+        estimatedMinutes: 25,
+      }),
+      capstoneEvent: null,
+      todayIso: "2026-05-10",
+    });
+    expect(digest.days[0]!.focus).toBe("Repair loop tracing");
+    expect(digest.days[0]!.estimatedMinutes).toBe(25);
+    expect(digest.days[0]!.rationale).toContain("loop questions");
+  });
+
+  it("Days 2..N draw from weekPlan chunks (skipping Tactician's concept) and resolve concept-display-names", () => {
+    const digest = buildStrategistPlanDigest({
+      strategistOutput: makeStrategistOutput(),
+      examHorizon: [],
+      tacticianPick: makeTacticianOutput(),
+      capstoneEvent: null,
+      todayIso: "2026-05-10",
+    });
+    // Day 1 was Tactician's pick (concept-loops). Day 2 should be the
+    // next chunk in weekPlan that ISN'T concept-loops, resolved to its
+    // display name.
+    expect(digest.days[1]!.focus).toBe("Recursion");
+    expect(digest.days[2]!.focus).toBe("List comprehensions");
+  });
+
+  it("pads with a riskFlag-driven 'Light review' entry when chunks run out", () => {
+    const digest = buildStrategistPlanDigest({
+      strategistOutput: makeStrategistOutput({
+        weekPlan: [
+          {
+            weekStart: "2026-05-10",
+            chunks: [
+              {
+                conceptId: "concept-loops",
+                estMinutes: 30,
+                priority: 5,
+                why: "Repair the loop misconception.",
+              },
+              // Only one chunk — and it matches Tactician's pick, so it
+              // gets filtered out. All days after Day 1 should pad.
+            ],
+          },
+        ],
+        riskFlags: [
+          {
+            kind: "behind",
+            conceptId: "concept-list-comp",
+            message: "Mastery gap on list comprehensions.",
+          },
+        ],
+      }),
+      examHorizon: [
+        { examName: "Midterm 2", dueDate: "2026-05-13", weightPct: 30 },
+      ],
+      tacticianPick: makeTacticianOutput(),
+      capstoneEvent: null,
+      todayIso: "2026-05-10",
+    });
+    expect(digest.days).toHaveLength(5);
+    expect(digest.days[1]!.focus).toContain("Light review");
+    expect(digest.days[1]!.focus).toContain("List comprehensions");
+    expect(digest.days[1]!.rationale).toContain("Mastery gap");
+  });
+
+  it("clamps day estimatedMinutes to [15, 60]", () => {
+    const digest = buildStrategistPlanDigest({
+      strategistOutput: makeStrategistOutput({
+        weekPlan: [
+          {
+            weekStart: "2026-05-10",
+            chunks: [
+              {
+                conceptId: "concept-recursion",
+                estMinutes: 200, // clamped down to 60
+                priority: 5,
+                why: "ok",
+              },
+              {
+                conceptId: "concept-list-comp",
+                estMinutes: 5, // clamped up to 15
+                priority: 4,
+                why: "ok",
+              },
+            ],
+          },
+        ],
+      }),
+      examHorizon: [],
+      tacticianPick: makeTacticianOutput(),
+      capstoneEvent: null,
+      todayIso: "2026-05-10",
+    });
+    expect(digest.days[1]!.estimatedMinutes).toBe(60);
+    expect(digest.days[2]!.estimatedMinutes).toBe(15);
+  });
+
+  it("never emits a digest day whose focus or dayLabel contains a banned token", () => {
+    const digest = buildStrategistPlanDigest({
+      strategistOutput: makeStrategistOutput(),
+      examHorizon: [],
+      tacticianPick: makeTacticianOutput(),
+      capstoneEvent: null,
+      todayIso: "2026-05-10",
+    });
+    const visible = digest.days
+      .map((d) => `${d.dayLabel} ${d.focus} ${d.rationale}`)
+      .join(" | ");
+    for (const tok of STUDENT_FACING_BANNED_TOKENS) {
+      expect(
+        new RegExp(`\\b${tok}\\b`, "i").test(visible),
+        `banned token "${tok}" leaked into digest`,
+      ).toBe(false);
+    }
   });
 });
 

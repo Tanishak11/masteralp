@@ -59,6 +59,7 @@ import type {
   CounterfactualProjection,
   EmotionalTonePreference,
   ConductorReasoning,
+  PlanView,
   ResourceRef,
 } from "@/lib/types/path";
 import type { PathPlannerOutput } from "@/lib/agents/definitions/path-planner";
@@ -91,6 +92,11 @@ export type IntelligenceResult = {
   /// `evidenceBullets` (no agent names) instead of the synthetic rows
   /// when this is non-null. Null on cached reads + flag-off paths.
   conductorReasoning?: ConductorReasoning | null;
+  /// V3 — rolling 1–5 day plan, sourced from the persisted
+  /// StudyPlanRecommendation.studyPlan column. Threaded through to
+  /// PathViewModel.plan for the FiveDayStrip. Null when no
+  /// recommendation row exists (cold start) or the row is malformed.
+  plan?: PlanView | null;
 };
 
 export type RunIntelligenceOptions = {
@@ -186,6 +192,15 @@ export async function runIntelligenceLayer(
       }
     : await loadCachedConductorReasoning({ studentId, courseId });
 
+  // V3 — rolling plan. Same dual-source pattern as conductorReasoning:
+  // pull from the fresh conductor output when available, otherwise
+  // hydrate from the cached StudyPlanRecommendation row. The Conductor's
+  // lint guarantees no banned-token leakage in `dayLabel` or `focus` at
+  // write time, so we surface the row contents verbatim.
+  const plan: PlanView | null = planResult.conductorOutput
+    ? sanitizePlanView(planResult.conductorOutput.studyPlan)
+    : await loadCachedPlanView({ studentId, courseId });
+
   return {
     chosenAction,
     alternatives,
@@ -197,6 +212,7 @@ export async function runIntelligenceLayer(
     workingMemory,
     generatedAt: planResult.generatedAt,
     conductorReasoning,
+    plan,
   };
 }
 
@@ -508,6 +524,87 @@ function pickCopyMode(args: {
  *   - DB error (logged, swallowed).
  *   - Recommendation row is malformed (no `whyThis`).
  */
+/**
+ * V3 — extract the student-facing PlanView from a Conductor output's
+ * `studyPlan`. Defensive: the schema guarantees the shape, but a
+ * malformed row (older recommendation persisted before V3) might be
+ * missing fields; the function tolerates that and returns null.
+ */
+export function sanitizePlanView(
+  studyPlan: unknown,
+): PlanView | null {
+  if (!studyPlan || typeof studyPlan !== "object") return null;
+  const sp = studyPlan as {
+    days?: unknown;
+    capstoneEvent?: unknown;
+  };
+  if (!Array.isArray(sp.days) || sp.days.length === 0) return null;
+  const days: PlanView["days"] = [];
+  for (const d of sp.days) {
+    if (!d || typeof d !== "object") continue;
+    const day = d as {
+      dayLabel?: unknown;
+      dateIso?: unknown;
+      focus?: unknown;
+      estimatedMinutes?: unknown;
+    };
+    if (
+      typeof day.dayLabel !== "string" ||
+      typeof day.dateIso !== "string" ||
+      typeof day.focus !== "string" ||
+      typeof day.estimatedMinutes !== "number"
+    ) {
+      continue;
+    }
+    days.push({
+      dayLabel: day.dayLabel,
+      dateIso: day.dateIso,
+      focus: day.focus,
+      estimatedMinutes: day.estimatedMinutes,
+    });
+  }
+  if (days.length === 0) return null;
+  return {
+    capstoneEvent:
+      typeof sp.capstoneEvent === "string" ? sp.capstoneEvent : null,
+    days,
+  };
+}
+
+/**
+ * V3 — cached PlanView load. Mirrors loadCachedConductorReasoning's
+ * pattern (latest active row, soft-fail). Used on cached page renders
+ * where `getDirectorPlan` returned no fresh `conductorOutput`. Returns
+ * null when no row exists, the row is malformed, or the DB errors —
+ * the FiveDayStrip then hides itself.
+ */
+export async function loadCachedPlanView(opts: {
+  studentId: string;
+  courseId: string;
+}): Promise<PlanView | null> {
+  try {
+    const rec = await db.studyPlanRecommendation.findFirst({
+      where: {
+        studentId: opts.studentId,
+        courseId: opts.courseId,
+        status: { in: ["active", "started"] },
+        expiresAt: { gt: new Date() },
+      },
+      orderBy: { createdAt: "desc" },
+      select: { studyPlan: true },
+    });
+    if (!rec) return null;
+    return sanitizePlanView(rec.studyPlan);
+  } catch (err) {
+    logger.warn("intelligence-layer: cached plan view load failed", {
+      studentId: opts.studentId,
+      courseId: opts.courseId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+    return null;
+  }
+}
+
 export async function loadCachedConductorReasoning(opts: {
   studentId: string;
   courseId: string;
