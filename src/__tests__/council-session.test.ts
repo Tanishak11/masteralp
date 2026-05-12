@@ -25,6 +25,7 @@ import {
   buildCuratorIntentHint,
   buildDiagnosticianBrief,
   buildStrategistBrief,
+  buildStrategistCandidates,
   buildStrategistPlanDigest,
   buildTacticianBrief,
   validateAndShapeResources,
@@ -836,6 +837,166 @@ describe("buildStrategistPlanDigest", () => {
         `banned token "${tok}" leaked into digest`,
       ).toBe(false);
     }
+  });
+});
+
+// ─── V3.3 — buildStrategistCandidates (pre-loaded context) ────────
+
+describe("buildStrategistCandidates", () => {
+  function makeNode(
+    overrides: Partial<{
+      id: string;
+      name: string;
+      mastery: number;
+      isToday: boolean;
+      isMastered: boolean;
+      confidencePct: number;
+      gradeImpactPct: number;
+      reasonRecommended: string;
+      nextBestAction:
+        | "study"
+        | "review"
+        | "practice"
+        | "unblock_prereq"
+        | "skip";
+    }> = {},
+  ) {
+    return {
+      id: "concept-x",
+      name: "Concept X",
+      mastery: 40,
+      isToday: false,
+      isMastered: false,
+      confidencePct: 70,
+      gradeImpactPct: 5,
+      reasonRecommended: "Recommended because mastery is low.",
+      nextBestAction: "study" as const,
+      ...overrides,
+    };
+  }
+
+  function makeTacticianOutput(nodes: ReturnType<typeof makeNode>[]): PathPlannerOutput {
+    return {
+      bestNextAction: {
+        kind: "session",
+        title: "Repair loop tracing",
+        why: {
+          summary: "ok",
+          evidence: {
+            fromAssessment: null,
+            fromMaterial: null,
+            fromMastery: null,
+            fromDeadline: null,
+            fromMemory: null,
+            confidencePct: 60,
+          },
+        },
+        topicId: null,
+        conceptId: "concept-loops",
+        missionId: null,
+        estimatedMinutes: 25,
+      },
+      projectedGrade: { score: 80, label: "B-" },
+      mountainNodes: nodes,
+      edges: [],
+    };
+  }
+
+  it("returns empty array when mountainNodes is empty (caller skips Strategist)", () => {
+    const out = buildStrategistCandidates(makeTacticianOutput([]));
+    expect(out).toEqual([]);
+  });
+
+  it("filters out mastered concepts (Strategist's job is to pick what's next)", () => {
+    const out = buildStrategistCandidates(
+      makeTacticianOutput([
+        makeNode({ id: "c1", name: "Already mastered", isMastered: true }),
+        makeNode({ id: "c2", name: "Not yet", isMastered: false, mastery: 35 }),
+        makeNode({ id: "c3", name: "Also done", isMastered: true }),
+        makeNode({ id: "c4", name: "Still working", isMastered: false, mastery: 50 }),
+      ]),
+    );
+    expect(out.map((c) => c.conceptId)).toEqual(["c2", "c4"]);
+  });
+
+  it("preserves Tactician's node ordering (weakest + highest-impact first)", () => {
+    const out = buildStrategistCandidates(
+      makeTacticianOutput([
+        makeNode({ id: "weak", mastery: 20, isMastered: false }),
+        makeNode({ id: "mid", mastery: 55, isMastered: false }),
+        makeNode({ id: "barely", mastery: 70, isMastered: false }),
+      ]),
+    );
+    expect(out.map((c) => c.conceptId)).toEqual(["weak", "mid", "barely"]);
+  });
+
+  it("caps output at 25 (matches strategist-in-band input schema)", () => {
+    const nodes = Array.from({ length: 40 }, (_, i) =>
+      makeNode({ id: `c-${i}`, name: `Concept ${i}`, isMastered: false }),
+    );
+    const out = buildStrategistCandidates(makeTacticianOutput(nodes));
+    expect(out).toHaveLength(25);
+  });
+
+  it("forwards reasonRecommended + nextBestAction verbatim from Tactician", () => {
+    const out = buildStrategistCandidates(
+      makeTacticianOutput([
+        makeNode({
+          id: "c1",
+          name: "Loops",
+          mastery: 38,
+          isMastered: false,
+          reasonRecommended: "Prereq for Recursion (next week's exam)",
+          nextBestAction: "practice",
+        }),
+        makeNode({
+          id: "c2",
+          name: "Recursion",
+          mastery: 22,
+          isMastered: false,
+          reasonRecommended: "Lowest mastery in Ch. 3",
+          nextBestAction: "study",
+        }),
+      ]),
+    );
+    expect(out).toHaveLength(2);
+    expect(out[0]).toMatchObject({
+      conceptId: "c1",
+      name: "Loops",
+      mastery: 38,
+      isMastered: false,
+      reasonRecommended: "Prereq for Recursion (next week's exam)",
+      nextBestAction: "practice",
+    });
+    expect(out[1]!.nextBestAction).toBe("study");
+  });
+
+  it("V3.3 skip-guard math: < 2 candidates triggers caller-side V2 fallback (no Strategist call)", () => {
+    // Tactician produced only 1 unmastered concept (the rest are mastered).
+    // session.ts checks `conceptCandidates.length >= 2` before invoking
+    // strategistInBandAgent; below the floor, it short-circuits to V2.
+    const out = buildStrategistCandidates(
+      makeTacticianOutput([
+        makeNode({ id: "c1", isMastered: true }),
+        makeNode({ id: "c2", isMastered: false, mastery: 30 }),
+        makeNode({ id: "c3", isMastered: true }),
+      ]),
+    );
+    expect(out.length).toBeLessThan(2);
+    // Conditional that runCouncilSession uses:
+    expect(out.length >= 2).toBe(false);
+  });
+
+  it("V3.3 skip-guard math: ≥ 2 candidates lets Strategist run", () => {
+    const out = buildStrategistCandidates(
+      makeTacticianOutput([
+        makeNode({ id: "c1", isMastered: false, mastery: 30 }),
+        makeNode({ id: "c2", isMastered: false, mastery: 40 }),
+        makeNode({ id: "c3", isMastered: false, mastery: 60 }),
+      ]),
+    );
+    expect(out).toHaveLength(3);
+    expect(out.length >= 2).toBe(true);
   });
 });
 

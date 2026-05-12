@@ -6,23 +6,41 @@ import {
 } from "@/lib/agents/definitions/council/strategist-in-band";
 
 /**
- * Strategist (in-band) — V3.1 schema + agent definition tests.
+ * Strategist (in-band) — schema + agent definition tests.
  *
- * We don't run the model here. What we DO test:
- *   1. The agent definition keeps its hot-path knobs (low maxTurns,
- *      low maxTokens, just two tools).
- *   2. The input schema accepts the in-band shape and rejects missing
- *      `tacticianAction` (the field is REQUIRED in this variant —
- *      that's the whole point of having a separate agent).
- *   3. The output schema accepts a 2-entry nextConcepts + empty
- *      riskFlags (the minimum viable success shape).
- *   4. The output schema rejects empty `nextConcepts[0]` objects (the
- *      exact failure shape V3.0 production logged from the full
- *      Strategist's nested weekPlan — proves the lean schema doesn't
- *      hit the same trap).
- *   5. The output schema rejects fewer than 2 nextConcepts (the floor
- *      that guarantees the digest has at least 2 days beyond Day 1).
+ * V3.3 — agent is tool-free + single-turn. Caller pre-loads
+ * `conceptCandidates` + `prereqEdges` from Tactician's output, so the
+ * model never makes a tool call. V3.2 riskFlags tolerance is preserved.
+ *
+ * What we test:
+ *   1. The agent definition is tool-free + single-turn (regression
+ *      guard so we don't accidentally re-wire tools).
+ *   2. The input schema requires `tacticianAction` AND `conceptCandidates`
+ *      (≥ 2 entries) — the in-band caller must always provide both.
+ *   3. The input schema accepts pre-loaded `prereqEdges` (default []).
+ *   4. The output schema is unchanged from V3.2: 2-4 `nextConcepts` strict,
+ *      `riskFlags` tolerant to malformation via `.catch([])`.
  */
+
+// Minimal valid conceptCandidates payload. Most input-schema tests need
+// a ≥ 2-entry array here; the schema's min(2) is upstream-enforced (the
+// caller in session.ts skips Strategist when there aren't enough).
+const validConceptCandidates = [
+  {
+    conceptId: "concept-recursion",
+    name: "Recursion",
+    mastery: 42,
+    isMastered: false,
+    reasonRecommended: "Builds on today's pick.",
+  },
+  {
+    conceptId: "concept-list-comp",
+    name: "List comprehensions",
+    mastery: 38,
+    isMastered: false,
+    reasonRecommended: "Tested on the midterm.",
+  },
+];
 
 describe("strategistInBandAgent definition", () => {
   it("uses the canonical agent id 'strategist-in-band'", () => {
@@ -32,14 +50,14 @@ describe("strategistInBandAgent definition", () => {
   it("is hot-tier with tight token + turn budget", () => {
     expect(strategistInBandAgent.costTier).toBe("hot");
     expect(strategistInBandAgent.maxTokens).toBeLessThanOrEqual(800);
-    expect(strategistInBandAgent.maxTurns).toBeLessThanOrEqual(2);
+    expect(strategistInBandAgent.maxTurns).toBe(1);
   });
 
-  it("uses only the two tools the lookahead actually needs", () => {
-    expect(strategistInBandAgent.toolNames).toEqual([
-      "get_mastery_snapshot",
-      "get_concept_graph",
-    ]);
+  // V3.3 — REGRESSION GUARD: tool-free. Tactician's mountainNodes + edges
+  // are pre-loaded in the input; the model must never need to fetch them.
+  // If anyone re-enables tools here, this test catches it.
+  it("V3.3 — has NO tools (pre-loaded context replaces tool calls)", () => {
+    expect(strategistInBandAgent.toolNames).toEqual([]);
   });
 
   it("reads GOAL + PREFERENCE memory only (no FACT — saves tokens)", () => {
@@ -53,10 +71,14 @@ describe("strategistInBandAgent definition", () => {
   it("system prompt forbids repeating Tactician's concept on Day 2..N", () => {
     expect(strategistInBandAgent.systemPrompt).toMatch(/must NOT repeat/i);
   });
+
+  it("V3.3 — system prompt tells the model NOT to call tools", () => {
+    expect(strategistInBandAgent.systemPrompt).toMatch(/no tool calls|do NOT call tools/i);
+  });
 });
 
 describe("strategistInBandInputSchema", () => {
-  it("accepts a minimal valid input", () => {
+  it("accepts a minimal valid input (with V3.3 preloaded context)", () => {
     const parsed = strategistInBandInputSchema.safeParse({
       studentId: "s1",
       courseId: "c1",
@@ -66,8 +88,13 @@ describe("strategistInBandInputSchema", () => {
         title: "Repair loop tracing",
         summary: "Recent loop attempts show a stuck pattern.",
       },
+      conceptCandidates: validConceptCandidates,
     });
     expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      // prereqEdges defaults to []
+      expect(parsed.data.prereqEdges).toEqual([]);
+    }
   });
 
   it("requires tacticianAction (the in-band caller always has one)", () => {
@@ -75,8 +102,74 @@ describe("strategistInBandInputSchema", () => {
       studentId: "s1",
       courseId: "c1",
       today: "2026-05-12",
+      conceptCandidates: validConceptCandidates,
     });
     expect(parsed.success).toBe(false);
+  });
+
+  it("V3.3 — requires conceptCandidates (≥ 2 entries)", () => {
+    // Caller is supposed to short-circuit Strategist when < 2 candidates;
+    // this test verifies the schema enforces the floor as defense in depth.
+    const parsed = strategistInBandInputSchema.safeParse({
+      studentId: "s1",
+      courseId: "c1",
+      today: "2026-05-12",
+      tacticianAction: { conceptId: "x", title: "y", summary: "z" },
+      conceptCandidates: [validConceptCandidates[0]!], // only 1 — below min
+    });
+    expect(parsed.success).toBe(false);
+  });
+
+  it("V3.3 — rejects when conceptCandidates is missing entirely", () => {
+    const parsed = strategistInBandInputSchema.safeParse({
+      studentId: "s1",
+      courseId: "c1",
+      today: "2026-05-12",
+      tacticianAction: { conceptId: "x", title: "y", summary: "z" },
+    });
+    expect(parsed.success).toBe(false);
+  });
+
+  it("V3.3 — caps conceptCandidates at 25", () => {
+    const parsed = strategistInBandInputSchema.safeParse({
+      studentId: "s1",
+      courseId: "c1",
+      today: "2026-05-12",
+      tacticianAction: { conceptId: "x", title: "y", summary: "z" },
+      conceptCandidates: Array.from({ length: 26 }, (_, i) => ({
+        conceptId: `c-${i}`,
+        name: `Concept ${i}`,
+        mastery: 30,
+        isMastered: false,
+        reasonRecommended: "x",
+      })),
+    });
+    expect(parsed.success).toBe(false);
+  });
+
+  it("V3.3 — prereqEdges optional, defaults to [], caps at 80", () => {
+    const omitted = strategistInBandInputSchema.safeParse({
+      studentId: "s1",
+      courseId: "c1",
+      today: "2026-05-12",
+      tacticianAction: { conceptId: "x", title: "y", summary: "z" },
+      conceptCandidates: validConceptCandidates,
+    });
+    expect(omitted.success).toBe(true);
+    if (omitted.success) expect(omitted.data.prereqEdges).toEqual([]);
+
+    const tooMany = strategistInBandInputSchema.safeParse({
+      studentId: "s1",
+      courseId: "c1",
+      today: "2026-05-12",
+      tacticianAction: { conceptId: "x", title: "y", summary: "z" },
+      conceptCandidates: validConceptCandidates,
+      prereqEdges: Array.from({ length: 81 }, (_, i) => ({
+        from: `c-${i}`,
+        to: `c-${i + 1}`,
+      })),
+    });
+    expect(tooMany.success).toBe(false);
   });
 
   it("accepts examHorizon entries and caps at 20", () => {
@@ -94,6 +187,7 @@ describe("strategistInBandInputSchema", () => {
         title: "y",
         summary: "z",
       },
+      conceptCandidates: validConceptCandidates,
     });
     expect(parsed.success).toBe(false);
   });
@@ -108,6 +202,7 @@ describe("strategistInBandInputSchema", () => {
         title: "Universal skill practice",
         summary: "Cross-concept reasoning warm-up.",
       },
+      conceptCandidates: validConceptCandidates,
     });
     expect(parsed.success).toBe(true);
   });
