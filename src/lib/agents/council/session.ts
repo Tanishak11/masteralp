@@ -202,33 +202,50 @@ export async function runCouncilSession(
       })
     : Promise.resolve(null);
 
-  // V3.1 — Strategist (in-band variant). Fires in parallel with
-  // Diagnostician + Curator (it doesn't depend on either; it consumes
-  // Tactician's pick which is already known at session entry).
+  // V3.3 — Strategist (in-band, tool-free).
   //
-  // V3.0 used the full strategistAgent (warm tier, 5 turns, 3000 tokens,
-  // weekPlan output schema). Production showed the model truncating the
-  // deeply-nested weekPlan: chunks came back as empty objects on every
-  // attempt. V3.1 swaps in the lean strategistInBandAgent (hot tier,
-  // 2 turns, 800 tokens, flat nextConcepts output) — easier for the
-  // model to fill reliably, faster to return.
+  // History: V3.0 wired the full strategistAgent (truncated weekPlan).
+  // V3.1 swapped in a lean schema (rejected on riskFlags). V3.2 added
+  // .catch([]) for riskFlags. Production smoke after V3.2 showed the
+  // agent timing out at 2500ms BEFORE producing any output — the tool
+  // loop (get_mastery_snapshot + get_concept_graph + JSON emit) couldn't
+  // fit in the cap. V3.3 strips both tools and pre-loads the same data
+  // directly from Tactician's mountainNodes + edges. Single turn, no
+  // network/DB round-trips inside the agent → ~0.7–1.2s wall time.
   //
-  // 2500ms cap retained; the lean variant should resolve in ~1.5s.
-  // Failure or timeout → no Strategist contribution, strategistPlanDigest
-  // stays null, Conductor falls back to V2's single-day output.
+  // 2500ms cap retained. Failure or timeout → no Strategist contribution,
+  // strategistPlanDigest stays null, Conductor falls back to V2's
+  // single-day output. We ALSO short-circuit (skip the agent entirely)
+  // when fewer than 2 unmastered concept candidates are available — the
+  // input schema requires min(2) and there's nothing for the model to
+  // pick from anyway.
   const todayIso = new Date().toISOString().slice(0, 10);
   const tacticianActionForStrategist = {
     conceptId: input.tacticianOutput.bestNextAction.conceptId ?? null,
     title: input.tacticianOutput.bestNextAction.title.slice(0, 120),
     summary: input.tacticianOutput.bestNextAction.why.summary.slice(0, 320),
   };
+  const conceptCandidates = buildStrategistCandidates(input.tacticianOutput);
+  const prereqEdges = (input.tacticianOutput.edges ?? []).slice(0, 80);
+  const strategistShouldRun = courseId && conceptCandidates.length >= 2;
+
+  if (courseId && !strategistShouldRun) {
+    logger.info(
+      "runCouncilSession: skipping strategist (insufficient concept candidates)",
+      {
+        studentId: input.ctx.studentId,
+        courseId,
+        candidateCount: conceptCandidates.length,
+      },
+    );
+  }
 
   const strategistPromise: Promise<{
     output: StrategistInBandOutput;
     trace: AgentTrace;
     durationMs: number;
     examHorizon: ExamHorizonEntry[];
-  } | null> = courseId
+  } | null> = strategistShouldRun
     ? withTimeout(
         (async () => {
           const tStart = Date.now();
@@ -243,6 +260,8 @@ export async function runCouncilSession(
               today: todayIso,
               examHorizon,
               tacticianAction: tacticianActionForStrategist,
+              conceptCandidates,
+              prereqEdges,
             },
           });
           return {
@@ -602,6 +621,44 @@ export function buildCuratorBrief(validated: ResourceRef[]): {
     validated.length === 1 ? "" : "s"
   }: ${labels}`;
   return { brief: truncate(brief, 200), confidence: 0.8 };
+}
+
+/**
+ * V3.3 — pre-load Strategist's concept-candidate list from Tactician's
+ * already-produced `mountainNodes`. PURE FUNCTION — no I/O. Filters to
+ * unmastered nodes (Strategist's job is to pick what to work on *next*,
+ * not to revisit mastered ground), preserves Tactician's ordering
+ * (lowest-mastery + highest-impact first), and caps at 25 to match the
+ * agent's input schema. Caller passes the resulting array directly as
+ * `conceptCandidates`; if fewer than 2 entries remain, the caller
+ * short-circuits Strategist entirely (V2 fallback).
+ */
+export function buildStrategistCandidates(
+  out: PathPlannerOutput,
+): Array<{
+  conceptId: string;
+  name: string;
+  mastery: number;
+  isMastered: boolean;
+  reasonRecommended: string;
+  nextBestAction?:
+    | "study"
+    | "review"
+    | "practice"
+    | "unblock_prereq"
+    | "skip";
+}> {
+  return (out.mountainNodes ?? [])
+    .filter((n) => !n.isMastered)
+    .slice(0, 25)
+    .map((n) => ({
+      conceptId: n.id,
+      name: n.name,
+      mastery: n.mastery,
+      isMastered: n.isMastered,
+      reasonRecommended: n.reasonRecommended,
+      nextBestAction: n.nextBestAction,
+    }));
 }
 
 /**
