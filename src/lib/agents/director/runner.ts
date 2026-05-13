@@ -2,9 +2,11 @@ import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { councilCall } from "../council/dispatch";
 import { tacticianAgent } from "../definitions/council";
+import type { TacticianInput } from "../definitions/council";
 import { type PathPlannerOutput } from "../definitions/path-planner";
 import type { AgentTrace } from "../types";
 import { getUpcomingClass, type UpcomingClass } from "@/lib/services/upcoming-class";
+import { getStudentCourseMastery } from "@/lib/services/mastery";
 import {
   getDirectorState,
   seedDirectorState,
@@ -122,9 +124,25 @@ export async function getDirectorPlan(opts: {
   // the next-action call; future phases add Strategist (week horizon)
   // and merge outputs. The output schema is identical to the legacy
   // PathPlannerOutput so nothing downstream has to change.
-  const [cachedSnapshot, upcomingClass] = await Promise.all([
+  //
+  // V4.0: parallelize the mastery read with the other Director-side
+  // fetches and feed it into the Tactician as `masteryDigest`. The
+  // Tactician now skips its `get_mastery_snapshot` tool call when the
+  // digest is present, eliminating a model→tool round-trip on every
+  // refresh. If the mastery read fails for any reason, fall back to
+  // null and the Tactician calls the tool as before — preserves V3.3
+  // behavior exactly.
+  const [cachedSnapshot, upcomingClass, masteryDigest] = await Promise.all([
     getDirectorState(studentId, courseId),
     getUpcomingClass(courseId),
+    buildMasteryDigest(studentId, courseId).catch((err) => {
+      logger.warn("buildMasteryDigest failed; Tactician will fall back to tool", {
+        studentId,
+        courseId,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      return null;
+    }),
   ]);
   const result = await councilCall({
     agent: tacticianAgent,
@@ -160,7 +178,8 @@ export async function getDirectorPlan(opts: {
             estimatedPrepMinutes: upcomingClass.estimatedPrepMinutes,
           }
         : null,
-    },
+      masteryDigest,
+    } satisfies TacticianInput,
   });
 
   // Phase 12c — phase-decision policy override seam. v1 always returns
@@ -352,6 +371,60 @@ function durationFromTrace(trace: AgentTrace): number {
   const end = Date.parse(trace.completedAt);
   if (!Number.isFinite(start) || !Number.isFinite(end)) return 0;
   return Math.max(0, end - start);
+}
+
+/**
+ * V4.0 — build the mastery snapshot the Tactician would otherwise fetch
+ * via its `get_mastery_snapshot` tool. Same two reads the tool does
+ * (`getStudentCourseMastery` + `overallReadiness.findUnique`), trimmed
+ * to the same shape, but issued here so they parallelize with the
+ * Director's other reads. Returns null when there's no readiness row
+ * yet — the Tactician's tool path handles that case identically.
+ */
+async function buildMasteryDigest(
+  studentId: string,
+  courseId: string,
+): Promise<NonNullable<TacticianInput["masteryDigest"]>> {
+  type Snap = Awaited<ReturnType<typeof getStudentCourseMastery>>;
+  // Each inner call is wrapped in `Promise.resolve().then(...)` so that a
+  // synchronous throw during the array's argument evaluation (e.g. when
+  // `db.overallReadiness` is undefined under a test mock) becomes a
+  // proper promise rejection that `Promise.all` observes — instead of
+  // the throw aborting array construction and orphaning the other
+  // already-evaluated rejected promise. In production both accessors
+  // exist and this is overhead-free.
+  const [mastery, readiness] = await Promise.all([
+    Promise.resolve().then(() => getStudentCourseMastery(studentId, courseId)),
+    Promise.resolve().then(() =>
+      db.overallReadiness.findUnique({
+        where: { studentId_courseId: { studentId, courseId } },
+        select: { readinessScore: true, readinessLabel: true, updatedAt: true },
+      }),
+    ),
+  ]);
+  return {
+    concepts: mastery.concepts.map((c: Snap["concepts"][number]) => ({
+      conceptId: c.conceptId,
+      name: c.concept.name,
+      score: c.score,
+      level: c.level,
+      hasMisconceptions: c.hasMisconceptions,
+      isUnstable: c.isUnstable,
+    })),
+    topics: mastery.topics.map((t: Snap["topics"][number]) => ({
+      topicId: t.topicId,
+      name: t.topic.name,
+      score: t.score,
+      level: t.level,
+    })),
+    overall: readiness
+      ? {
+          score: readiness.readinessScore,
+          label: readiness.readinessLabel,
+          updatedAt: readiness.updatedAt.toISOString(),
+        }
+      : null,
+  };
 }
 
 /**
