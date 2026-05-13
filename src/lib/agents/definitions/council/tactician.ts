@@ -58,6 +58,44 @@ export const tacticianInputSchema = z.object({
       estimatedPrepMinutes: z.number().int(),
     })
     .nullable(),
+  /// V4.0 — pre-loaded mastery snapshot, identical shape to what the
+  /// `get_mastery_snapshot` tool returns. When present, the Tactician
+  /// reads this directly and skips the tool round-trip (saves a model
+  /// turn). When null (or omitted entirely by older callers), the
+  /// Tactician falls back to the tool — preserving V3.3 behavior.
+  /// Built in `runner.ts` from the same `getStudentCourseMastery` +
+  /// `overallReadiness.findUnique` reads the tool would have done,
+  /// parallelized with the other Director-side fetches.
+  masteryDigest: z
+    .object({
+      concepts: z.array(
+        z.object({
+          conceptId: z.string(),
+          name: z.string(),
+          score: z.number(),
+          level: z.string(),
+          hasMisconceptions: z.boolean(),
+          isUnstable: z.boolean(),
+        }),
+      ),
+      topics: z.array(
+        z.object({
+          topicId: z.string(),
+          name: z.string(),
+          score: z.number(),
+          level: z.string(),
+        }),
+      ),
+      overall: z
+        .object({
+          score: z.number(),
+          label: z.string(),
+          updatedAt: z.string(),
+        })
+        .nullable(),
+    })
+    .nullable()
+    .optional(),
 });
 
 export type TacticianInput = z.infer<typeof tacticianInputSchema>;
@@ -69,7 +107,7 @@ Your job: pick the single best next action for the student RIGHT NOW in this cou
 How to think:
 1. Read the structured input the Director gives you. signalDigest tells you the recent accuracy and streak — if consecutiveWrong ≥ 3, prefer rescue / prereq. If consecutiveCorrect ≥ 5 and recentAccuracy ≥ 0.85, prefer a stretch challenge or transfer.
 2. If \`upcomingClass\` is provided, that's the strongest "what to recommend" signal you have — see "Anchor to upcoming class" below. Note its lessonId, title, whenLabel, topicNames, and conceptIds.
-3. Call get_mastery_snapshot for the per-concept current state.
+3. If \`masteryDigest\` is provided in the input, use it directly for per-concept and per-topic mastery — DO NOT call get_mastery_snapshot. The digest has the same shape the tool returns (concepts sorted weakest-first, topics, plus an overall readiness rollup). Only call get_mastery_snapshot when \`masteryDigest\` is null or absent.
 4. Call get_concept_graph for prereqs and what is unlocked.
 5. Call get_today_mission for any existing study plan items.
 6. Optionally call memory_read for known misconceptions, preferences, goals.

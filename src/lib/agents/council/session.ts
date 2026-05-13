@@ -504,6 +504,12 @@ export async function runCouncilSession(
     recommendationId: recommendation.id,
     agentsCalled: contributions.map((c) => c.agentId),
     durationMs: totalDurationMs,
+    // V4.0 — per-agent timing breakdown. Lets us measure the Tactician
+    // preload effect (and rank future V4.x latency targets) without a
+    // separate trace query. Data already lives on each contribution.
+    perAgentDurationMs: Object.fromEntries(
+      contributions.map((c) => [c.agentId, c.durationMs]),
+    ),
     droppedAttributionCount: droppedAttributions.length,
     resourceCount: validatedResources.length,
   });
