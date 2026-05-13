@@ -998,6 +998,80 @@ describe("buildStrategistCandidates", () => {
     expect(out).toHaveLength(3);
     expect(out.length >= 2).toBe(true);
   });
+
+  // ── V4.0.1 — exclude Tactician's pick from candidates ────────────
+  //
+  // `makeTacticianOutput` above sets `bestNextAction.conceptId =
+  // "concept-loops"`. These tests put a `mountainNodes` entry with that
+  // id and assert the filter strips it. The schema requires
+  // `nextConcepts.min(2)` AFTER the model drops Tactician's pick, so
+  // the gate count must match the post-removal count, not the raw one.
+
+  it("V4.0.1 excludes Tactician's current conceptId from candidates", () => {
+    const out = buildStrategistCandidates(
+      makeTacticianOutput([
+        makeNode({ id: "concept-loops", isMastered: false, mastery: 0 }),
+        makeNode({ id: "concept-recursion", isMastered: false, mastery: 30 }),
+        makeNode({ id: "concept-trees", isMastered: false, mastery: 45 }),
+      ]),
+    );
+    expect(out.map((c) => c.conceptId)).toEqual([
+      "concept-recursion",
+      "concept-trees",
+    ]);
+    expect(out.map((c) => c.conceptId)).not.toContain("concept-loops");
+  });
+
+  it("V4.0.1 2 unmastered nodes with one being Tactician's pick → length 1 (Strategist skipped)", () => {
+    // Reproduces the BUS 284 06:33 UTC failure: `mountainNodes` has 2
+    // unmastered entries and `bestNextAction.conceptId` is one of them.
+    // Pre-fix this returned length 2 (gate passed), then Strategist's
+    // schema rejected `nextConcepts.min(2)` after dedup. Post-fix the
+    // gate's `>= 2` check fails cleanly and runCouncilSession emits
+    // "skipping strategist (insufficient concept candidates)".
+    const out = buildStrategistCandidates(
+      makeTacticianOutput([
+        makeNode({ id: "concept-loops", isMastered: false, mastery: 0 }),
+        makeNode({ id: "concept-recursion", isMastered: false, mastery: 30 }),
+      ]),
+    );
+    expect(out).toHaveLength(1);
+    expect(out[0]!.conceptId).toBe("concept-recursion");
+    // Caller-side gate that runCouncilSession uses:
+    expect(out.length >= 2).toBe(false);
+  });
+
+  it("V4.0.1 3 unmastered nodes with one being Tactician's pick → length 2 (Strategist runs)", () => {
+    // The V3.3 happy path. Tactician produced 3 mountainNodes, one is
+    // its own pick; the other two feed Strategist's `nextConcepts`.
+    const out = buildStrategistCandidates(
+      makeTacticianOutput([
+        makeNode({ id: "concept-loops", isMastered: false, mastery: 0 }),
+        makeNode({ id: "concept-recursion", isMastered: false, mastery: 30 }),
+        makeNode({ id: "concept-trees", isMastered: false, mastery: 45 }),
+      ]),
+    );
+    expect(out).toHaveLength(2);
+    expect(out.map((c) => c.conceptId)).toEqual([
+      "concept-recursion",
+      "concept-trees",
+    ]);
+    expect(out.length >= 2).toBe(true);
+  });
+
+  it("V4.0.1 with Tactician conceptId null, no candidates are filtered out", () => {
+    // Defensive: `bestNextAction.conceptId` is nullable in the schema.
+    // When null, the V4.0.1 filter should be a no-op (no id matches
+    // null), and existing V3.3 mastery-only filtering applies.
+    const base = makeTacticianOutput([
+      makeNode({ id: "c1", isMastered: false, mastery: 20 }),
+      makeNode({ id: "c2", isMastered: false, mastery: 40 }),
+      makeNode({ id: "c3", isMastered: true }),
+    ]);
+    base.bestNextAction.conceptId = null;
+    const out = buildStrategistCandidates(base);
+    expect(out.map((c) => c.conceptId)).toEqual(["c1", "c2"]);
+  });
 });
 
 describe("STUDENT_FACING_BANNED_TOKENS", () => {

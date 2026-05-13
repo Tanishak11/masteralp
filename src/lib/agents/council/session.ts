@@ -638,6 +638,20 @@ export function buildCuratorBrief(validated: ResourceRef[]): {
  * agent's input schema. Caller passes the resulting array directly as
  * `conceptCandidates`; if fewer than 2 entries remain, the caller
  * short-circuits Strategist entirely (V2 fallback).
+ *
+ * V4.0.1 — also exclude Tactician's current `bestNextAction.conceptId`.
+ * strategist-in-band's system prompt instructs the model to drop that
+ * conceptId from `nextConcepts` (Day 1 is reserved for Tactician), and
+ * the output schema enforces `nextConcepts.min(2)`. Without this
+ * pre-filter, the run gate (`candidates.length >= 2`) could pass on
+ * `mountainNodes − mastered = 2` even when one of those two IS
+ * Tactician's pick — the model would then have only 1 candidate to
+ * emit, failing schema on both attempts and burning the 2.5s timeout
+ * cap before V2 fallback. Filtering here makes the gate's meaning
+ * align with the schema's: ≥2 candidates AFTER Tactician's pick is
+ * removed. When that fails, the existing
+ * "skipping strategist (insufficient concept candidates)" log fires
+ * cleanly and V2 fallback engages without retry noise.
  */
 export function buildStrategistCandidates(
   out: PathPlannerOutput,
@@ -654,8 +668,9 @@ export function buildStrategistCandidates(
     | "unblock_prereq"
     | "skip";
 }> {
+  const tacticianConceptId = out.bestNextAction.conceptId;
   return (out.mountainNodes ?? [])
-    .filter((n) => !n.isMastered)
+    .filter((n) => !n.isMastered && n.id !== tacticianConceptId)
     .slice(0, 25)
     .map((n) => ({
       conceptId: n.id,
