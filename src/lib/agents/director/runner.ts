@@ -386,12 +386,21 @@ async function buildMasteryDigest(
   courseId: string,
 ): Promise<NonNullable<TacticianInput["masteryDigest"]>> {
   type Snap = Awaited<ReturnType<typeof getStudentCourseMastery>>;
+  // Each inner call is wrapped in `Promise.resolve().then(...)` so that a
+  // synchronous throw during the array's argument evaluation (e.g. when
+  // `db.overallReadiness` is undefined under a test mock) becomes a
+  // proper promise rejection that `Promise.all` observes — instead of
+  // the throw aborting array construction and orphaning the other
+  // already-evaluated rejected promise. In production both accessors
+  // exist and this is overhead-free.
   const [mastery, readiness] = await Promise.all([
-    getStudentCourseMastery(studentId, courseId),
-    db.overallReadiness.findUnique({
-      where: { studentId_courseId: { studentId, courseId } },
-      select: { readinessScore: true, readinessLabel: true, updatedAt: true },
-    }),
+    Promise.resolve().then(() => getStudentCourseMastery(studentId, courseId)),
+    Promise.resolve().then(() =>
+      db.overallReadiness.findUnique({
+        where: { studentId_courseId: { studentId, courseId } },
+        select: { readinessScore: true, readinessLabel: true, updatedAt: true },
+      }),
+    ),
   ]);
   return {
     concepts: mastery.concepts.map((c: Snap["concepts"][number]) => ({
