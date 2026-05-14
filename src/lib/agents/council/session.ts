@@ -271,7 +271,16 @@ export async function runCouncilSession(
             examHorizon,
           };
         })(),
-        2500,
+        // V4.0.2 — raised from 2500ms. Warm production samples after the
+        // V4.0/V4.0.1 deploys showed successful Strategist calls landing
+        // at 2178–2218ms (V3.3 baseline median was 1496ms). The 2500ms
+        // cap sat at ~p70 of observed gpt-4o latency for this prompt,
+        // turning normal jitter into ~1-in-3 V2 fallbacks. 3500ms gives
+        // ~1000ms headroom above the observed tail without changing
+        // architecture; the outer Conductor call still bounds the
+        // request and `withTimeout(...).catch(() => null)` continues to
+        // engage the V2 fallback path if Strategist actually hangs.
+        3500,
       ).catch((err) => {
         logger.warn(
           "runCouncilSession: strategist failed/timed out; carrying on with V2 single-day plan",
